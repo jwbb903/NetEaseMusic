@@ -108,6 +108,9 @@ const LYRIC_LINE_WIDTH = 456;
  */
 const LYRIC_WINDOW_RADIUS = 6;
 
+/** Memo for `buildLineMetrics` — see the note inside that function. */
+const lineMetricsCache = new Map<string, { fontSize: number; lineHeight: number; rowHeight: number }>();
+
 /**
  * [RECOVERED] `f` — canUseWordMode(line, active).
  *
@@ -277,6 +280,18 @@ function buildLineMetrics(
     active: boolean,
     displayLines: string[]
 ): { fontSize: number; lineHeight: number; rowHeight: number } {
+    // [PERF] The shrink-to-fit loop below walks fontSize 24..17 and calls the
+    // NATIVE text measurer on every step (up to 8 bridge calls per row). Rows
+    // are rebuilt whenever the active index moves, so this ran hundreds of times
+    // per second. Metrics are a pure function of (text, active, translation
+    // visibility), so memoise them — a song's lyric text never changes.
+    const cacheKey = (active ? '1' : '0')
+        + (getShowTranslation() ? '1' : '0')
+        + '|' + line.text;
+    const cachedMetrics = lineMetricsCache.get(cacheKey);
+    if (cachedMetrics) {
+        return cachedMetrics;
+    }
     const wordMode = canUseWordMode(line, active);
     const rowsForSize = (size: number): number => {
         if (!active) {
@@ -304,11 +319,13 @@ function buildLineMetrics(
     const height = effectiveRows * lineHeight
         + (line.translation && getShowTranslation() ? 19 : 0)
         + 10;
-    return {
+    const metrics = {
         fontSize,
         lineHeight,
         rowHeight: Math.max(68, height)
     };
+    lineMetricsCache.set(cacheKey, metrics);
+    return metrics;
 }
 
 /**
@@ -409,6 +426,8 @@ export default defineComponent({
             // [PERF] karaoke render gate — see tickLyricPosition / karaokeSignature
             lastKaraokeSignature: '',
             lastProgressPush: 0,
+            lyricBuiltActive: -2,
+            lyricSourceLength: -1,
             // [PERF] karaoke style step cache — see getWordStyle
             wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
             lyricAlignLeft: getAlignLeft(),
@@ -659,6 +678,8 @@ export default defineComponent({
                 // and the placeholder would never be rebuilt anyway.
                 this.playerState.lyricLines = [];
                 this.playerState.lyricOffset = 0;
+                this.lyricBuiltActive = -2;
+                this.lyricSourceLength = -1;
             }
         },
         /** [RECOVERED] `startLyricTick` — 80 ms interval, created at most once. */
@@ -905,13 +926,28 @@ export default defineComponent({
             const settingsStale = this.lyricAlignLeft !== getAlignLeft()
                 || this.lyricWordLift !== isWordMode()
                 || this.translationEnabled !== getShowTranslation();
-            const builtLyrics = (
-                !settingsStale
-                && activeIndex === this.playerState.lyricLines.findIndex((line) => line.active)
-                && this.playerState.lyricLines.length === state.lyricLines.length
-            )
-                ? { lyricLines: this.playerState.lyricLines, lyricOffset: this.playerState.lyricOffset }
-                : this.buildDisplayLyrics(state.lyricLines, activeIndex, emptyText);
+            // [FIXED] The reuse test compared the RENDERED row count against the
+            // full parsed count. Once rows were windowed (LYRIC_WINDOW_RADIUS)
+            // those two can never be equal, so every 200 ms state sync rebuilt
+            // every visible row — including the native text-measure loop in
+            // buildLineMetrics. That was the real source of the stutter in BOTH
+            // lyric modes. Track the source length and built active index
+            // explicitly.
+            const reuseRows = !settingsStale
+                && activeIndex === this.lyricBuiltActive
+                && this.lyricSourceLength === state.lyricLines.length
+                && this.playerState.lyricLines.length > 0;
+            let builtLyrics: { lyricLines: DisplayLyricLine[]; lyricOffset: number };
+            if (reuseRows) {
+                builtLyrics = {
+                    lyricLines: this.playerState.lyricLines,
+                    lyricOffset: this.playerState.lyricOffset
+                };
+            } else {
+                builtLyrics = this.buildDisplayLyrics(state.lyricLines, activeIndex, emptyText);
+                this.lyricBuiltActive = activeIndex;
+                this.lyricSourceLength = state.lyricLines.length;
+            }
             if (this.pendingSeekTarget >= 0 && Math.abs(state.position - this.pendingSeekTarget) <= 2) {
                 this.pendingSeekTarget = -1;
             }
