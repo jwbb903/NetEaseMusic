@@ -43,6 +43,13 @@ import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
+import { chunkRows, reachedListEnd } from '../utils/listLayout';
+
+/** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
+ *  viewport field, so these come from the page layout (234px band minus chrome).
+ *  Over-estimating only makes the next page load slightly earlier. */
+const SEARCH_VIEWPORT_HEIGHT = 200;
+const FM_VIEWPORT_WIDTH = 840;
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
 
@@ -390,13 +397,28 @@ export default defineComponent({
             }
         },
         shouldLoadMoreSearch(event?: any): boolean {
-            const offsetY = Number(event?.contentOffset?.y || event?.offsetY || 0);
-            const contentHeight = Number(event?.contentSize?.height || event?.contentHeight || 0);
-            const viewHeight = Number(event?.layoutMeasurement?.height || event?.height || 0);
-            if (!contentHeight || !viewHeight) {
-                return false;
+            // The event carries no viewport size on this platform (official
+            // scroller docs: contentSize + contentOffset only), so the band
+            // height comes from the layout — see utils/listLayout.ts.
+            return reachedListEnd(event, SEARCH_VIEWPORT_HEIGHT);
+        },
+        /** Native "reached the end" event — fires without offset math, so it is
+         *  the reliable trigger when the event payload is incomplete. */
+        onSearchLoadMore() {
+            if (!this.searchHasMore || this.searchLoadingMore) {
+                return;
             }
-            return contentHeight - (offsetY + viewHeight) <= 160;
+            void this.loadMoreSearch();
+        },
+        /** Songs grouped into home-feed style rows (6 cards per row). */
+        searchSongRows(): Song[][] {
+            return chunkRows(this.searchSongs);
+        },
+        userPlaylistRows(): PlaylistSummary[][] {
+            return chunkRows(this.userPlaylists);
+        },
+        recommendPlaylistRows(): PlaylistSummary[][] {
+            return chunkRows(this.recommendPlaylists);
         },
         handleSearchScroll(event?: any) {
             if (!this.searchHasMore || this.searchLoadingMore || this.searchLoadTimer) {
@@ -514,13 +536,9 @@ export default defineComponent({
             if (this.fmLoadingMore) {
                 return;
             }
-            const offset = Number(event?.contentOffset?.x || event?.contentOffset?.y || event?.offsetX || event?.offsetY || 0);
-            const content = Number(event?.contentSize?.width || event?.contentSize?.height || event?.contentWidth || event?.contentHeight || 0);
-            const view = Number(event?.layoutMeasurement?.width || event?.layoutMeasurement?.height || event?.width || 0);
-            if (!content || !view) {
-                return;
-            }
-            if (content - (offset + view) <= 200) {
+            // The FM rail is horizontal, so the scroll axis is X and the viewport
+            // is the band width (840 design px).
+            if (reachedListEnd(event, FM_VIEWPORT_WIDTH, 200, 'x')) {
                 void this.loadMoreFm();
             }
         },

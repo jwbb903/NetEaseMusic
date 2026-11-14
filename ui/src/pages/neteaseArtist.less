@@ -123,3 +123,61 @@
 .bottom-gap {
     height: 20px;
 }
+
+/* ── Home-feed style song grid ───────────────────────────────────────────────
+   Rows of six cards (Falcon has no display:grid / flex-wrap, so the rows are
+   explicit — see utils/listLayout.ts chunkRows()). Cards use the same 92px cover
+   and two-line caption as the home feed. */
+.grid-row {
+    display: flex;
+    flex-direction: row;
+    margin-top: 10px;
+}
+
+.grid-cell {
+    width: 118px;
+    margin-right: 10px;
+}
+
+.grid-cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
+    background-color: #242424;
+}
+
+.grid-cover-empty {
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
+    background-color: #242424;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.grid-cover-icon {
+    width: 34px;
+    height: 34px;
+    opacity: 0.5;
+}
+
+.grid-title {
+    margin-top: 4px;
+    font-size: 16px;
+    line-height: 20px;
+    height: 20px;
+    color: #e6e6e6;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.grid-sub {
+    font-size: 13px;
+    line-height: 18px;
+    height: 18px;
+    color: #8f8f8f;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
