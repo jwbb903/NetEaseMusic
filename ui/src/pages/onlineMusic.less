@@ -171,6 +171,10 @@
     opacity: 0.5;
 }
 
+.row-cover-round {
+    border-radius: 24px;
+}
+
 .row-meta {
     flex: 1;
     margin-left: 14px;
@@ -230,7 +234,25 @@
 
 .search-list {
     width: 840px;
-    height: 106px;
+    height: 78px;
+}
+
+/* mode pills live inside the search head row (the content band is only ~118 px) */
+.search-mode {
+    height: 26px;
+    line-height: 26px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-left: 8px;
+    font-size: 15px;
+    color: #b3b3b3;
+    background-color: #1f1f1f;
+    border-radius: 13px;
+}
+
+.search-mode-active {
+    color: #ffffff;
+    background-color: #ec4141;
 }
 
 /* 我的: identity column + local library column */

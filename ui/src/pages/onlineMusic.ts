@@ -30,6 +30,8 @@ import {
     NeteaseSession,
     PlaylistSummary,
     searchMusic,
+    searchArtists,
+    ArtistSummary,
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
@@ -62,6 +64,8 @@ export default defineComponent({
             hubTabs: HUB_TABS,
             searchKeyword: '',
             searchSongs: [] as Song[],
+            searchArtists: [] as ArtistSummary[],
+            searchMode: 'song' as 'song' | 'artist',
             searchLoading: false,
             searchInputUuid: '',
             searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
@@ -240,6 +244,7 @@ export default defineComponent({
         clearSearch() {
             this.searchKeyword = '';
             this.searchSongs = [];
+            this.searchArtists = [];
         },
         onSearchEditFinished() {
             const gm = getGlobalModule();
@@ -269,14 +274,42 @@ export default defineComponent({
             }
             this.searchLoading = true;
             try {
-                this.searchSongs = await searchMusic(keyword, 1, 20, 'netease');
+                if (this.searchMode === 'artist') {
+                    this.searchArtists = await searchArtists(keyword, 20, 0);
+                } else {
+                    this.searchSongs = await searchMusic(keyword, 1, 20, 'netease');
+                }
                 await this.saveHistory(keyword);
             } catch (error) {
                 console.log('[onlineMusic] search error:', error);
-                this.searchSongs = [];
+                if (this.searchMode === 'artist') {
+                    this.searchArtists = [];
+                } else {
+                    this.searchSongs = [];
+                }
             } finally {
                 this.searchLoading = false;
             }
+        },
+        /** [NetEaseMusic] Falcon only supports conditional classes, so the active
+         *  mode is expressed as two whole class names rather than a modifier. */
+        searchModeClass(mode: 'song' | 'artist') {
+            return this.searchMode === mode ? 'search-mode search-mode-active' : 'search-mode';
+        },
+        setSearchMode(mode: 'song' | 'artist') {
+            if (this.searchMode === mode) {
+                return;
+            }
+            this.searchMode = mode;
+            if (this.searchKeyword.trim()) {
+                void this.runSearch();
+            }
+        },
+        openArtistPage(artist: ArtistSummary) {
+            $falcon.navTo('neteaseArtist', {
+                id: artist.id,
+                name: artist.name
+            });
         },
         refreshFeed() {
             this.refreshOverview();

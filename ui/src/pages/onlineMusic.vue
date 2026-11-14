@@ -51,16 +51,39 @@
             <div class="search-panel" v-else-if="activeTab === 'search'">
                 <div class="search-head">
                     <text class="search-input" @click="openSearchKeyboard">{{ searchKeyword || '搜索歌曲、歌手' }}</text>
+                    <!-- [NetEaseMusic] Song and artist results are different kinds of
+                         object (playable track vs. artist page), so they get an
+                         explicit switch. It sits in the head row because the
+                         content band is only ~118 px tall. -->
+                    <text :class="searchModeClass('song')" @click="setSearchMode('song')">歌曲</text>
+                    <text :class="searchModeClass('artist')" @click="setSearchMode('artist')">歌手</text>
                     <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />
                 </div>
-                <scroller class="search-list" scroll-direction="vertical">
+                <scroller class="search-list" scroll-direction="vertical" v-if="searchMode === 'song'">
                     <div class="row-item" v-for="song in searchSongs" :key="'s' + song.mid" @click="openSongPage(song)">
+                        <image v-if="song.albumImg" class="row-cover" :src="song.albumImg" resize="cover" />
+                        <div v-else class="row-cover-empty">
+                            <image class="row-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                        </div>
                         <div class="row-meta">
                             <text class="row-title">{{ song.name }}</text>
                             <text class="row-desc">{{ song.singer }}</text>
                         </div>
                     </div>
-                    <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索' }}</text>
+                    <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌曲' }}</text>
+                </scroller>
+                <scroller class="search-list" scroll-direction="vertical" v-else>
+                    <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
+                        <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
+                        <div v-else class="row-cover-empty row-cover-round">
+                            <image class="row-cover-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
+                        </div>
+                        <div class="row-meta">
+                            <text class="row-title">{{ artist.name }}</text>
+                            <text class="row-desc">歌曲 {{ artist.musicSize }} · 专辑 {{ artist.albumSize }}</text>
+                        </div>
+                    </div>
+                    <text class="feed-empty" v-if="searchArtists.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌手' }}</text>
                 </scroller>
             </div>
 

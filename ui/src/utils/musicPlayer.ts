@@ -440,6 +440,12 @@ class MusicPlayerService {
     private lastAutoAdvanceAt = 0;
     private skipAutoAdvanceUntil = 0;
     private tickLogCount = 0;
+
+    /** [PERF] last whole second pushed through `updateState`. The lyric clock
+     *  runs on its own 80 ms timer and interpolates from `syncPlayerState`, so
+     *  the 200 ms progress poll does not need to emit sub-second updates — each
+     *  emit re-runs the whole fullscreen-player render function. */
+    private lastEmittedSecond = -1;
     private playbackPrepared = false;
     private needsStreamRefresh = false;
     private activeCandidates: string[] = [];
@@ -736,8 +742,12 @@ class MusicPlayerService {
                     bridgePlaying: this.audioBridge?.isPlaying ? !!this.audioBridge.isPlaying() : null
                 }));
             }
-            this.updateState({ position, duration });
-        }, 200) as unknown as number;
+            const emitSecond = Math.floor(position);
+            if (emitSecond !== this.lastEmittedSecond || duration !== this.state.duration) {
+                this.lastEmittedSecond = emitSecond;
+                this.updateState({ position, duration });
+            }
+        }, 480) as unknown as number;
     }
 
     /** [RECOVERED] returns true when the stream legitimately reached its end. */
