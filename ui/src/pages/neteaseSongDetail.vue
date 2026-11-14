@@ -10,7 +10,17 @@
                     <image v-if="song.albumImg" class="detail-cover" :src="song.albumImg" resize="cover" />
                     <div class="detail-lines">
                         <text class="detail-name">{{ song.name }}</text>
-                        <text class="detail-line artist-link" @click="openArtist()">歌手：{{ song.singer }}</text>
+                        <!-- [NetEaseMusic] One chip per artist: a duet used to be a
+                             single label that always opened the FIRST artist. The
+                             avatar comes from `/artists` and arrives a beat later. -->
+                        <div class="artist-row" v-if="songArtists.length">
+                            <text class="artist-row-label">歌手：</text>
+                            <div class="artist-chip" v-for="item in songArtists" :key="'ar' + item.id" @click="openArtistById(item)">
+                                <image v-if="artistAvatars[item.id]" class="artist-chip-avatar" :src="artistAvatars[item.id]" resize="cover" />
+                                <text class="artist-chip-name">{{ item.name }}</text>
+                            </div>
+                        </div>
+                        <text class="detail-line artist-link" v-else @click="openArtist()">歌手：{{ song.singer }}</text>
                         <text class="detail-line">专辑：{{ song.album || '未知' }}</text>
                         <text class="detail-line">时长：{{ formatDuration(song.duration) || '未知' }}</text>
                         <text class="detail-line">权限：{{ song.vipLabel || '免费' }}</text>

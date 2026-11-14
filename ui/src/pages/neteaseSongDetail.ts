@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { SongComment, SongDetail, getSongComments, getSongDetail, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS, formatDuration, formatFileSize, getPlaylistTrackPage, searchMusic, toggleSongLike, toggleSongCommentLike, getArtistSongPage } from '../utils/musicApi';
+import { SongComment, SongDetail, SongArtist, getSongComments, getSongDetail, Song, getSongUrlInfo, getLyric, getArtistAvatar, NETEASE_QUALITY_OPTIONS, formatDuration, formatFileSize, getPlaylistTrackPage, searchMusic, toggleSongLike, toggleSongCommentLike, getArtistSongPage } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
 import { HUB_TABS, HubTab, setPendingTab } from '../utils/uiState';
@@ -32,6 +32,8 @@ export default defineComponent({
             $page: {} as FalconPage<any>,
             songId: '',
             song: null as SongDetail | null,
+            /** artist id -> avatar url, filled lazily by loadArtistAvatars(). */
+            artistAvatars: {} as Record<string, string>,
             contextType: '',
             contextId: '',
             contextName: '',
@@ -71,6 +73,19 @@ export default defineComponent({
     computed: {
         qualityOptions() {
             return NETEASE_QUALITY_OPTIONS;
+        },
+        /** Artist entries with a usable id; falls back to a single entry built
+         *  from the joined `singer` label when the payload had no id array. */
+        songArtists(): SongArtist[] {
+            const song = this.song as Song | null;
+            if (!song) return [];
+            const pairs = (song.artists || []).filter((item) => !!item.name);
+            if (pairs.length) return pairs;
+            const ids = song.artistIds || [];
+            return ids.map((id, index) => ({
+                id,
+                name: (song.singer || '').split('/')[index] || song.singer || ''
+            }));
         }
     },
     methods: {
@@ -139,12 +154,42 @@ export default defineComponent({
                 this.song = await getSongDetail(this.songId);
                 if (!this.song) {
                     this.statusText = '歌曲信息加载失败';
+                } else {
+                    // Fire-and-forget: the chips render immediately, the pictures
+                    // drop in when the (cached) `/artists` call lands.
+                    void this.loadArtistAvatars();
                 }
             } catch (error) {
                 console.log('[neteaseSongDetail] loadSongDetail error:', error);
                 this.statusText = '歌曲信息加载失败';
             } finally {
                 this.isLoading = false;
+            }
+        },
+        /** Pictures for the artist chips.
+         *
+         * Songs reached from an artist page already carry `artists[].img1v1Url`
+         * (`normalizeSong` keeps it); search / playlist / context rows do not, so
+         * those need one `/artists` call per artist — cached module-side, and
+         * capped at three so a long collab list cannot stall the page. */
+        async loadArtistAvatars() {
+            const list = this.songArtists.slice(0, 3);
+            for (const item of list) {
+                if (!item.id || this.artistAvatars[item.id]) {
+                    continue;
+                }
+                if (item.picUrl) {
+                    this.artistAvatars = { ...this.artistAvatars, [item.id]: item.picUrl };
+                    continue;
+                }
+                try {
+                    const url = await getArtistAvatar(item.id);
+                    if (url) {
+                        this.artistAvatars = { ...this.artistAvatars, [item.id]: url };
+                    }
+                } catch (error) {
+                    console.log('[neteaseSongDetail] loadArtistAvatars error:', error);
+                }
             }
         },
         async loadContextSongs() {
@@ -370,6 +415,18 @@ export default defineComponent({
             $falcon.navTo('neteaseArtist', {
                 id: artistId,
                 name: this.song.singer
+            });
+        },
+        /** Open the artist that was actually tapped. */
+        openArtistById(artist: SongArtist) {
+            const artistId = String(artist?.id || '');
+            if (!artistId) {
+                this.showStatus('缺少歌手 ID');
+                return;
+            }
+            $falcon.navTo('neteaseArtist', {
+                id: artistId,
+                name: artist.name || ''
             });
         },
         openCommentFloor(comment: SongComment) {
