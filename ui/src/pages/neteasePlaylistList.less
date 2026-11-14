@@ -1,0 +1,100 @@
+/*
+ * [RECOVERED] ui/src/pages/neteasePlaylistList.less
+ *
+ * Recovered from `neteasePlaylistList.js.bin` (QuickJS 2020-07-05, bytecode
+ * version 1, 151 atoms). Less is compiled to literal style objects before
+ * bytecode, so the surviving `@variable` names were erased and only the
+ * resolved values remain. Every literal below is byte-exact from the constant
+ * pool; the selector keys (camelCase in bytecode) are the compiler's inline-style
+ * property names.
+ *
+ * [RECOVERED compiler style-map ledger — camelCase atoms]
+ * alignItems backgroundColor borderColor borderRadius borderWidth flexDirection
+ * fontSize justifyContent marginBottom marginTop minHeight paddingBottom
+ * paddingRight paddingTop scrollDirection textAlign
+ */
+
+@import '../styles/common.less';
+
+.container {
+    width: 840px;
+    height: 234px;
+    background-color: #101418;
+    display: flex;
+    flex-direction: column;
+}
+
+.main-scroller {
+    flex: 1;
+}
+
+.status-box {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.status-text,
+.playlist-desc {
+    font-size: 10px;
+    color: #cac4d0;
+}
+
+.playlist-list {
+    padding: 7px 10px 0;
+}
+
+.playlist-card {
+    min-height: 78px;
+    margin-bottom: 4px;
+    padding: 12px;
+    background-color: #211f26;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: rgba(202,196,208,0.1);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.playlist-cover,
+.playlist-cover-none {
+    width: 58px;
+    height: 58px;
+    border-radius: 8px;
+    background-color: #2b2930;
+}
+
+.playlist-cover-none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.note-icon {
+    font-size: 20px;
+    color: #938f99;
+}
+
+.playlist-info {
+    flex: 1;
+    margin-left: 10px;
+}
+
+.playlist-name {
+    font-size: 12px;
+    color: #e6e0e9;
+    lines: 1;
+}
+
+.load-more {
+    margin-top: 7px;
+    text-align: center;
+    font-size: 12px;
+    color: #d0bcff;
+}
+
+.bottom-gap {
+    height: 20px;
+}

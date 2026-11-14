@@ -1,0 +1,252 @@
+/*
+ * [RECOVERED] ui/src/pages/settingsPage.less
+ *
+ * v1.6.56 styles. Reconstructed from the compiler-emitted `themes` object in
+ * `settingsPage.js.bin` (constant pool of the render function). The style data
+ * proves a large delta vs v1.6.39: the whole local-HTTP-server block
+ * (qr-box/qr-image/qr-hint) is gone, and the 鸣谢 / quality-picker / setting-tag
+ * / setting-icon classes are new.
+ *
+ * Confidence: [RECOVERED] exact — every declaration value is an atom in the
+ * constant pool. Variable names are the surviving common.less tokens whose
+ * values match; nothing was renamed.
+ */
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    min-height: @header-height;
+    background-color: @bg-primary;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-color;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 @spacing-lg;
+}
+
+.header-title {
+    font-size: @font-lg;
+    color: @accent-primary;
+    font-weight: bold;
+}
+
+.main-scroller {
+    flex: 1;
+    padding: @spacing-sm;
+}
+
+.section-card {
+    background-color: @bg-card;
+    border-width: 1px;
+    border-style: solid;
+    border-color: @border-light;
+    border-radius: @radius-xl;
+    padding: @spacing-md;
+    margin-bottom: @spacing-sm;
+}
+
+.section-toggle {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.section-title {
+    font-size: 13px;
+    color: @accent-primary;
+    margin-bottom: @spacing-sm;
+    font-weight: bold;
+}
+
+/* ---- NEW in v1.6.56: 鸣谢 card ---- */
+
+.thanks-card {
+    border-color: @accent-primary;
+}
+
+.thanks-title {
+    font-size: 13px;
+    color: @accent-primary;
+    margin-bottom: @spacing-sm;
+    font-weight: bold;
+}
+
+.thanks-row {
+    height: 52px;
+    border-radius: @radius-lg;
+    background-color: @bg-tertiary;
+    margin-bottom: @spacing-sm;
+    padding: 0 14px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.thanks-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    margin-right: 12px;
+}
+
+.thanks-info {
+    display: flex;
+    flex-direction: column;
+}
+
+.thanks-name {
+    font-size: @font-sm;
+    color: @text-primary;
+    font-weight: bold;
+}
+
+.thanks-desc {
+    font-size: 11px;
+    color: @text-muted;
+    margin-top: 2px;
+}
+
+.group-title {
+    margin-top: @spacing-sm;
+    margin-bottom: @spacing-xs;
+    font-size: @font-xs;
+    color: @text-secondary;
+}
+
+.setting-row {
+    height: 52px;
+    border-radius: @radius-lg;
+    background-color: @bg-tertiary;
+    margin-bottom: @spacing-sm;
+    padding: 0 14px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* [RECOVERED] compiler key: backgroundColor:active */
+.setting-row:active {
+    background-color: @bg-elevated;
+}
+
+.setting-left {
+    display: flex;
+    flex-direction: column;
+}
+
+.setting-label-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.setting-label {
+    font-size: @font-sm;
+    color: @text-primary;
+}
+
+.setting-tag {
+    margin-left: 6px;
+    padding: 2px 8px;
+    border-radius: @radius-pill;
+    font-size: 10px;
+    color: #332100;
+    background-color: @accent-warning;
+}
+
+.setting-hint {
+    font-size: 11px;
+    color: @text-muted;
+    margin-top: 2px;
+}
+
+.setting-check {
+    font-size: 13px;
+    color: @accent-success;
+}
+
+.setting-value {
+    font-size: 13px;
+    color: @accent-primary;
+}
+
+/* ---- NEW in v1.6.56: playback-quality chip picker ---- */
+
+.quality-card {
+    margin-bottom: @spacing-sm;
+    padding: @spacing-md;
+    border-radius: @radius-lg;
+    background-color: @bg-card;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.quality-chip {
+    margin: 3px;
+    padding: 6px 14px;
+    border-radius: @radius-pill;
+    background-color: @bg-tertiary;
+}
+
+.quality-chip-on {
+    background-color: @accent-primary-soft;
+}
+
+.quality-chip-text {
+    font-size: @font-sm;
+    color: @text-secondary;
+}
+
+.quality-chip-text-on {
+    color: @accent-primary;
+}
+
+.setting-icon {
+    width: 18px;
+    height: 18px;
+}
+
+.setting-label-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+}
+
+.info-text {
+    font-size: 11px;
+    color: @text-secondary;
+    margin-bottom: 3px;
+}
+
+.bottom-gap {
+    height: 24px;
+}
+
+.toast-bar {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    bottom: 12px;
+    min-height: 32px;
+    background-color: @text-primary;
+    border-radius: @radius-pill;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toast-msg {
+    font-size: 11px;
+    color: @bg-secondary;
+}

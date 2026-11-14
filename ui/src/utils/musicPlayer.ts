@@ -1,0 +1,1740 @@
+/**
+ * [RECOVERED] ui/src/utils/musicPlayer.ts
+ *
+ * PulseBox v1.6.56. The source tree was lost between v1.6.39 and v1.6.56; this
+ * file is the surviving v1.6.39 source plus every delta proven by the shipped
+ * bytecode `musicPlayer-681e9f9c.js.bin` (QuickJS, bytecode version 1).
+ *
+ * Evidence: amr_recovery/disasm/musicPlayer-681e9f9c.txt
+ *   308 atoms, 108 functions, 9 value exports, bytecode version 1.
+ *
+ * Ground truth order used (see RECONSTRUCTION_RULES.md §2):
+ *   opcodes > string literals > property names > surviving v1.6.39 source >
+ *   sibling modules > native layer (amr_recovery/native/FINDINGS.md).
+ *
+ * Confidence markers used inline:
+ *   [RECOVERED] exact  - opcode / string-literal / property-name evidence
+ *   [INFERRED]         - behaviour certain, identifier chosen by this recovery
+ *   [GUESS]            - structural guess, must be verified against the device
+ *
+ * ---------------------------------------------------------------------------
+ * Mangled -> chosen name
+ * ---------------------------------------------------------------------------
+ * Only names that are NOT property names are mangled. Every `obj.foo`, class
+ * field and `define_method`/`define_field` operand below is byte-exact, so the
+ * whole public surface (`setForeground`, `appendNextTrack`, `activeCandidates`,
+ * `BACKGROUND_QUEUE_TARGET`, …) is verbatim from the bytecode.
+ *
+ *   module helper l  -> trimText                     (String(x||'').replace)
+ *   module helper h  -> parseLrcTimestamp
+ *   module helper d  -> isCjkCodePoint
+ *   module helper y  -> expandWordTimings
+ *   module helper g  -> measureTextWidth
+ *   module helper p  -> countWrappedLines
+ *   module helper f  -> parseLyricContent
+ *   module helper P  -> isBackgroundPlaybackEnabled
+ *   module helper b  -> loadBackgroundPlaybackSetting
+ *   module helper S  -> setBackgroundPlaybackEnabled
+ *   module helper A  -> stopLeftoverAudio
+ *   module let    v  -> _backgroundPlaybackEnabled  (init true  : !0)
+ *   module let    M  -> _preferAudioBridge          (init false : !1)
+ *   module const  k  -> PLAYER_STATE_KEY            atom[38]
+ *   module const  m  -> BACKGROUND_PLAYBACK_KEY     atom[39]
+ *   module const  B  -> LYRIC_TIME_OFFSET           atom[106], 0.2
+ *   module const  T  -> shellInstance
+ *   module const  x  -> audioBridgeInstance
+ *   module const  u  -> LRC_TIME_RE                 atom[37]
+ *   module const  I  -> MusicPlayerService
+ *   module const  R  -> musicPlayer
+ *   module const  w  -> backgroundPlayback          (the Object.freeze bundle)
+ *
+ *   musicApi import r -> reportNeteasePlayback       [GUESS]  `/scrobble` caller
+ *   musicApi import m -> musicConfig                 [INFERRED] has `.load()`
+ *   musicApi import g -> getNeteaseSession           [INFERRED] returns {cookie}
+ *   musicApi import N -> NETEASE_QUALITY_OPTIONS     [RECOVERED] `.find`/`.code`/`.level`
+ *   musicApi import a -> getNeteaseSourceId          [GUESS]  5th resolver arg, 1 arg (mid)
+ *   musicApi import b -> getSongUrlInfo              [RECOVERED] (mid, quality, source, forceStandard)
+ *   musicApi import c -> getLyric                    [RECOVERED] (mid, source)
+ *   musicService import s -> storage
+ *
+ *   export L -> LYRIC_TIME_OFFSET                (fullscreenPlayer adds it to word start times)
+ *   export m -> musicPlayer                      (every page)
+ *   export i -> isBackgroundPlaybackEnabled      (app.js onHide)
+ *   export l -> loadBackgroundPlaybackSetting    (app.js onLaunch, settingsPage)
+ *   export s -> stopLeftoverAudio                (app.js onLaunch when background playback is off)
+ *   export c -> setBackgroundPlaybackEnabled     (settingsPage toggleBackgroundPlayback)
+ *   export d -> backgroundPlayback bundle        (app.js reads `.setPreferAudioBridge`)
+ *   export a -> measureTextWidth                 [GUESS] only consumed by fullscreenPlayer
+ *   export b -> countWrappedLines                [GUESS] only consumed by fullscreenPlayer
+ *
+ * `measureTextWidth`/`countWrappedLines` are the only two helpers in the module
+ * that are never referenced internally (they form a closed pair), which is why
+ * they are the best candidates for the two otherwise-unattributable exports
+ * `a` and `b` that fullscreenPlayer imports. [GUESS]
+ *
+ * `getNeteaseSourceId` is the 5th positional argument handed to the native
+ * resolver (`appendNextTrack(url, mid, level, apiBase, cookie, <sourceId>)`);
+ * its exact musicApi implementation was not recovered here. [GUESS]
+ *
+ * What could not be recovered: the original identifier names (mangled), all
+ * TypeScript types (erased), and the exact musicApi identities of the two
+ * imports marked [GUESS].
+ */
+
+import sixi from 'sixi';
+import {
+    getSongUrlInfo,
+    getLyric,
+    NETEASE_QUALITY_OPTIONS,
+    getNeteaseSession,
+    getNeteaseSourceId,
+    reportNeteasePlayback
+} from './musicApi';
+import { storage } from './musicService';
+import { musicConfig } from './musicConfig';
+
+const PLAYER_STATE_KEY = 'player_last_state';
+const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
+
+// [RECOVERED] atom[37]; global flag `g` is part of the RegExp construction.
+const LRC_TIME_RE = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
+
+export interface PlayableTrack {
+    name: string;
+    path: string;
+    size: number;
+    artist?: string;
+    alias?: string;
+    cover?: string;
+    lyricText?: string;
+    streamUrl?: string;
+    streamFallbackUrls?: string[];
+    streamQuality?: string;
+    forceStandardStream?: boolean;
+    sourceId?: string;
+    duration?: number;
+    sourceType?: 'local' | 'stream';
+}
+
+export type DownloadedTrack = PlayableTrack;
+
+/** [RECOVERED] per-character word timing produced by `expandWordTimings`. */
+export interface ParsedWordTiming {
+    text: string;
+    startTime: number;
+    endTime: number;
+}
+
+export interface ParsedLyricLine {
+    time: number;
+    text: string;
+    translation?: string;
+    wordTimings?: ParsedWordTiming[];
+}
+
+export type PlayMode = 'list_loop' | 'list_seq' | 'single' | 'shuffle';
+
+export interface PlayerState {
+    currentTrack: PlayableTrack | null;
+    isPlaying: boolean;
+    position: number;
+    duration: number;
+    lyricLines: ParsedLyricLine[];
+    currentLyricIndex: number;
+    error: string;
+    playMode: PlayMode;
+    playlist: PlayableTrack[];
+    playlistIndex: number;
+}
+
+const shellInstance = (sixi as any).Shell;
+const audioBridgeInstance = (sixi as any).AudioBridge;
+export const LYRIC_TIME_OFFSET = 0.2;
+
+// ---------------------------------------------------------------------------
+// module-level background-playback flag (bytecode `v`, init !0 === true)
+// ---------------------------------------------------------------------------
+
+let _backgroundPlaybackEnabled = true;
+// 蓝牙音频标志：非 default 设备时优先使用 AudioBridge (bytecode `M`, init false)
+let _preferAudioBridge = false;
+
+// ---------------------------------------------------------------------------
+// lyric helpers (top-level functions l/h/d/y/g/p/f)
+// ---------------------------------------------------------------------------
+
+/** [RECOVERED] `l` — atom[0] `^\s+|\s+$`, non-global: first match only. */
+function trimText(value: any): string {
+    return String(value || '').replace(/^\s+|\s+$/, '');
+}
+
+/** [RECOVERED] `h` — `mm:ss[.:]mmm` -> seconds; 0 when unparsable. */
+function parseLrcTimestamp(raw: any): number {
+    const match = String(raw).match(/^(\d{2}):(\d{2})(?:[.:](\d{1,3}))?$/);
+    if (!match) return 0;
+    let ms = match[3] || '0';
+    while (ms.length < 3) ms += '0';
+    if (ms.length > 3) ms = ms.substring(0, 3);
+    return Number(match[1]) * 60 + Number(match[2]) + Number(ms) / 1000;
+}
+
+/** [RECOVERED] `d` — CJK / fullwidth code-point ranges, exact bounds. */
+function isCjkCodePoint(code: number): boolean {
+    return (code >= 11904 && code <= 40959)
+        || (code >= 44032 && code <= 55215)
+        || (code >= 63744 && code <= 64255)
+        || (code >= 65072 && code <= 65103)
+        || (code >= 65280 && code <= 65376)
+        || (code >= 65504 && code <= 65510);
+}
+
+/** [RECOVERED] `y` — expands karaoke word spans into per-character timings. */
+function expandWordTimings(lines: any[]): ParsedWordTiming[] {
+    const out: ParsedWordTiming[] = [];
+    lines.forEach((line) => {
+        const chars = Array.from(String(line.text || ''));
+        if (chars.length <= 1) {
+            out.push(line);
+            return;
+        }
+        const weights = chars.map((ch: string) => {
+            const code = ch.codePointAt(0) || 0;
+            if (isCjkCodePoint(code)) return 1;
+            if (/[0-9a-zA-Z]/.test(ch)) return 0.55;
+            if (/\s/.test(ch)) return 0.18;
+            return 0.3;
+        });
+        const total = weights.reduce((sum: number, w: number) => sum + w, 0) || chars.length;
+        const span = Math.max(0, line.endTime - line.startTime);
+        let cursor = line.startTime;
+        chars.forEach((ch: string, index: number) => {
+            const end = index === chars.length - 1 ? line.endTime : cursor + span * (weights[index] / total);
+            out.push({
+                text: ch,
+                startTime: cursor,
+                endTime: Math.max(end, cursor)
+            });
+            cursor = end;
+        });
+    });
+    return out;
+}
+
+/** [RECOVERED] `g` — weighted width of `text` at the given font size. */
+export function measureTextWidth(text: any, fontSize: number): number {
+    let width = 0;
+    Array.from(String(text || '')).forEach((ch: string) => {
+        const code = ch.codePointAt(0) || 0;
+        if (isCjkCodePoint(code)) {
+            width += fontSize;
+            return;
+        }
+        if (/\s/.test(ch)) {
+            width += 0.32 * fontSize;
+            return;
+        }
+        if (/[0-9a-zA-Z]/.test(ch)) {
+            width += 0.55 * fontSize;
+            return;
+        }
+        width += 0.5 * fontSize;
+    });
+    return width;
+}
+
+/** [RECOVERED] `p` — number of wrapped lines for `text` at width `maxWidth`. */
+export function countWrappedLines(text: any, fontSize: number, maxWidth: number): number {
+    let lines = 1;
+    let used = 0;
+    Array.from(String(text || '')).forEach((ch: string) => {
+        const width = measureTextWidth(ch, fontSize);
+        if (used > 0 && used + width > maxWidth) {
+            lines += 1;
+            used = width;
+            return;
+        }
+        used += width;
+    });
+    return lines;
+}
+
+/** [RECOVERED] `f` — full LRC parser (plain, timestamped and karaoke lines). */
+function parseLyricContent(content: any): ParsedLyricLine[] {
+    if (!content) return [];
+    const parsed: any[] = [];
+    content.split('\n').forEach((rawLine: any) => {
+        const line = String(rawLine || '');
+        if (!trimText(line) || isMetaOrCredit(line)) return;
+
+        const karaoke = parseKaraokeLine(line);
+        if (karaoke) {
+            parsed.push(karaoke);
+            return;
+        }
+
+        const text = cleanLyricLine(line) || '...';
+        Array.from(line.matchAll(new RegExp(LRC_TIME_RE.source, 'g'))).forEach((match: any) => {
+            parsed.push({ time: parseLrcTimestamp(match[1]), text });
+        });
+    });
+
+    if (!parsed.length) {
+        // [RECOVERED] fallback: untimed lyrics get 3-second synthetic stamps.
+        let counter = 0;
+        content.split('\n').forEach((rawLine: any) => {
+            const text = trimText(rawLine);
+            if (text) {
+                parsed.push({ time: 3 * counter, text });
+                counter += 1;
+            }
+        });
+    }
+
+    parsed.sort((a, b) => a.time - b.time);
+
+    const merged: any[] = [];
+    parsed.forEach((line) => {
+        const previous = merged[merged.length - 1];
+        if (previous && Math.abs(previous.time - line.time) < 0.12) {
+            if (line.text === previous.text) return;
+            if (previous.translation) return;
+            previous.translation = line.text;
+            return;
+        }
+        merged.push({ time: line.time, text: line.text, wordTimings: line.wordTimings });
+    });
+    return merged;
+}
+
+/** [RECOVERED] metadata / credit lines are dropped before parsing. */
+function isMetaOrCredit(rawLine: string): boolean {
+    if (/^\[(ti|ar|al|by|offset):/.test(rawLine)) return true;
+    const text = trimText(
+        rawLine
+            .replace(/^\[\d+,\d+\]/, '')
+            .replace(/\(\d+,\d+,\d+\)/, '')
+            .replace(LRC_TIME_RE, '')
+            .replace(/<[^>]+>/, '')
+    );
+    return /^(作词|作曲|编曲|制作人|出品|监制|混音|母带|录音|配唱|和声|吉他|贝斯|鼓|键盘|弦乐|统筹|企划|策划|发行|词|曲|OP|SP)\s*[:：]/.test(text);
+}
+
+/** [RECOVERED] strips timestamp/tag noise from a plain lyric line. */
+function cleanLyricLine(rawLine: string): string {
+    return trimText(
+        rawLine
+            .replace(/^\[\d+,\d+\]/, '')
+            .replace(/\(\d+,\d+,\d+\)/, '')
+            .replace(LRC_TIME_RE, '')
+            .replace(/<[^>]+>/, '')
+    );
+}
+
+/**
+ * [RECOVERED] karaoke line: `[startMs,endMs](w,d,0)text...`.
+ * Returns `{ time, text, wordTimings }` or `null` when the shape does not match.
+ */
+function parseKaraokeLine(rawLine: string): ParsedLyricLine | null {
+    const head = rawLine.match(/^\[(\d+),(\d+)\](.*)$/);
+    if (!head) return null;
+    const spans: any[] = [];
+    const spanRe = /\((\d+),(\d+),\d+\)([^()]*)/g;
+    let match: any;
+    while ((match = spanRe.exec(head[3])) !== null) {
+        const text = match[3];
+        if (!text) continue;
+        const start = Number(match[1]) / 1000;
+        const end = Number(match[2]) / 1000;
+        if (!isFinite(start) || !isFinite(end) || end < 0) continue;
+        spans.push({ text, startTime: start, endTime: start + end });
+    }
+    if (!spans.length) return null;
+    const timings = expandWordTimings(spans);
+    return {
+        time: Number(head[1]) / 1000,
+        text: timings.map((timing) => timing.text).join(''),
+        wordTimings: timings
+    };
+}
+
+// ---------------------------------------------------------------------------
+// module-level background playback setting (bytecode P / b / S / A)
+// ---------------------------------------------------------------------------
+
+/** [RECOVERED] `P` — returns the module flag `v`. */
+export function isBackgroundPlaybackEnabled(): boolean {
+    return _backgroundPlaybackEnabled;
+}
+
+/** [RECOVERED] `b` — async load; accepts only booleans. */
+export async function loadBackgroundPlaybackSetting(): Promise<boolean> {
+    try {
+        const stored = await storage.get(BACKGROUND_PLAYBACK_KEY);
+        if (typeof stored === 'boolean') {
+            _backgroundPlaybackEnabled = stored;
+        }
+    } catch (error) {
+        console.log('[MusicPlayerService] background playback load error:', error);
+    }
+    return _backgroundPlaybackEnabled;
+}
+
+/** [RECOVERED] `S` — async save; in-memory value is updated before persisting. */
+export async function setBackgroundPlaybackEnabled(enabled: any): Promise<void> {
+    _backgroundPlaybackEnabled = !!enabled;
+    try {
+        await storage.set(BACKGROUND_PLAYBACK_KEY, _backgroundPlaybackEnabled);
+    } catch (error) {
+        console.log('[MusicPlayerService] background playback save error:', error);
+    }
+}
+
+/** [RECOVERED] `A` — best-effort native stop, used on app launch. */
+export function stopLeftoverAudio(): void {
+    try {
+        const bridge = (sixi as any).AudioBridge;
+        if (bridge && typeof bridge.stopAudio === 'function') {
+            bridge.stopAudio();
+        }
+    } catch (error) {
+        console.log('[MusicPlayerService] leftover audio stop error:', error);
+    }
+}
+
+/** [RECOVERED] standalone setter, exported on its own and inside the bundle. */
+export function setPreferAudioBridge(prefer: boolean) {
+    _preferAudioBridge = prefer;
+}
+
+// ---------------------------------------------------------------------------
+// the service
+// ---------------------------------------------------------------------------
+
+class MusicPlayerService {
+    // [RECOVERED] exact static field (bytecode `define_field BACKGROUND_QUEUE_TARGET`).
+    private static readonly BACKGROUND_QUEUE_TARGET = 3;
+
+    private listeners: Map<string, Function[]> = new Map();
+    private progressTimer: number | null = null;
+    private lastSeekPosition: number | null = null;
+    private lastSeekAt = 0;
+    private isNextTrackPrefetching = false;
+    private playbackReportTrackPath = '';
+    private playbackReportSourceId = '';
+    private playbackReportSentSeconds = 0;
+    private playbackReportPending = false;
+    private playbackRequestId = 0;
+
+    /**
+     * [NetEaseMusic] Token for the silent-playback watchdog.
+     *
+     * `$falcon.soundPlayer.play()` resolves as soon as the stream is handed to
+     * the sink, so the service cannot tell from the return value whether audio
+     * actually reached the speaker. Bumping this token cancels any probe that
+     * belongs to a superseded playback.
+     */
+    private silentProbeToken = 0;
+    private playbackPrepared = false;
+    private needsStreamRefresh = false;
+    private activeCandidates: string[] = [];
+    private activeCandidateIndex = 0;
+    private activeTrack: PlayableTrack | null = null;
+    private pendingSeekAfterPlay = 0;
+    private seekWatchTarget = 0;
+    private seekWatchDeadline = 0;
+    private seekRecoveryDone = false;
+    private audioBridgeObservedPlaying = false;
+    private backgroundAdvanceArmed = false;
+    private backgroundAdvanceBaseline = 0;
+    private backgroundQueueTracks: PlayableTrack[] = [];
+    private lastBackgroundCheck = 0;
+    private backgroundResolver: { apiBase: string; cookie: string; level: string } = {
+        apiBase: '',
+        cookie: '',
+        level: 'lossless'
+    };
+    private foreground = false;
+    private streamResolvers: Array<(track: PlayableTrack) => Promise<PlayableTrack | null | undefined> | PlayableTrack | null | undefined> = [];
+    private state: PlayerState = {
+        currentTrack: null,
+        isPlaying: false,
+        position: 0,
+        duration: 0,
+        lyricLines: [],
+        currentLyricIndex: -1,
+        error: '',
+        playMode: 'list_loop',
+        playlist: [],
+        playlistIndex: -1
+    };
+
+    private get soundPlayer(): any | null {
+        // [FIXED] Bytecode (disasm/musicPlayer-681e9f9c.txt lines 2103-2118, 23 bytes):
+        //   get_var_ref_check 0: M; if_false8 7; null; return
+        //   7: get_var $falcon; get_field soundPlayer; dup; if_true8 22; drop; null; 22: return
+        // M is the module-level `_preferAudioBridge` flag. The getter returns NULL
+        // while the bridge is preferred, and hands out $falcon.soundPlayer only when
+        // the flag is false. Reversing this is what made a paused track snap back to
+        // playing: the background advance timer then saw a live soundPlayer and
+        // re-armed playback even though the audio bridge owned the stream.
+        if (_preferAudioBridge) {
+            return null;
+        }
+        return $falcon.soundPlayer || null;
+    }
+
+    private get audioBridge(): any | null {
+        return audioBridgeInstance || null;
+    }
+
+    /** [RECOVERED] getter (`define_method ...,1`), used by the background queue. */
+    private get backgroundQueueAvailable(): boolean {
+        const bridge = this.audioBridge;
+        return !!bridge
+            && typeof bridge.appendNextTrack === 'function'
+            && typeof bridge.setAutoAdvanceArmed === 'function';
+    }
+
+    getState(): PlayerState {
+        return {
+            ...this.state,
+            lyricLines: [...this.state.lyricLines],
+            playlist: [...this.state.playlist]
+        };
+    }
+
+    async savePlayerState(): Promise<void> {
+        try {
+            if (!this.state.currentTrack) return;
+            const snapshot = {
+                currentTrack: {
+                    name: this.state.currentTrack.name,
+                    path: this.state.currentTrack.path,
+                    artist: this.state.currentTrack.artist,
+                    cover: this.state.currentTrack.cover,
+                    sourceType: this.state.currentTrack.sourceType,
+                    streamUrl: this.state.currentTrack.streamUrl || '',
+                    streamFallbackUrls: this.state.currentTrack.streamFallbackUrls || [],
+                    forceStandardStream: !!this.state.currentTrack.forceStandardStream,
+                    sourceId: this.state.currentTrack.sourceId || '',
+                    duration: this.state.currentTrack.duration || 0,
+                    size: this.state.currentTrack.size || 0
+                },
+                playlist: this.state.playlist.map((t) => ({
+                    name: t.name,
+                    path: t.path,
+                    artist: t.artist,
+                    cover: t.cover,
+                    sourceType: t.sourceType,
+                    streamUrl: t.streamUrl || '',
+                    streamFallbackUrls: t.streamFallbackUrls || [],
+                    forceStandardStream: !!t.forceStandardStream,
+                    sourceId: t.sourceId || '',
+                    duration: t.duration || 0,
+                    size: t.size || 0
+                })),
+                playlistIndex: this.state.playlistIndex,
+                playMode: this.state.playMode,
+                savedAt: Date.now()
+            };
+            await storage.set(PLAYER_STATE_KEY, snapshot);
+        } catch (_) {}
+    }
+
+    async restorePlayerState(): Promise<boolean> {
+        try {
+            const saved = await storage.get(PLAYER_STATE_KEY);
+            if (!saved || !saved.currentTrack || !Array.isArray(saved.playlist) || !saved.playlist.length) {
+                return false;
+            }
+            this.state.playlist = saved.playlist;
+            this.state.playMode = saved.playMode || 'list_loop';
+            const savedIndex = typeof saved.playlistIndex === 'number' ? saved.playlistIndex : 0;
+            this.state.playlistIndex = (savedIndex >= 0 && savedIndex < saved.playlist.length) ? savedIndex : 0;
+            this.state.currentTrack = saved.playlist[this.state.playlistIndex] || saved.playlist[0];
+
+            this.playbackPrepared = false;
+            this.needsStreamRefresh = true;
+            const bridge = this.audioBridge;
+            const bridgePlaying = !!(bridge && bridge.isPlaying && bridge.isPlaying());
+            if (bridgePlaying) {
+                this.playbackPrepared = true;
+                this.needsStreamRefresh = false;
+                this.audioBridgeObservedPlaying = true;
+                this.state.isPlaying = true;
+            } else {
+                this.state.isPlaying = false;
+            }
+
+            this.state.position = 0;
+            this.state.duration = 0;
+            this.state.lyricLines = [];
+            this.state.currentLyricIndex = -1;
+            this.state.error = '';
+            this.emit('stateChanged', this.getState());
+            if (this.state.isPlaying) {
+                this.startProgressTimer();
+                this.reconcileBackgroundAdvance();
+            }
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    on(event: string, callback: Function) {
+        if (!this.listeners.has(event)) {
+            this.listeners.set(event, []);
+        }
+        this.listeners.get(event)!.push(callback);
+        return () => this.off(event, callback);
+    }
+
+    off(event: string, callback: Function) {
+        const list = this.listeners.get(event);
+        if (!list) return;
+        const index = list.indexOf(callback);
+        if (index !== -1) {
+            list.splice(index, 1);
+        }
+    }
+
+    private emit(event: string, payload?: any) {
+        const list = this.listeners.get(event);
+        if (!list) return;
+        list.forEach((callback) => {
+            try {
+                callback(payload);
+            } catch (error) {
+                console.log('[MusicPlayerService] listener error:', error);
+            }
+        });
+    }
+
+    private updateState(updates: Partial<PlayerState>) {
+        this.state = {
+            ...this.state,
+            ...updates
+        };
+        this.state.currentLyricIndex = this.findCurrentLyricIndex(this.state.position, this.state.lyricLines);
+        this.emit('stateChanged', this.getState());
+    }
+
+    /** [RECOVERED] resets the netease scrobble bookkeeping for a track. */
+    resetPlaybackReport(track?: PlayableTrack | null) {
+        this.playbackReportTrackPath = track?.path || '';
+        this.playbackReportSourceId = track?.sourceId || '';
+        this.playbackReportSentSeconds = 0;
+        this.playbackReportPending = false;
+    }
+
+    /** [RECOVERED] reports the full netease duration once per track. */
+    reportNeteaseFullDuration(track: PlayableTrack, fallbackDuration?: number) {
+        if (track.sourceType !== 'stream' || !track.path.startsWith('netease:')) return;
+        const sourceId = track.sourceId || '';
+        const seconds = Math.floor(Number(track.duration || fallbackDuration || 0));
+        if (!sourceId || seconds < 5 || this.playbackReportPending) return;
+        const mid = track.path.substring(8);
+        this.playbackReportPending = true;
+        reportNeteasePlayback(mid, sourceId, seconds)
+            .then((sent: any) => {
+                if (sent && this.playbackReportTrackPath === track.path && this.playbackReportSourceId === sourceId) {
+                    this.playbackReportSentSeconds = seconds;
+                }
+            })
+            .catch((error: any) => console.log('[MusicPlayerService] playback report error:', error))
+            .finally(() => {
+                this.playbackReportPending = false;
+            });
+    }
+
+    private startProgressTimer() {
+        this.stopProgressTimer();
+        this.progressTimer = setInterval(() => {
+            let position = 0;
+            let duration = this.state.duration;
+
+            const player = this.soundPlayer;
+            if (player) {
+                position = Number(player.getPosition?.() || 0);
+                duration = Number(player.getDuration?.() || 0);
+                if (duration > 0 && position >= duration - 1 && !this.state.error) {
+                    this.playNextModeAction();
+                    return;
+                }
+            } else if (this.audioBridge && this.audioBridge.getPosition) {
+                position = Number(this.audioBridge.getPosition() || 0) / 1000;
+                duration = Number(this.audioBridge.getDuration?.() || 0) / 1000;
+                if (this.audioBridge.isPlaying?.()) {
+                    this.audioBridgeObservedPlaying = true;
+                }
+
+                if (this.seekWatchTarget > 0 && Date.now() > this.seekWatchDeadline) {
+                    const target = this.seekWatchTarget;
+                    this.seekWatchTarget = 0;
+                    if (Math.abs(position - target) > 5) {
+                        console.log('[MusicPlayerService] seek did not take effect', JSON.stringify({ target, position }));
+                        if (this.seekRecoveryDone) {
+                            this.updateState({ error: '该音频不支持定位' });
+                            return;
+                        }
+                        this.seekRecoveryDone = true;
+                        if (!this.playNextCandidate(target)) {
+                            this.restartAtCandidate(this.activeCandidateIndex, target);
+                        }
+                        return;
+                    }
+                }
+
+                if (this.audioBridgeObservedPlaying && this.audioBridge.checkAudioEOS?.()) {
+                    if (this.seekWatchTarget > 0) return;
+                    if (this.retryAfterEarlyEnd(duration, position)) return;
+                    this.playNextModeAction();
+                    return;
+                }
+            } else {
+                return;
+            }
+
+            const now = Date.now();
+            if (this.foreground && now - this.lastBackgroundCheck >= 1000) {
+                this.lastBackgroundCheck = now;
+                this.reconcileBackgroundAdvance();
+            }
+
+            if (this.lastSeekPosition !== null) {
+                if (position <= 1 && this.lastSeekPosition > 1 && now - this.lastSeekAt < 1600) {
+                    position = this.lastSeekPosition;
+                } else if (Math.abs(position - this.lastSeekPosition) <= 2 || now - this.lastSeekAt >= 1600) {
+                    this.lastSeekPosition = null;
+                } else if (position < this.lastSeekPosition && now - this.lastSeekAt < 1600) {
+                    position = this.lastSeekPosition;
+                }
+            }
+
+            if (duration > 0 && duration - position <= 50 && !this.isNextTrackPrefetching && !this.state.error) {
+                this.prefetchNextTrack();
+            }
+
+            this.updateState({ position, duration });
+        }, 200) as unknown as number;
+    }
+
+    /** [RECOVERED] returns true when the stream legitimately reached its end. */
+    private retryAfterEarlyEnd(duration: number, position: number): boolean {
+        if (!(this.activeTrack && duration > 20 && position >= duration - 15)) {
+            console.log('[MusicPlayerService] audio ended early, restarting the stream', JSON.stringify({
+                position,
+                duration,
+                candidate: this.activeCandidateIndex
+            }));
+            if (!this.playNextCandidate()) {
+                this.updateState({ isPlaying: false, error: '音频提前结束' });
+                this.stopProgressTimer();
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /** [RECOVERED] re-plays `activeTrack` starting from candidate `index`. */
+    private restartAtCandidate(index: number = 0, position: number = 0): boolean {
+        if (!this.activeTrack || !this.activeCandidates.length) return false;
+        const start = Math.max(0, Math.min(index, this.activeCandidates.length - 1));
+        const candidates = this.activeCandidates.slice(start);
+        const track = {
+            ...this.activeTrack,
+            streamUrl: candidates[0],
+            streamFallbackUrls: candidates.slice(1)
+        };
+        this.activeCandidateIndex = start;
+        this.pendingSeekAfterPlay = position > 0 ? position : 0;
+        this.needsStreamRefresh = false;
+        this.play(track).catch(() => {});
+        return true;
+    }
+
+    /** [RECOVERED] advances to the next resolved stream candidate. */
+    private playNextCandidate(position: number = 0) {
+        const next = this.activeCandidateIndex + 1;
+        if (this.activeTrack && next < this.activeCandidates.length) {
+            return this.restartAtCandidate(next, position);
+        }
+        return undefined;
+    }
+
+    private stopProgressTimer() {
+        if (this.progressTimer !== null) {
+            clearInterval(this.progressTimer);
+            this.progressTimer = null;
+        }
+    }
+
+    private getLyricPath(trackPath: string): string {
+        return trackPath.replace(/\.[^.]+$/, '.lrc');
+    }
+
+    private normalizeCoverSource(path: string): string {
+        if (!path) {
+            return '';
+        }
+        if (path.startsWith('/') && !path.startsWith('file://')) {
+            return `file://${path}`;
+        }
+        if (/^https?:\/\//.test(path) && /music\.126\.net/.test(path) && !/[?&]param=\d+y\d+/.test(path)) {
+            return `${path}${path.includes('?') ? '&' : '?'}param=400y400`;
+        }
+        return path;
+    }
+
+    private async resolveLocalCover(track: PlayableTrack): Promise<string> {
+        if (track.cover || track.sourceType === 'stream' || !shellInstance) {
+            return this.normalizeCoverSource(track.cover || '');
+        }
+        const basePath = track.path.replace(/\.[^.]+$/, '');
+        const candidates = [
+            `${basePath}.jpg`,
+            `${basePath}.jpeg`,
+            `${basePath}.png`,
+            `${basePath}.webp`
+        ];
+        try {
+            await shellInstance.initialize();
+            for (const coverPath of candidates) {
+                const exists = await shellInstance.fileExists(coverPath);
+                if (exists) {
+                    return this.normalizeCoverSource(coverPath);
+                }
+            }
+        } catch (error) {
+            console.log('[MusicPlayerService] resolve cover error:', error);
+        }
+        return '';
+    }
+
+    private async readLyricFile(track: PlayableTrack): Promise<string> {
+        if (track.lyricText) {
+            return track.lyricText;
+        }
+        if (track.sourceType === 'stream') {
+            return '';
+        }
+        const lyricPath = this.getLyricPath(track.path);
+        if (!shellInstance) return '';
+        try {
+            await shellInstance.initialize();
+            const exists = await shellInstance.fileExists(lyricPath);
+            if (!exists) {
+                return '';
+            }
+            const result = await shellInstance.readFile(lyricPath);
+            return result || '';
+        } catch (error) {
+            console.log('[MusicPlayerService] read lyric error:', error);
+            return '';
+        }
+    }
+
+    private async parseLyrics(content: string): Promise<ParsedLyricLine[]> {
+        if (!content) return [];
+        try {
+            return parseLyricContent(content);
+        } catch (error) {
+            console.log('[MusicPlayerService] parse lyric error:', error);
+            return [];
+        }
+    }
+
+    private findCurrentLyricIndex(position: number, lines: ParsedLyricLine[]): number {
+        if (!lines.length) return -1;
+        const targetPosition = Math.max(0, position + LYRIC_TIME_OFFSET);
+        let index = -1;
+        for (let currentIndex = 0; currentIndex < lines.length; currentIndex += 1) {
+            if (targetPosition >= lines[currentIndex].time) {
+                index = currentIndex;
+            } else {
+                break;
+            }
+        }
+        return index;
+    }
+
+    setPlaylist(tracks: PlayableTrack[], currentTrackPath?: string) {
+        const playlist = Array.isArray(tracks) ? tracks.slice() : [];
+        let playlistIndex = -1;
+        if (currentTrackPath) {
+            playlistIndex = playlist.findIndex((item) => item.path === currentTrackPath || item.streamUrl === currentTrackPath);
+        }
+        if (playlistIndex < 0 && this.state.currentTrack) {
+            playlistIndex = playlist.findIndex((item) => item.path === this.state.currentTrack?.path || item.streamUrl === this.state.currentTrack?.streamUrl);
+        }
+        this.updateState({ playlist, playlistIndex });
+        this.savePlayerState();
+    }
+
+    setPlayMode(mode: PlayMode) {
+        this.updateState({ playMode: mode });
+    }
+
+    cyclePlayMode(): PlayMode {
+        const nextMode: PlayMode = this.state.playMode === 'list_loop'
+            ? 'list_seq'
+            : this.state.playMode === 'list_seq'
+                ? 'single'
+                : this.state.playMode === 'single'
+                    ? 'shuffle'
+                    : 'list_loop';
+        this.updateState({ playMode: nextMode });
+        return nextMode;
+    }
+
+    async switchAudioDevice(deviceName: string): Promise<boolean> {
+        if (!this.audioBridge || !this.audioBridge.setAudioDevice) {
+            return false;
+        }
+        const wasPlaying = this.state.isPlaying;
+        const currentTrack = this.state.currentTrack;
+        const position = this.state.position;
+        if (this.audioBridge.setAudioDevice(deviceName || 'default') === false) {
+            return false;
+        }
+        // 更新蓝牙标志：非 default 设备时优先使用 AudioBridge
+        _preferAudioBridge = deviceName !== 'default' && !!deviceName;
+        if (!currentTrack) {
+            return false;
+        }
+        const ok = await this.play(currentTrack);
+        if (ok && position > 0) {
+            this.seek(position);
+        }
+        if (ok && !wasPlaying) {
+            this.pause();
+        }
+        return ok;
+    }
+
+    async playNextModeAction(): Promise<void> {
+        if (this.state.playMode === 'single') {
+            if (this.state.currentTrack) {
+                await this.play(this.state.currentTrack);
+            } else {
+                this.stop();
+            }
+        } else if (this.state.playMode === 'list_seq') {
+            if (this.state.playlistIndex >= this.state.playlist.length - 1 && this.state.playlist.length > 0) {
+                this.stop();
+            } else {
+                await this.playNext();
+            }
+        } else {
+            await this.playNext();
+        }
+    }
+
+    private resolveNextPlaylistIndex(step: 1 | -1): number {
+        return this.resolvePlaylistIndexFrom(this.state.playlistIndex, step);
+    }
+
+    /** [RECOVERED] playlist walk with shuffle / single / list_seq semantics. */
+    private resolvePlaylistIndexFrom(index: number, step: 1 | -1): number {
+        const playlist = this.state.playlist || [];
+        if (!playlist.length) {
+            return -1;
+        }
+        const currentIndex = (index >= 0 && index < playlist.length) ? index : 0;
+        if (this.state.playMode === 'shuffle' && playlist.length > 1) {
+            let nextIndex = currentIndex;
+            while (nextIndex === currentIndex) {
+                nextIndex = Math.floor(Math.random() * playlist.length);
+            }
+            return nextIndex;
+        }
+        if (this.state.playMode === 'single') {
+            return currentIndex;
+        }
+        const delta = step === 1 ? 1 : -1;
+        if (this.state.playMode === 'list_seq') {
+            const nextIndex = currentIndex + delta;
+            if (nextIndex < 0 || nextIndex >= playlist.length) {
+                return -1;
+            }
+            return nextIndex;
+        }
+        return (currentIndex + delta + playlist.length) % playlist.length;
+    }
+
+    private async prefetchNextTrack() {
+        if (this.isNextTrackPrefetching) return;
+        const nextIndex = this.resolveNextPlaylistIndex(1);
+        if (nextIndex < 0 || nextIndex === this.state.playlistIndex) return;
+
+        const nextTrack = this.state.playlist[nextIndex];
+        if (nextTrack.sourceType === 'stream' && !nextTrack.streamUrl) {
+            this.isNextTrackPrefetching = true;
+            try {
+                const hydratedTrack = await this.resolveStreamTrack(nextTrack);
+                const newPlaylist = [...this.state.playlist];
+                newPlaylist[nextIndex] = hydratedTrack;
+                this.updateState({ playlist: newPlaylist });
+                this.emit('playlistPrefetched', this.getState());
+                console.log('[MusicPlayerService] prefetched next track:', nextTrack.name);
+            } catch (error) {
+                console.log('[MusicPlayerService] prefetch error:', error);
+            } finally {
+                this.isNextTrackPrefetching = false;
+            }
+        }
+    }
+
+    // -- background auto-advance ---------------------------------------------
+
+    /** [RECOVERED] clears the native armed flag. */
+    private disarmBackgroundAdvance() {
+        this.backgroundAdvanceArmed = false;
+        const bridge = this.audioBridge;
+        if (!bridge || !bridge.setAutoAdvanceArmed) return;
+        bridge.setAutoAdvanceArmed(false);
+    }
+
+    /** [RECOVERED] resolves a playable address for a background track. */
+    private async backgroundAddress(track: PlayableTrack | null): Promise<string | null> {
+        if (!track) return null;
+        if (track.sourceType !== 'stream') return track.path || null;
+        if (track.streamUrl) return track.streamUrl;
+        try {
+            const resolved = await this.resolveStreamTrack(track);
+            return resolved.streamUrl || null;
+        } catch (error) {
+            console.log('[MusicPlayerService] background address error:', error);
+            return null;
+        }
+    }
+
+    /** [RECOVERED] the next tracks to hand to the native queue. */
+    private backgroundFollowers(): PlayableTrack[] {
+        const playlist = this.state.playlist || [];
+        const playlistIndex = this.state.playlistIndex;
+        if (!playlist.length || playlistIndex < 0 || playlistIndex >= playlist.length) {
+            return [];
+        }
+        if (this.state.playMode === 'single') {
+            return Array.from({ length: MusicPlayerService.BACKGROUND_QUEUE_TARGET }, () => playlist[playlistIndex]);
+        }
+        const out: PlayableTrack[] = [];
+        const seen = new Set<number>();
+        let cursor = this.state.playMode === 'shuffle'
+            ? Math.floor(Math.random() * playlist.length)
+            : playlistIndex;
+        while (out.length < MusicPlayerService.BACKGROUND_QUEUE_TARGET) {
+            const next = this.resolvePlaylistIndexFrom(cursor, 1);
+            if (next < 0 || seen.has(next)) break;
+            seen.add(next);
+            out.push(playlist[next]);
+            cursor = next;
+        }
+        return out;
+    }
+
+    /** [RECOVERED] refreshes apiBase / cookie / level from the musicApi layer. */
+    private async refreshBackgroundResolver(): Promise<void> {
+        try {
+            const config = await musicConfig.load();
+            this.backgroundResolver.apiBase = String(config?.neteaseApiBase || '');
+        } catch (error) {
+            console.log('[MusicPlayerService] resolver config error:', error);
+        }
+        try {
+            const session = await getNeteaseSession();
+            this.backgroundResolver.cookie = String(session?.cookie || '');
+        } catch (error) {
+            console.log('[MusicPlayerService] resolver session error:', error);
+        }
+        try {
+            const stored = await storage.get('netease_download_quality');
+            const level = Number(stored || 5);
+            this.backgroundResolver.level = NETEASE_QUALITY_OPTIONS.find((item: any) => item.code === level)?.level || 'lossless';
+        } catch (error) {
+            console.log('[MusicPlayerService] resolver quality error:', error);
+        }
+    }
+
+    /** [RECOVERED] positional args the native resolver expects after the url. */
+    private resolverArgs(track: PlayableTrack, quality?: number | string): Array<string | number> {
+        if (!track || !track.path.startsWith('netease:')) return [];
+        const mid = track.path.replace('netease:', '');
+        const level = quality || track.streamQuality || this.backgroundResolver.level;
+        return [
+            mid,
+            level,
+            this.backgroundResolver.apiBase,
+            this.backgroundResolver.cookie,
+            getNeteaseSourceId(mid)
+        ];
+    }
+
+    /** [RECOVERED] rebuilds the native next-track queue. */
+    private async refreshBackgroundQueue(): Promise<void> {
+        const bridge = this.audioBridge;
+        if (!this.backgroundQueueAvailable) return;
+        try {
+            await this.refreshBackgroundResolver();
+            if (bridge.clearNextQueue) bridge.clearNextQueue();
+            this.backgroundAdvanceBaseline = Number(bridge.getAutoAdvanceCount?.() || 0);
+            this.backgroundQueueTracks = [];
+            let added = 0;
+            for (const track of this.backgroundFollowers()) {
+                const url = await this.backgroundAddress(track);
+                if (!url) break;
+                const accepted = Number(bridge.appendNextTrack(url, ...this.resolverArgs(track)) || 0);
+                added += accepted ? 1 : 0;
+                this.backgroundQueueTracks.push(track);
+            }
+            console.log('[MusicPlayerService] background queue length:', added);
+        } catch (error) {
+            console.log('[MusicPlayerService] background queue error:', error);
+        }
+    }
+
+    /** [RECOVERED] app shell calls this on show (true) / hide (false). */
+    setForeground(value: boolean) {
+        this.foreground = value;
+        if (value) {
+            this.reconcileBackgroundAdvance();
+            return;
+        }
+        this.armBackgroundAdvance();
+    }
+
+    /** [RECOVERED] arms native auto-advance before going to the background. */
+    private armBackgroundAdvance() {
+        const bridge = this.audioBridge;
+        if (this.backgroundQueueAvailable
+            && isBackgroundPlaybackEnabled()
+            && this.state.isPlaying
+            && this.state.playlistIndex >= 0) {
+            this.backgroundAdvanceBaseline = Number(bridge.getAutoAdvanceCount?.() || 0);
+            this.backgroundAdvanceArmed = true;
+            bridge.setAutoAdvanceArmed(true);
+            console.log('[MusicPlayerService] background advance armed');
+        }
+    }
+
+    /** [RECOVERED] adopts a track the native layer advanced to while hidden. */
+    reconcileBackgroundAdvance(): void {
+        const bridge = this.audioBridge;
+        if (!this.backgroundQueueAvailable) return;
+
+        const wasArmed = this.backgroundAdvanceArmed;
+        this.backgroundAdvanceArmed = false;
+        const count = Number(bridge.getAutoAdvanceCount?.() || 0);
+        const sinceRaw = bridge.getAutoAdvanceSinceArm?.();
+        // [FIXED] Bytecode (disasm ~5541): `dup; is_undefined_or_null; if_false8 157` —
+        // the nullish test is `== null` (is_undefined_or_null covers BOTH undefined and
+        // null), i.e. `??`, not `=== undefined`. A bridge returning null would
+        // otherwise fall into Number(null)=0 and lose the baseline delta.
+        const since = Number(sinceRaw ?? count - this.backgroundAdvanceBaseline);
+        const advanced = Math.max(0, since);
+        this.backgroundAdvanceBaseline = count;
+
+        const url = String(bridge.getCurrentUrl?.() || '');
+        const armed = bridge.getAutoAdvanceArmed ? !!bridge.getAutoAdvanceArmed() : wasArmed;
+        const playing = typeof bridge.isPlaying === 'function' ? !!bridge.isPlaying() : false;
+        const currentPath = this.state.currentTrack?.path || '';
+        if (!(wasArmed || armed || (playing && !!url && currentPath !== url))) {
+            return;
+        }
+
+        bridge.setAutoAdvanceArmed(false);
+        const songId = String(bridge.getCurrentSongId?.() || '');
+        let track = songId
+            ? this.state.playlist.find((item) => item.path === 'netease:' + songId)
+            : undefined;
+        if (!track) {
+            track = this.state.playlist.find((item) => item.path === url || item.streamUrl === url);
+        }
+        if (!track && advanced > 0 && this.backgroundQueueTracks.length) {
+            const index = Math.min(advanced, this.backgroundQueueTracks.length - 1);
+            track = this.backgroundQueueTracks[index];
+        }
+        if (!track) {
+            console.log('[MusicPlayerService] background track is unknown', JSON.stringify({
+                advancedCount: advanced,
+                url: url.substring(0, 48)
+            }));
+            this.refreshBackgroundQueue();
+            return;
+        }
+
+        const index = this.state.playlist.findIndex((item) => item.path === track!.path);
+        if (index < 0) {
+            console.log('[MusicPlayerService] background track left the playlist:', track.name);
+            this.refreshBackgroundQueue();
+            return;
+        }
+
+        const newTrack = this.state.playlist[index];
+        const duration = Number(bridge.getDuration?.() || 0) / 1000;
+        const position = Number(bridge.getPosition?.() || 0) / 1000;
+
+        this.playbackRequestId += 1;
+        this.playbackPrepared = true;
+        this.needsStreamRefresh = true;
+        this.audioBridgeObservedPlaying = true;
+        this.resetPlaybackReport(newTrack);
+        this.updateState({
+            currentTrack: newTrack,
+            // [FIXED] Bytecode (disasm/musicPlayer-681e9f9c.txt ~5833-5835, inside
+            // reconcileBackgroundAdvance's updateState object):
+            //   push_0 0; lnot; define_field isPlaying   ->  !0 === true
+            // The adopted background track IS playing (the bridge owns playback and
+            // just auto-advanced), so isPlaying must be true; `false` left the UI
+            // showing a paused track while audio kept going, and broke the
+            // isPlaying-dependent arms downstream.
+            isPlaying: true,
+            position,
+            duration: duration || Number(newTrack.duration || 0),
+            playlistIndex: index,
+            error: ''
+        });
+        // [FIXED] Bytecode (disasm ~5859-5862): `reportNeteaseFullDuration; get_loc_check 13: d
+        // (newTrack); get_loc_check 14: y (duration); call_method 2`. loc14 y is assigned
+        // at ~5787 as `Number(bridge.getDuration?.() || 0) / 1000`, i.e. DURATION — the
+        // recovered call passed `position` here, which reported playback at a bogus
+        // second and made the server-side play-count report wrong.
+        this.reportNeteaseFullDuration(newTrack, duration);
+        this.startProgressTimer();
+        console.log('[MusicPlayerService] adopted background track:', newTrack.name, JSON.stringify({
+            advancedCount: advanced,
+            index
+        }));
+        this.readLyricFile(newTrack)
+            .then((content) => this.parseLyrics(content))
+            .then((lines) => {
+                if (this.state.currentTrack?.path === newTrack.path) {
+                    this.updateState({ lyricLines: lines });
+                }
+            })
+            .catch((error) => console.log('[MusicPlayerService] background lyric error:', error));
+        this.prefetchNextTrack();
+        this.refreshBackgroundQueue();
+    }
+
+    // -- playback primitives --------------------------------------------------
+
+    /** [RECOVERED] plays through the AudioBridge with the resolver args. */
+    private async tryAudioBridgePlayback(source: string, track: PlayableTrack): Promise<{ played: boolean; duration: number }> {
+        if (!this.audioBridge || !this.audioBridge.playAudio) {
+            return { played: false, duration: 0 };
+        }
+        const played = !!this.audioBridge.playAudio(source, ...this.resolverArgs(track));
+        if (played) {
+            this.audioBridgeObservedPlaying = false;
+        }
+        return {
+            played,
+            duration: played ? Number(this.audioBridge.getDuration?.() || 0) / 1000 : 0
+        };
+    }
+
+    /** [RECOVERED] plays a candidate through the sound player or the bridge. */
+    private async playSource(source: string, player: any, track: PlayableTrack): Promise<{ played: boolean; duration: number }> {
+        if (player && typeof player.play === 'function') {
+            await player.play(source);
+            // [NetEaseMusic] The platform player reports success before any audio
+            // is produced. Watch the play head and re-open the sink when it never
+            // moves, otherwise playback stays silent while the UI claims it runs.
+            this.armSilentPlaybackWatchdog(source, player, track, 0);
+            return {
+                played: true,
+                duration: Number(player.getDuration?.() || 0)
+            };
+        }
+        return this.tryAudioBridgePlayback(source, track);
+    }
+
+    /**
+     * [NetEaseMusic] Silent-playback watchdog.
+     *
+     * Observed symptom: the UI switches to the pause icon and the progress timer
+     * advances, but the speaker stays silent — intermittently, with no error on
+     * any channel. `play()` had already returned, so none of the `play()` error
+     * paths could ever run. Probe the play head twice; if it does not move, tear
+     * the stream down and hand it back (once), then surface the failure instead
+     * of pretending the track is playing.
+     */
+    private armSilentPlaybackWatchdog(source: string, player: any, track: PlayableTrack, attempt: number): void {
+        if (!player || typeof player.getPosition !== 'function') {
+            return;
+        }
+
+        const token = ++this.silentProbeToken;
+        const expectedName = track.name;
+        let startPosition = 0;
+        try {
+            startPosition = Number(player.getPosition() || 0);
+        } catch (_) {
+            return;
+        }
+
+        setTimeout(async () => {
+            if (token !== this.silentProbeToken || !this.state.isPlaying) {
+                return;
+            }
+            const current = this.state.currentTrack;
+            if (!current || current.name !== expectedName) {
+                return;
+            }
+
+            let now = startPosition;
+            try {
+                now = Number(player.getPosition?.() || 0);
+            } catch (_) {
+                return;
+            }
+            // 0.3 s of head movement proves the graph is running into an open sink.
+            if (now - startPosition >= 0.3) {
+                return;
+            }
+
+            console.warn(
+                '[MusicPlayerService] silent playback:',
+                expectedName,
+                `pos=${startPosition}->${now}`,
+                `attempt=${attempt + 1}`
+            );
+
+            if (attempt >= 1) {
+                this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+                return;
+            }
+
+            try {
+                // Some sinks need an explicit close before they accept the stream
+                // again (the previous pipeline stayed attached to the device).
+                if (typeof player.stop === 'function') {
+                    player.stop();
+                }
+                if (this.audioBridge && this.audioBridge.setAudioDevice) {
+                    this.audioBridge.setAudioDevice('default');
+                }
+                await new Promise<void>((resolve) => setTimeout(resolve, 150));
+                if (token !== this.silentProbeToken) {
+                    return;
+                }
+                await player.play(source);
+                this.armSilentPlaybackWatchdog(source, player, track, attempt + 1);
+            } catch (error) {
+                console.warn('[MusicPlayerService] silent playback recovery failed:', String(error));
+                this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+            }
+        }, 1400);
+    }
+
+    /** [RECOVERED] lets external modules (e.g. bilibiliAudio) resolve streams. */
+    registerStreamResolver(resolver: (track: PlayableTrack) => Promise<PlayableTrack | null | undefined> | PlayableTrack | null | undefined) {
+        this.streamResolvers.push(resolver);
+    }
+
+    /** [RECOVERED] asks each registered resolver until one returns a streamUrl. */
+    private async resolveExternalStream(track: PlayableTrack): Promise<PlayableTrack> {
+        for (const resolver of this.streamResolvers) {
+            try {
+                const resolved = await resolver(track);
+                if (resolved && resolved.streamUrl) {
+                    return resolved;
+                }
+            } catch (error) {
+                console.log('[MusicPlayerService] stream resolver error:', error);
+            }
+        }
+        return track;
+    }
+
+    private async resolveStreamTrack(track: PlayableTrack): Promise<PlayableTrack> {
+        if (track.sourceType !== 'stream') {
+            return track;
+        }
+        if (!track.path.startsWith('netease:')) {
+            return (track.streamUrl && !this.needsStreamRefresh) ? track : this.resolveExternalStream(track);
+        }
+        const mid = track.path.replace('netease:', '');
+        let url = track.streamUrl || '';
+        if (!url || this.needsStreamRefresh) {
+            const quality = await storage.get('netease_download_quality') || 5;
+            const info = await getSongUrlInfo(mid, quality as number, 'netease', !track.forceStandardStream);
+            if (!info || !info.url) {
+                throw new Error('无法获取播放链接');
+            }
+            url = info.url;
+            track = {
+                ...track,
+                streamFallbackUrls: (info as any).fallbackUrls || [],
+                streamQuality: info.quality
+            };
+        }
+        const lyric = track.lyricText || await getLyric(mid, 'netease');
+        return {
+            ...track,
+            streamUrl: url,
+            lyricText: lyric || ''
+        };
+    }
+
+    async playNext(): Promise<boolean> {
+        const nextIndex = this.resolveNextPlaylistIndex(1);
+        if (nextIndex < 0) {
+            return false;
+        }
+        const nextTrack = this.state.playlist[nextIndex];
+        this.updateState({ playlistIndex: nextIndex });
+        const ok = await this.play(nextTrack);
+        if (ok) {
+            this.savePlayerState();
+        }
+        return ok;
+    }
+
+    async playPrevious(): Promise<boolean> {
+        const previousIndex = this.resolveNextPlaylistIndex(-1);
+        if (previousIndex < 0) {
+            return false;
+        }
+        const previousTrack = this.state.playlist[previousIndex];
+        this.updateState({ playlistIndex: previousIndex });
+        const ok = await this.play(previousTrack);
+        if (ok) {
+            this.savePlayerState();
+        }
+        return ok;
+    }
+
+    async play(track: PlayableTrack): Promise<boolean> {
+        const requestId = ++this.playbackRequestId;
+        this.disarmBackgroundAdvance();
+        const player = this.soundPlayer;
+        if (!player && !(this.audioBridge && this.audioBridge.playAudio)) {
+            this.updateState({ error: '播放器不可用' });
+            return false;
+        }
+
+        this.stopProgressTimer();
+        try {
+            this.isNextTrackPrefetching = false;
+            let normalizedTrack = { ...track };
+            normalizedTrack = await this.resolveStreamTrack(normalizedTrack);
+            if (requestId !== this.playbackRequestId) return false;
+
+            const lyricContent = await this.readLyricFile(normalizedTrack);
+            if (requestId !== this.playbackRequestId) return false;
+
+            const lyricLines = await this.parseLyrics(lyricContent);
+            if (requestId !== this.playbackRequestId) return false;
+
+            const cover = await this.resolveLocalCover(normalizedTrack);
+            if (requestId !== this.playbackRequestId) return false;
+
+            normalizedTrack = {
+                ...normalizedTrack,
+                cover: this.normalizeCoverSource(normalizedTrack.cover || cover)
+            };
+
+            if (normalizedTrack.sourceType === 'stream' && !normalizedTrack.streamUrl) {
+                throw new Error('无法解析播放地址');
+            }
+
+            let played = false;
+            let duration = 0;
+            const source = String(normalizedTrack.streamUrl || normalizedTrack.path);
+            const candidates = [source, ...(normalizedTrack.streamFallbackUrls || [])]
+                .filter((value, index, all) => !!value && all.indexOf(value) === index);
+            this.activeCandidates = candidates;
+            this.activeTrack = normalizedTrack;
+            await this.refreshBackgroundResolver();
+
+            let lastError: any = null;
+            for (const candidate of candidates) {
+                try {
+                    const result = await this.playSource(candidate, player, normalizedTrack);
+                    if (requestId !== this.playbackRequestId) return false;
+                    if (!result.played) continue;
+                    console.log('[MusicPlayerService] playback started:', normalizedTrack.name, candidate.substring(0, 48));
+                    played = true;
+                    duration = result.duration;
+                    this.activeCandidateIndex = candidates.indexOf(candidate);
+                    if (candidate !== source) {
+                        normalizedTrack.streamUrl = candidate;
+                        console.log('[MusicPlayerService] playback fallback succeeded:', normalizedTrack.name);
+                    }
+                    break;
+                } catch (error) {
+                    lastError = error;
+                    console.log('[MusicPlayerService] source failed, trying fallback:', error);
+                }
+            }
+
+            if (!played && this.audioBridge) {
+                const device = String(this.audioBridge.getAudioDevice?.() || '');
+                if (device && device !== 'default') {
+                    console.log('[MusicPlayerService] trying default audio device');
+                    this.audioBridge.setAudioDevice('default');
+                    for (const candidate of candidates) {
+                        try {
+                            const result = await this.tryAudioBridgePlayback(candidate, normalizedTrack);
+                            if (!result.played) break;
+                            played = true;
+                            duration = result.duration;
+                            normalizedTrack.streamUrl = candidate;
+                            try {
+                                storage.set('audio_output_device', 'default');
+                            } catch (_) {}
+                            break;
+                        } catch (error) {
+                            lastError = error;
+                        }
+                    }
+                }
+            }
+
+            if (!played) {
+                console.log('[MusicPlayerService] playback failed', JSON.stringify({
+                    preferAudioBridge: _preferAudioBridge,
+                    soundPlayerUsable: !!(player && typeof player.play === 'function'),
+                    audioBridgeUsable: !!(this.audioBridge && this.audioBridge.playAudio),
+                    device: this.audioBridge?.getAudioDevice ? String(this.audioBridge.getAudioDevice() || '') : '',
+                    bridgeError: this.audioBridge?.getLastError ? String(this.audioBridge.getLastError() || '') : '',
+                    candidates: candidates.length,
+                    track: normalizedTrack.path.substring(0, 32),
+                    lastError: lastError ? String(lastError) : ''
+                }));
+                throw (lastError || new Error('播放失败'));
+            }
+
+            if (requestId !== this.playbackRequestId) return false;
+
+            const playlistIndex = this.state.playlist.findIndex((item) => item.path === normalizedTrack.path || item.streamUrl === normalizedTrack.streamUrl);
+            const nextPlaylist = this.state.playlist.slice();
+            if (playlistIndex >= 0) {
+                nextPlaylist[playlistIndex] = normalizedTrack;
+            }
+            this.resetPlaybackReport(normalizedTrack);
+            this.playbackPrepared = true;
+            this.needsStreamRefresh = false;
+            this.audioBridgeObservedPlaying = false;
+            this.updateState({
+                currentTrack: normalizedTrack,
+                isPlaying: true,
+                position: 0,
+                duration,
+                lyricLines,
+                playlist: nextPlaylist,
+                playlistIndex: playlistIndex >= 0 ? playlistIndex : this.state.playlistIndex,
+                error: ''
+            });
+            this.reportNeteaseFullDuration(normalizedTrack, duration);
+            this.startProgressTimer();
+            if (this.pendingSeekAfterPlay > 0) {
+                const seekPosition = this.pendingSeekAfterPlay;
+                this.pendingSeekAfterPlay = 0;
+                this.seek(seekPosition);
+            }
+            this.prefetchNextTrack();
+            this.refreshBackgroundQueue();
+            this.savePlayerState();
+            return true;
+        } catch (error: any) {
+            if (requestId === this.playbackRequestId) {
+                console.log('[MusicPlayerService] play error:', error);
+                this.playbackPrepared = false;
+                this.updateState({
+                    currentTrack: null,
+                    isPlaying: false,
+                    position: 0,
+                    duration: 0,
+                    lyricLines: [],
+                    error: error?.message || '播放失败'
+                });
+                this.stopProgressTimer();
+            }
+            return false;
+        }
+    }
+
+    pause() {
+        try {
+            const player = this.soundPlayer;
+            if (player && typeof player.pause === 'function') {
+                player.pause();
+            } else if (!this.audioBridge || !this.audioBridge.pauseAudio) {
+                return;
+            } else {
+                this.audioBridge.pauseAudio();
+            }
+            this.updateState({ isPlaying: false });
+            this.stopProgressTimer();
+        } catch (error) {
+            console.log('[MusicPlayerService] pause error:', error);
+        }
+    }
+
+    async resume(): Promise<boolean> {
+        const track = this.state.currentTrack;
+        if (!track) {
+            return false;
+        }
+        if (!this.playbackPrepared) {
+            return this.play(track);
+        }
+        try {
+            const player = this.soundPlayer;
+            if (player && typeof player.resume === 'function') {
+                player.resume();
+            } else if (!this.audioBridge || !this.audioBridge.resumeAudio) {
+                return false;
+            } else {
+                this.audioBridge.resumeAudio();
+            }
+            this.updateState({ isPlaying: true, error: '' });
+            this.startProgressTimer();
+            return true;
+        } catch (error) {
+            console.log('[MusicPlayerService] resume error:', error);
+            return false;
+        }
+    }
+
+    seek(position: number) {
+        const target = Math.max(0, Number(position) || 0);
+        try {
+            const player = this.soundPlayer;
+            if (player && player.seek) {
+                this.lastSeekPosition = target;
+                this.lastSeekAt = Date.now();
+                this.updateState({ position: target });
+                player.seek(target);
+                return;
+            }
+            if (this.audioBridge && this.audioBridge.seekAudio) {
+                this.lastSeekPosition = target;
+                this.lastSeekAt = Date.now();
+                this.seekWatchTarget = target;
+                this.seekWatchDeadline = Date.now() + 3000;
+                this.seekRecoveryDone = false;
+                this.updateState({ position: target });
+                if (this.audioBridge.seekAudio(Math.floor(target * 1000)) === false) {
+                    this.seekRecoveryDone = true;
+                    console.log('[MusicPlayerService] seek refused by the player:', Math.floor(target));
+                    this.updateState({ error: '该音频不支持定位' });
+                }
+            }
+        } catch (error) {
+            console.log('[MusicPlayerService] seek error:', error);
+        }
+    }
+
+    stop() {
+        this.playbackRequestId += 1;
+        this.resetPlaybackReport(null);
+        this.playbackPrepared = false;
+        this.needsStreamRefresh = false;
+        this.audioBridgeObservedPlaying = false;
+        const player = this.soundPlayer;
+        if (player && typeof player.stop === 'function') {
+            try {
+                player.stop();
+            } catch (error) {
+                console.log('[MusicPlayerService] stop error:', error);
+            }
+        } else if (this.audioBridge && this.audioBridge.stopAudio) {
+            try {
+                this.audioBridge.stopAudio();
+            } catch (error) {
+                console.log('[MusicPlayerService] stop error:', error);
+            }
+        }
+        this.stopProgressTimer();
+        this.updateState({
+            currentTrack: null,
+            isPlaying: false,
+            position: 0,
+            duration: 0,
+            lyricLines: [],
+            currentLyricIndex: -1,
+            playlistIndex: -1,
+            error: ''
+        });
+    }
+
+    toggle(track?: DownloadedTrack) {
+        if (track && this.state.currentTrack?.path !== track.path) {
+            return this.play(track);
+        }
+        if (this.state.isPlaying) {
+            this.pause();
+            return Promise.resolve(true);
+        }
+        if (this.state.currentTrack) {
+            this.resume();
+            return Promise.resolve(true);
+        }
+        if (track) {
+            return this.play(track);
+        }
+        return Promise.resolve(false);
+    }
+
+    formatTime(seconds: number): string {
+        const totalSeconds = Math.max(0, Math.floor(seconds || 0));
+        const minutes = Math.floor(totalSeconds / 60);
+        const remainSeconds = totalSeconds % 60;
+        return `${minutes}:${remainSeconds.toString().padStart(2, '0')}`;
+    }
+
+    progressPercent(): number {
+        if (!this.state.duration) return 0;
+        return Math.min(100, Math.max(0, (this.state.position / this.state.duration) * 100));
+    }
+
+    getCurrentLyricText(): string {
+        const index = this.state.currentLyricIndex;
+        if (index < 0 || index >= this.state.lyricLines.length) {
+            return this.state.lyricLines.length ? this.state.lyricLines[0].text : '暂无歌词';
+        }
+        return this.state.lyricLines[index].text;
+    }
+
+    getCurrentLyricTranslation(): string {
+        const index = this.state.currentLyricIndex;
+        if (index < 0 || index >= this.state.lyricLines.length) {
+            return '';
+        }
+        return this.state.lyricLines[index].translation || '';
+    }
+
+    getLyricWindow(range: number = 2): ParsedLyricLine[] {
+        if (!this.state.lyricLines.length) {
+            return [];
+        }
+        const centerIndex = this.state.currentLyricIndex < 0 ? 0 : this.state.currentLyricIndex;
+        const start = Math.max(0, centerIndex - range);
+        const end = Math.min(this.state.lyricLines.length, centerIndex + range + 1);
+        return this.state.lyricLines.slice(start, end);
+    }
+}
+
+export const musicPlayer = new MusicPlayerService();
+
+/**
+ * [RECOVERED] the frozen bundle the module builds last (`w` in the bytecode).
+ * app.js does `(await import('./musicPlayer')).<d>.setPreferAudioBridge(...)`,
+ * i.e. it reads `setPreferAudioBridge` off this object, so the object must be
+ * exported. Property order matches the bytecode's `define_field` order.
+ */
+export const backgroundPlayback = Object.freeze({
+    isBackgroundPlaybackEnabled,
+    loadBackgroundPlaybackSetting,
+    setBackgroundPlaybackEnabled,
+    stopLeftoverAudio,
+    LYRIC_TIME_OFFSET,
+    setPreferAudioBridge,
+    musicPlayer
+});

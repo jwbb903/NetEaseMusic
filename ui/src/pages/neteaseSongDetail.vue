@@ -1,0 +1,91 @@
+<template>
+    <div class="container">
+        <scroller class="main-scroller" scroll-direction="vertical">
+            <div class="status-box" v-if="isLoading || statusText">
+                <text class="status-text">{{ isLoading ? '正在加载歌曲信息...' : statusText }}</text>
+            </div>
+
+            <div class="section-card" v-if="song">
+                <div class="song-head">
+                    <image v-if="song.albumImg" class="detail-cover" :src="song.albumImg" resize="cover" />
+                    <div class="detail-lines">
+                        <text class="detail-name">{{ song.name }}</text>
+                        <text class="detail-line artist-link" @click="openArtist()">歌手：{{ song.singer }}</text>
+                        <text class="detail-line">专辑：{{ song.album || '未知' }}</text>
+                        <text class="detail-line">时长：{{ formatDuration(song.duration) || '未知' }}</text>
+                        <text class="detail-line">权限：{{ song.vipLabel || '免费' }}</text>
+                        <text class="detail-line" v-if="song.maxQuality">最高音质：{{ song.maxQuality }}</text>
+                        <text class="detail-line" v-if="song.publishTime">发行时间：{{ song.publishTime }}</text>
+                        <text class="detail-line" v-if="song.alias && song.alias.length">别名：{{ song.alias.join(' / ') }}</text>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-card" v-if="song">
+                <text class="section-title">互动数据</text>
+                <text class="detail-line">评论：{{ song.commentCount || 0 }}</text>
+                <text class="detail-line">分享：{{ song.shareCount || 0 }}</text>
+                <text class="detail-line">点赞：{{ song.likedCount || 0 }}</text>
+                <text class="detail-line">收藏状态：{{ song.liked ? '已收藏' : '未收藏' }}</text>
+            </div>
+
+            <div class="section-card" v-if="song">
+                <text class="section-title">操作</text>
+                <div class="action-row">
+                    <text class="action-btn action-primary" @click="playSong()">播放</text>
+                    <text class="action-btn action-secondary" @click="showQuality()">下载</text>
+                    <text class="action-btn action-third" @click="toggleLike()">{{ song.liked ? '取消收藏' : '收藏歌曲' }}</text>
+                </div>
+            </div>
+
+            <div class="section-card" v-if="song">
+                <div class="comment-header">
+                    <text class="section-title">评论</text>
+                    <text class="comment-total">{{ commentTotal || song.commentCount || 0 }} 条</text>
+                </div>
+                <div class="comment-item" v-for="comment in comments" :key="comment.id">
+                    <image class="comment-avatar" :src="comment.userAvatar || require('../images/icons/account_circle.png')" resize="cover" />
+                    <div class="comment-body">
+                        <div class="comment-top">
+                            <text class="comment-user">{{ comment.userName }}</text>
+                            <text :class="comment.liked ? 'comment-like comment-like-active' : 'comment-like'" @click="toggleCommentLike(comment)">赞 {{ comment.likedCount }}</text>
+                        </div>
+                        <text class="comment-content">{{ comment.content }}</text>
+                        <div class="comment-actions">
+                            <text class="comment-time">{{ comment.timeText }}</text>
+                            <text class="comment-floor" @click="openCommentFloor(comment)">楼层评论 {{ comment.replyCount || '' }}</text>
+                        </div>
+                    </div>
+                </div>
+                <text class="detail-line" v-if="!comments.length && !isLoadingComments">暂无评论</text>
+                <div class="load-more-row" v-if="hasMoreComments || isLoadingComments" @click="loadMoreComments()">
+                    <text class="load-more-text">{{ isLoadingComments ? '正在加载评论...' : '加载更多评论' }}</text>
+                </div>
+            </div>
+
+            <div class="bottom-gap"></div>
+        </scroller>
+
+        <div class="modal-mask" v-if="showQualitySelector">
+            <div class="modal-card">
+                <text class="modal-title">选择下载音质</text>
+                <scroller class="quality-scroll" scroll-direction="vertical">
+                    <div class="quality-item" v-for="opt in qualityOptions" :key="opt.code" @click="confirmDownload(opt.code)">
+                        <text class="quality-label">{{ opt.name }}</text>
+                        <text class="quality-size">{{ opt.size }}</text>
+                    </div>
+                </scroller>
+                <text class="modal-close" @click="showQualitySelector = false">取消</text>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style lang="less" scoped>
+@import url('neteaseSongDetail.less');
+</style>
+
+<script>
+import neteaseSongDetail from './neteaseSongDetail';
+export default neteaseSongDetail;
+</script>

@@ -1,0 +1,244 @@
+import { defineComponent } from 'vue';
+import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
+import { musicPlayer } from '../utils/musicPlayer';
+import { storage } from '../utils/musicService';
+
+// [RECOVERED] exact — function signature from bytecode
+function buildStreamTrack(song: Song, url: string, lyric: string, sourceId?: string, streamFallbackUrls?: string[]) {
+    // [RECOVERED] exact — forceStandardStream check from bytecode function d
+    const forceStandardStream = Number(song.fee || 0) === 8;
+    return {
+        name: song.name,
+        path: `netease:${song.mid}`,
+        streamUrl: url,
+        streamFallbackUrls: streamFallbackUrls || [],
+        forceStandardStream,
+        size: 0,
+        artist: song.singer,
+        alias: song.subtitle || '',
+        cover: song.albumImg,
+        lyricText: lyric || '',
+        sourceId: sourceId || song.sourceId || '',
+        duration: song.duration || 0,
+        sourceType: 'stream' as const
+    };
+}
+
+const NETEASE_QUALITY_KEY = 'netease_download_quality';
+const TRACK_PAGE_SIZE = 50;
+
+export default defineComponent({
+    data() {
+        return {
+            $page: {} as FalconPage<{ id?: string; name?: string }>,
+            playlistId: '',
+            playlistName: '',
+            playlist: null as PlaylistDetailPage | null,
+            songs: [] as Song[],
+            nextOffset: 0,
+            totalTracks: 0,
+            hasMore: false,
+            statusText: '',
+            isLoading: false,
+            isLoadingMore: false,
+            playlistLoaded: false,
+            autoLoadTimer: 0 as any,
+            lastLoadMoreAt: 0
+        };
+    },
+    async mounted() {
+        this.playlistId = String(this.$page.options?.id || '');
+        this.playlistName = this.$page.options?.name || '';
+        await this.loadPlaylist();
+    },
+    computed: {
+        qualityOptions() {
+            return NETEASE_QUALITY_OPTIONS;
+        },
+        coverImage() {
+            return this.playlist?.coverImgUrl || '';
+        }
+    },
+    methods: {
+        showStatus(msg: string, duration = 2200) {
+            this.statusText = msg;
+            setTimeout(() => {
+                if (this.statusText === msg) {
+                    this.statusText = '';
+                }
+            }, duration);
+        },
+        applyPlaylistPage(detail: PlaylistDetailPage, append: boolean = false) {
+            this.playlist = detail;
+            this.playlistName = detail.name || this.playlistName;
+            const nextSongs = append ? this.songs.concat(detail.tracks || []) : (detail.tracks || []);
+            const seen = new Set<string>();
+            this.songs = nextSongs.filter((song: Song) => {
+                if (!song.mid || seen.has(song.mid)) return false;
+                seen.add(song.mid);
+                return true;
+            });
+            this.nextOffset = detail.trackOffset + (detail.tracks || []).length;
+            this.totalTracks = detail.totalTracks || detail.trackCount || this.songs.length;
+            this.hasMore = detail.hasMoreTracks && this.nextOffset < this.totalTracks;
+            this.playlistLoaded = this.songs.length > 0;
+        },
+        async loadPlaylist() {
+            if (!this.playlistId) {
+                this.statusText = '缺少歌单 ID';
+                return;
+            }
+            this.isLoading = true;
+            this.statusText = '';
+            try {
+                const cached = await getCachedPlaylistDetailPage(this.playlistId);
+                if (cached) {
+                    this.applyPlaylistPage(cached);
+                    this.isLoading = false;
+                }
+                const detail = await getPlaylistDetailPage(this.playlistId, TRACK_PAGE_SIZE, 0);
+                if (!detail) {
+                    this.statusText = cached ? '' : '歌单加载失败';
+                    return;
+                }
+                this.applyPlaylistPage(detail);
+                if (!this.songs.length) {
+                    this.statusText = '歌单暂无歌曲';
+                }
+            } catch (error) {
+                console.log('[neteasePlaylist] loadPlaylist error:', error);
+                this.statusText = this.songs.length ? '' : '歌单加载失败';
+            } finally {
+                this.isLoading = false;
+            }
+        },
+        async loadMore() {
+            if (!this.hasMore || this.isLoadingMore || !this.playlistId) return;
+            this.isLoadingMore = true;
+            try {
+                const page = await getPlaylistTrackPage(this.playlistId, TRACK_PAGE_SIZE, this.nextOffset);
+                const detail: PlaylistDetailPage = {
+                    ...(this.playlist as PlaylistDetailPage),
+                    tracks: page.tracks,
+                    trackOffset: page.offset,
+                    trackLimit: page.limit,
+                    totalTracks: page.total || this.totalTracks,
+                    hasMoreTracks: page.hasMore
+                };
+                this.applyPlaylistPage(detail, true);
+                if (!page.tracks.length) {
+                    this.hasMore = false;
+                }
+            } catch (error) {
+                console.log('[neteasePlaylist] loadMore error:', error);
+                this.showStatus('加载更多失败');
+            } finally {
+                this.isLoadingMore = false;
+            }
+        },
+        shouldLoadMore(event?: any): boolean {
+            const offsetY = Number(event?.contentOffset?.y || event?.offsetY || 0);
+            const contentHeight = Number(event?.contentSize?.height || event?.contentHeight || 0);
+            const viewHeight = Number(event?.layoutMeasurement?.height || event?.height || 0);
+            if (!contentHeight || !viewHeight) {
+                return false;
+            }
+            return contentHeight - (offsetY + viewHeight) <= 120;
+        },
+        handleScroll(event?: any) {
+            if (!this.hasMore || this.isLoadingMore || this.autoLoadTimer) return;
+            const now = Date.now();
+            if (now - this.lastLoadMoreAt < 700 || !this.shouldLoadMore(event)) return;
+            this.autoLoadTimer = setTimeout(() => {
+                this.autoLoadTimer = 0;
+                this.lastLoadMoreAt = Date.now();
+                this.loadMore();
+            }, 120);
+        },
+        openSongDetail(song: Song) {
+            $falcon.navTo('neteaseSongDetail', {
+                id: song.mid,
+                name: song.name,
+                singer: song.singer,
+                album: song.album,
+                cover: song.albumImg,
+                duration: song.duration,
+                fee: song.fee || 0,
+                contextType: 'playlist',
+                contextId: this.playlistId,
+                contextName: this.playlistName,
+                contextSongs: this.songs
+            });
+        },
+        async getPlaybackQuality(): Promise<number> {
+            const preferred = await storage.get(NETEASE_QUALITY_KEY);
+            if (NETEASE_QUALITY_OPTIONS.some((item) => item.code === preferred)) {
+                return preferred;
+            }
+            return 5;
+        },
+        async resolvePlayableInfo(song: Song) {
+            // [FIXED] Bytecode (disasm/neteasePlaylist.txt 1683-1755, 87 bytes of
+            // code) does a SINGLE await: this.getPlaybackQuality(), then
+            //   i(song.mid, <quality>, 'netease', d(song))   ->  call 4
+            // and returns { info, quality, usedFallback } when info && info.url.
+            // There is NO quality fallback loop here either — 'buildQualityFallbacks'
+            // does not exist in atoms/neteasePlaylist.txt (0 hits) nor anywhere in
+            // the original .amr. I removed the same invented helper from
+            // neteaseSongDetail.ts but missed this copy; the auditor caught it.
+            // Note the bytecode's 4th argument is NOT the song object — it is
+            // module-local `d` (disasm/neteasePlaylist.txt 797-813, 21 bytes):
+            //   push_i8 8; Number(t.fee || 0); strict_eq; return
+            // i.e. `song.fee === 8`, the NetEase VIP-track flag, passed as a boolean
+            // so the resolver can ask for a usable (non-VIP-locked) URL. And
+            // usedFallback is `push_1; lnot` = false — the url-lookup fallback flag,
+            // not a quality comparison.
+            const isVipTrack = Number(song.fee || 0) === 8;
+            const preferredQuality = await this.getPlaybackQuality();
+            const info = await getSongUrlInfo(song.mid, preferredQuality, 'netease', isVipTrack);
+            if (info && info.url) {
+                return {
+                    info,
+                    quality: preferredQuality,
+                    usedFallback: !!info.usedFallback
+                };
+            }
+            return null;
+        },
+        async playSong(song: Song) {
+            try {
+                const [resolved, lyric] = await Promise.all([
+                    this.resolvePlayableInfo(song),
+                    getLyric(song.mid, 'netease')
+                ]);
+                if (!resolved || !resolved.info || !resolved.info.url) {
+                    this.showStatus('获取播放链接失败');
+                    return;
+                }
+                // [RECOVERED] exact — map function from bytecode uses 5-parameter buildStreamTrack
+                // [INFERRED] sourceId and fallbackUrls are properties present in the AMR's SongUrlInfo
+                const info = resolved.info as any;
+                const streamTracks = this.songs.map((item: Song) =>
+                    buildStreamTrack(
+                        item,
+                        item.mid === song.mid ? resolved.info.url : '',
+                        item.mid === song.mid ? lyric : '',
+                        item.mid === song.mid ? info.sourceId : undefined,
+                        item.mid === song.mid ? info.fallbackUrls : undefined
+                    )
+                );
+                const currentTrack = buildStreamTrack(song, resolved.info.url, lyric, info.sourceId, info.fallbackUrls);
+                musicPlayer.setPlaylist(streamTracks, currentTrack.path);
+                const ok = await musicPlayer.play(currentTrack);
+                if (ok) {
+                    $falcon.navTo('fullscreenPlayer', { sourcePage: 'neteasePlaylist' });
+                } else {
+                    this.showStatus('播放失败');
+                }
+            } catch (error) {
+                console.log('[neteasePlaylist] playSong error:', error);
+                this.showStatus('播放异常');
+            }
+        }
+    }
+});

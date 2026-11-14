@@ -1,0 +1,6 @@
+node_modules/
+ui/node_modules
+ui/.falcon_
+ui/dist/
+*.amr
+tmp-version-info/

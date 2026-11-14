@@ -1,0 +1,125 @@
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+.main-scroller {
+    flex: 1;
+}
+
+.section-card {
+    margin: @spacing-sm @spacing-md 0;
+    padding: @spacing-md;
+    background-color: @bg-card;
+    border-radius: @radius-lg;
+    border-width: 1px;
+    border-color: @border-light;
+}
+
+.section-title {
+    font-size: @font-md;
+    color: @text-primary;
+    font-weight: bold;
+    margin-bottom: @spacing-sm;
+}
+
+.section-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.section-count,
+.status-text,
+.detail-line {
+    font-size: @font-xs;
+    color: @text-secondary;
+}
+
+.artist-head {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.artist-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 40px;
+    background-color: @bg-tertiary;
+}
+
+.artist-lines {
+    flex: 1;
+    margin-left: @spacing-md;
+    display: flex;
+    flex-direction: column;
+}
+
+.artist-name {
+    font-size: @font-lg;
+    color: @text-primary;
+    font-weight: bold;
+}
+
+.song-row {
+    min-height: 54px;
+    padding: 10px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-color;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.song-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.song-name {
+    font-size: @font-sm;
+    color: @text-primary;
+    lines: 1;
+}
+
+.song-desc {
+    margin-top: 3px;
+    font-size: @font-xs;
+    color: @text-tertiary;
+    lines: 1;
+}
+
+.song-open {
+    margin-left: @spacing-sm;
+    padding: 8px 12px;
+    border-radius: @radius-pill;
+    background-color: @bg-tertiary;
+    color: @accent-primary;
+    font-size: @font-xs;
+}
+
+.status-box {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.load-more {
+    margin-top: @spacing-sm;
+    text-align: center;
+    font-size: @font-sm;
+    color: @accent-primary;
+}
+
+.bottom-gap {
+    height: 20px;
+}

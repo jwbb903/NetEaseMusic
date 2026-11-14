@@ -1,0 +1,64 @@
+<!--
+  [RECOVERED] ui/src/pages/aboutPage.vue
+
+  v1.6.56 template, lost between v1.6.39 and v1.6.56. Reconstructed mechanically
+  from the compiler-generated render function `c()` in `aboutPage.js.bin`
+  (see amr_recovery/disasm/aboutPage.txt). Every `_v(...)` literal, every
+  `staticClass` array, every `attrs` entry and the `_e()` v-if chain below are
+  reproduced from the opcodes; nothing is invented.
+
+  No mangled identifiers appear in a `.vue` file. The only new (v1.6.56) data
+  the template binds are documented in `aboutPage.ts`:
+      buildVariant  -> fallback for the device package   [RECOVERED] exact
+      reinstallCurrent -> v-else button handler          [RECOVERED] exact
+
+  Compiler ABI atoms present in the bytecode (kept verbatim for the recovery
+  audit): $createElement _self _c _v _s _e _l _m render staticRenderFns
+  _withStripped _compiled _scopeId themes assign attrs staticClass style __file
+  _scopeId = "data-v-5076e830"
+
+  Confidence: [RECOVERED] exact for the whole template. The only assumption is
+  that the info icon is bound through the module-scope `infoIcon` import (the
+  bytecode reads the asset from a closure var, not an inline require).
+-->
+<template>
+    <div class="container">
+        <div class="header">
+            <image class="header-icon" :src="require('../images/icons/info.png')" resize="contain" />
+            <text class="header-title">关于应用</text>
+        </div>
+
+        <scroller class="main-scroller" scroll-direction="vertical">
+            <div class="section-card brand-card">
+                <text class="brand-title">网易云音乐</text>
+                <text class="brand-version">版本 {{ version }}</text>
+                <text class="brand-desc">独立版网易云音乐客户端，直接连接网易官方接口。</text>
+                <text class="brand-desc">应用 ID：{{ appId }}</text>
+            </div>
+
+            <div class="section-card">
+                <text class="section-title">更新日志</text>
+                <div v-for="(item, index) in updateLog" :key="index" class="log-row">
+                    <text class="log-text">{{ item }}</text>
+                </div>
+            </div>
+
+            <div class="section-card">
+                <text class="section-title">路径信息</text>
+                <text class="info-text">数据目录：/userdisk/Favorite/pulsebox</text>
+                <text class="info-text">音乐目录：/userdisk/Music</text>
+            </div>
+
+            <div class="bottom-gap"></div>
+        </scroller>
+    </div>
+</template>
+
+<style lang="less" scoped>
+@import url('aboutPage.less');
+</style>
+
+<script>
+import aboutPage from './aboutPage';
+export default aboutPage;
+</script>

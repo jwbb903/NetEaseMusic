@@ -1,0 +1,147 @@
+/*
+ * [RECOVERED] neteaseCommentFloor.less — v1.6.56 delta.
+ *
+ * The shipped bytecode carries the compiled result of this stylesheet as the
+ * `themes` constant-pool object in the render function (disasm/neteaseCommentFloor.txt).
+ * The v1.6.39 source expressed the same rules with common.less variables; those
+ * variables were resolved to their literal values here so the recovered file
+ * matches the bytecode constant pool exactly (LESS variables are erased at build).
+ */
+@import '../styles/common.less';
+
+.container {
+    width: 840px;
+    height: 234px;
+    background-color: #101418;
+    display: flex;
+    flex-direction: column;
+}
+
+.main-scroller {
+    flex: 1;
+}
+
+.section-card {
+    margin: 7px 10px 0;
+    padding: 10px;
+    background-color: #211f26;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: rgba(202,196,208,0.1);
+}
+
+.section-title {
+    font-size: 14px;
+    color: #e6e0e9;
+    font-weight: bold;
+    margin-bottom: 7px;
+}
+
+.status-box {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.status-text,
+.detail-line {
+    font-size: 10px;
+    color: #cac4d0;
+}
+
+.comment-header {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.comment-total {
+    font-size: 10px;
+    color: #b0a7b8;
+}
+
+.comment-item {
+    padding: 7px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: rgba(202,196,208,0.14);
+    display: flex;
+    flex-direction: row;
+}
+
+.comment-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    margin-right: 10px;
+    background-color: #2b2930;
+}
+
+.comment-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.comment-top {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+
+.comment-user {
+    font-size: 10px;
+    color: #d0bcff;
+    font-weight: bold;
+}
+
+.comment-like-btn {
+    min-width: 54px;
+    min-height: 34px;
+    padding: 8px 10px;
+    border-radius: 999px;
+    background-color: #2b2930;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.comment-like,
+.comment-time {
+    font-size: 10px;
+    color: #b0a7b8;
+}
+
+.comment-like-active {
+    color: #f2b8b5;
+}
+
+.comment-content {
+    font-size: 12px;
+    color: #e6e0e9;
+    line-height: 20px;
+    lineHeight: 20px;
+}
+
+.load-more-row {
+    height: 44px;
+    margin-top: 7px;
+    border-radius: 999px;
+    background-color: #2b2930;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.load-more-text {
+    font-size: 12px;
+    color: #d0bcff;
+    font-weight: bold;
+}
+
+.bottom-gap {
+    height: 20px;
+}

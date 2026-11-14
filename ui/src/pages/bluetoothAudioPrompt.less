@@ -1,0 +1,90 @@
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    height: @header-height;
+    background-color: @bg-primary;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-color;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 @spacing-lg;
+}
+
+.header-title {
+    font-size: @font-lg;
+    color: @accent-primary;
+    font-weight: bold;
+}
+
+.content-card {
+    margin: @spacing-lg;
+    padding: 18px;
+    background-color: @bg-card;
+    border-radius: @radius-xl;
+    border-width: 1px;
+    border-style: solid;
+    border-color: @border-light;
+}
+
+.device-title {
+    font-size: 18px;
+    color: @text-primary;
+    font-weight: bold;
+    margin-bottom: 8px;
+}
+
+.device-desc {
+    font-size: @font-sm;
+    color: @text-secondary;
+    margin-bottom: 18px;
+}
+
+.action-row {
+    display: flex;
+    flex-direction: row;
+    gap: @spacing-sm;
+}
+
+.action-btn {
+    padding: 10px 18px;
+    border-radius: @radius-pill;
+    background-color: @bg-tertiary;
+    color: @text-primary;
+    font-size: @font-sm;
+}
+
+.action-primary {
+    padding: 10px 18px;
+    border-radius: @radius-pill;
+    background-color: @accent-primary;
+    color: #1d1b20;
+    font-size: @font-sm;
+    font-weight: bold;
+}
+
+.toast-bar {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    bottom: 12px;
+    min-height: 32px;
+    background-color: #e6e0e9;
+    border-radius: @radius-pill;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toast-msg {
+    font-size: 11px;
+    color: #1d1b20;
+}
