@@ -15,28 +15,43 @@
  * §1; minifiers do not rename property accesses).  LOW for TypeScript types
  * (erased before bytecode) and local identifier names (mangled).
  *
- * DELTA vs the surviving v1.6.39 source: none in this file.  Every data field,
- * computed property and method below matches the bytecode function table
- * exactly.  The 32 certainly-lost symbols for this module are all compiler
- * output (26 css-key + 6 vue-render) and are regenerated in onlineMusic.less
- * and onlineMusic.vue.  The one real template delta (the optional song
- * `subtitle` interpolation) lives in onlineMusic.vue.
+ * [NetEaseMusic] The recovered hub was a route-per-section page (drawer → search
+ * page → playlist page …). This build turns it into the official client's
+ * single hub: four in-page tabs (推荐 / 歌单 / 搜索 / 我的) plus a bottom bar that
+ * every page renders, so no section is a dead end on a 840x234 strip.
  */
 import { defineComponent } from 'vue';
-import { getNeteaseHomeData, getLoginStatus, NeteaseSession, PlaylistSummary, searchMusic, Song } from '../utils/musicApi';
+import {
+    getNeteaseHomeData,
+    getLoginStatus,
+    loginAnonymously,
+    logoutNetease,
+    getUserPlaylists,
+    NeteaseSession,
+    PlaylistSummary,
+    searchMusic,
+    Song
+} from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
+import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
+
+const TAB_TITLES: Record<HubTab, string> = {
+    daily: '推荐',
+    playlists: '歌单',
+    search: '搜索',
+    mine: '我的'
+};
 
 export default defineComponent({
     data() {
         return {
-            $page: {} as FalconPage<{}>,
-            sidebarVisible: false,
-            activeFeed: 'daily' as 'mine' | 'daily' | 'playlists',
-            searchVisible: false,
+            $page: {} as FalconPage<{ tab?: HubTab }>,
+            activeTab: 'daily' as HubTab,
+            hubTabs: HUB_TABS,
             searchKeyword: '',
             searchSongs: [] as Song[],
             searchLoading: false,
@@ -44,32 +59,32 @@ export default defineComponent({
             searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
             recommendSongs: [] as Song[],
             recommendPlaylists: [] as PlaylistSummary[],
+            userPlaylists: [] as PlaylistSummary[],
             session: null as NeteaseSession | null,
             isLoading: false,
             statusText: '',
-            inputTaskUuid: '',
-            editFinished: null as ((uuid: string, jsonData: string) => void) | null,
             downloadTasks: [] as DownloadTask[],
             removeDownloadListener: null as (() => void) | null
         };
     },
     async mounted() {
+        const params = (this.$page && (this.$page as any).params) || {};
+        const wanted = params.tab || takePendingTab();
+        if (wanted) {
+            this.activeTab = wanted as HubTab;
+        }
         this.downloadTasks = musicDownloader.getAllTasks();
         this.removeDownloadListener = musicDownloader.on('taskUpdated', () => {
             this.downloadTasks = musicDownloader.getAllTasks();
         });
-        this.onEditFinished();
         this.onSearchEditFinished();
         await this.refreshOverview();
+        if (this.activeTab === 'search') {
+            this.openSearchKeyboard();
+        }
     },
     beforeDestroy() {
         const gm = getGlobalModule();
-        if (gm.closeTextEdit && this.inputTaskUuid) {
-            gm.closeTextEdit(this.inputTaskUuid);
-        }
-        if (gm.textEditFinished && this.editFinished) {
-            gm.textEditFinished.off(this.editFinished);
-        }
         if (gm.closeTextEdit && this.searchInputUuid) {
             gm.closeTextEdit(this.searchInputUuid);
         }
@@ -80,7 +95,7 @@ export default defineComponent({
             this.removeDownloadListener();
             this.removeDownloadListener = null;
         }
-        this.inputTaskUuid = '';
+        this.searchInputUuid = '';
     },
     computed: {
         isLoggedIn() {
@@ -89,45 +104,28 @@ export default defineComponent({
         userDisplayName() {
             return this.session?.profile?.nickname || (this.session?.isAnonymous ? '游客模式' : '未登录');
         },
-        visibleDownloadTasks() {
-            return this.downloadTasks
-                .slice()
-                .sort((left, right) => {
-                    const weight = (task: DownloadTask) => {
-                        if (task.status === 'downloading') return 0;
-                        if (task.status === 'error') return 1;
-                        if (task.status === 'completed') return 2;
-                        return 3;
-                    };
-                    return weight(left) - weight(right);
-                })
-                .slice(0, 4);
-        },
-        hasActiveDownloads() {
-            return this.downloadTasks.some((task: DownloadTask) => task.status === 'downloading');
+        tabTitle() {
+            return TAB_TITLES[this.activeTab] || '推荐';
         },
         activeDownloadCount() {
             return this.downloadTasks.filter((task: DownloadTask) => task.status === 'downloading').length;
         }
     },
     methods: {
-        /** [NetEaseMusic] top switch bar of the 推荐 page. */
-        selectFeed(feed: 'mine' | 'daily' | 'playlists') {
-            this.activeFeed = feed;
+        tabClass(tab: HubTab) {
+            return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';
         },
-        feedTabClass(feed: string) {
-            return this.activeFeed === feed ? 'feed-tab feed-tab-active' : 'feed-tab';
-        },
-        /** [NetEaseMusic] in-page search. The library is a single screen on this
-         *  device, so searching must not push a route: the overlay replaces the
-         *  card rail until it is dismissed. */
-        openSearchPanel() {
-            this.searchVisible = true;
-            this.openSearchKeyboard();
+        selectTab(tab: HubTab) {
+            this.activeTab = tab;
+            if (tab === 'search') {
+                this.openSearchKeyboard();
+            } else {
+                this.closeSearchKeyboard();
+            }
         },
         openSearchKeyboard() {
             const gm = getGlobalModule();
-            if (!gm.startTextEdit) {
+            if (!gm.startTextEdit || this.searchInputUuid) {
                 return;
             }
             this.searchInputUuid = gm.startTextEdit(JSON.stringify({
@@ -146,13 +144,16 @@ export default defineComponent({
                 enterButtonText: '搜索'
             }));
         },
-        closeSearch() {
-            this.searchVisible = false;
+        closeSearchKeyboard() {
             const gm = getGlobalModule();
             if (gm.closeTextEdit && this.searchInputUuid) {
                 gm.closeTextEdit(this.searchInputUuid);
             }
             this.searchInputUuid = '';
+        },
+        clearSearch() {
+            this.searchKeyword = '';
+            this.searchSongs = [];
         },
         onSearchEditFinished() {
             const gm = getGlobalModule();
@@ -183,6 +184,7 @@ export default defineComponent({
             this.searchLoading = true;
             try {
                 this.searchSongs = await searchMusic(keyword, 1, 20, 'netease');
+                await this.saveHistory(keyword);
             } catch (error) {
                 console.log('[onlineMusic] search error:', error);
                 this.searchSongs = [];
@@ -197,24 +199,30 @@ export default defineComponent({
         openFullscreenPlayer() {
             $falcon.navTo('fullscreenPlayer', { sourcePage: 'onlineMusic' });
         },
-        toggleSidebar() {
-            this.sidebarVisible = !this.sidebarVisible;
-        },
-        closeSidebar() {
-            this.sidebarVisible = false;
-        },
-        getTaskStatusText(task: DownloadTask) {
-            if (task.status === 'error') {
-                return task.error || '下载失败';
+        async loginGuest() {
+            const session = await loginAnonymously();
+            if (session) {
+                this.session = session;
+                await this.loadUserPlaylists();
             }
-            if (task.status === 'completed') {
-                return task.coverPath ? '歌曲、歌词、封面已保存' : (task.lyricSaved ? '歌曲、歌词已保存' : '歌曲已保存');
-            }
-            return task.stageText || '处理中';
         },
-        getTaskProgressWidth(task: DownloadTask) {
-            const safeProgress = Math.max(0, Math.min(100, Number(task.progress || 0)));
-            return `width:${safeProgress}%;`;
+        async logoutCurrent() {
+            await logoutNetease();
+            this.session = null;
+            this.userPlaylists = [];
+        },
+        async loadUserPlaylists() {
+            const uid = this.session?.profile?.userId;
+            if (!uid) {
+                this.userPlaylists = [];
+                return;
+            }
+            try {
+                this.userPlaylists = await getUserPlaylists(uid);
+            } catch (error) {
+                console.log('[onlineMusic] user playlists error:', error);
+                this.userPlaylists = [];
+            }
         },
         showStatus(msg: string, duration = 2200) {
             this.statusText = msg;
@@ -227,18 +235,12 @@ export default defineComponent({
         async refreshOverview() {
             this.isLoading = true;
             try {
-                console.warn('[onlineMusic] overview begin');
                 this.session = await getLoginStatus();
-                console.warn('[onlineMusic] session =', this.session ? 'yes' : 'null');
                 const homeData = await getNeteaseHomeData(30);
-                console.warn(
-                    '[onlineMusic] overview data:',
-                    `songs=${homeData.recommendSongs.length}`,
-                    `playlists=${homeData.recommendPlaylists.length}`
-                );
                 this.recommendSongs = homeData.recommendSongs;
                 this.recommendPlaylists = homeData.recommendPlaylists;
-                if (!homeData.recommendSongs.length && !homeData.recommendPlaylists.length) {
+                this.userPlaylists = homeData.userPlaylists || [];
+                if (!this.recommendSongs.length && !this.recommendPlaylists.length) {
                     this.statusText = '暂无可用推荐内容';
                 }
             } catch (error) {
@@ -255,44 +257,22 @@ export default defineComponent({
             const nextHistory = [keyword, ...history.filter((item: string) => item !== keyword)].slice(0, 10);
             await storage.set(SEARCH_HISTORY_KEY, nextHistory);
         },
-        async goSearch() {
-            const keyword = this.searchKeyword.trim();
-            if (keyword) {
-                await this.saveHistory(keyword);
-            }
-            this.closeSidebar();
-            $falcon.navTo('neteaseSearch', { keyword });
-        },
-        openSearchPage() {
-            this.closeSidebar();
-            $falcon.navTo('neteaseSearch', { keyword: this.searchKeyword.trim() });
-        },
         openLoginPage() {
-            this.closeSidebar();
             $falcon.navTo('neteaseLogin', {});
         },
-        // [NetEaseMusic] The PulseBox launcher page used to own the only link to
-        // settingsPage. This build opens straight into the music library, so the
-        // nav drawer carries it instead.
         openSettingsPage() {
-            this.closeSidebar();
             $falcon.navTo('settingsPage', {});
         },
         openPlaylistPage(playlist: PlaylistSummary) {
-            this.closeSidebar();
             $falcon.navTo('neteasePlaylist', {
                 id: playlist.id,
                 name: playlist.name
             });
         },
-        openMyPlaylistsPage() {
-            this.closeSidebar();
-            $falcon.navTo('neteasePlaylistList', {});
-        },
         async openSongPage(song: Song) {
-            this.closeSidebar();
-            if (this.recommendSongs.length > 0) {
-                const playlist = this.recommendSongs.map((s: Song) => ({
+            const source = this.activeTab === 'search' ? this.searchSongs : this.recommendSongs;
+            if (source.length > 0) {
+                const playlist = source.map((s: Song) => ({
                     name: s.name,
                     path: `netease:${s.mid}`,
                     size: 0,
@@ -312,31 +292,8 @@ export default defineComponent({
                 fee: song.fee || 0,
                 contextType: 'homeRecommend',
                 contextName: '推荐歌曲',
-                contextSongs: this.recommendSongs
+                contextSongs: source
             });
-        },
-        onEditFinished() {
-            const gm = getGlobalModule();
-            this.editFinished = async (uuid: string, jsonData: string) => {
-                if (uuid !== this.inputTaskUuid) {
-                    return;
-                }
-                try {
-                    const result = JSON.parse(jsonData);
-                    if (result.editConfirmed) {
-                        this.searchKeyword = (result.text || '').replace(/\n/g, '').trim();
-                        if (this.searchKeyword) {
-                            await this.goSearch();
-                        }
-                    }
-                } catch (error) {
-                    console.log('[onlineMusic] parse error:', error);
-                }
-                this.inputTaskUuid = '';
-            };
-            if (gm.textEditFinished) {
-                gm.textEditFinished.on(this.editFinished);
-            }
         }
     }
 });

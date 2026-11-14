@@ -1,0 +1,41 @@
+/**
+ * [NetEaseMusic] Shared bottom navigation.
+ *
+ * Rendered by every page that is not the hub, so no screen is a dead end:
+ * tapping a tab parks the intent (utils/uiState.ts) and re-enters the hub,
+ * which is also how Falcon returns to a root page (there is no pop-to-page
+ * primitive — see LoliAPP/docs/falcon/bixia-qq/Falcon生命周期与路由.md).
+ */
+
+.tab-bar {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 840px;
+    height: 68px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #0d0d0d;
+    border-top-width: 1px;
+    border-top-color: #1f1f1f;
+}
+
+.tab-item {
+    flex: 1;
+    height: 68px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.tab-label {
+    font-size: 21px;
+    color: #b3b3b3;
+}
+
+.tab-label-active {
+    color: #ec4141;
+    font-weight: bold;
+}
