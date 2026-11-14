@@ -71,7 +71,11 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌曲' }}</text>
+                    <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : (searchKeyword ? '没有找到歌曲' : '点上方输入框开始搜索') }}</text>
+                    <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
+                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
+                        <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                    </scroller>
                     <div class="bottom-gap"></div>
                 </scroller>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" v-else>
@@ -86,7 +90,10 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <text class="feed-empty" v-if="searchArtists.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌手' }}</text>
+                    <text class="feed-empty" v-if="searchArtists.length === 0">{{ searchLoading ? '搜索中...' : (searchKeyword ? '没有找到歌手' : '点上方输入框开始搜索') }}</text>
+                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
+                        <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                    </scroller>
                     <div class="bottom-gap"></div>
                 </scroller>
             </div>

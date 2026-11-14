@@ -63,6 +63,7 @@ export default defineComponent({
             activeTab: 'daily' as HubTab,
             hubTabs: HUB_TABS,
             searchKeyword: '',
+            searchHistory: [] as string[],
             searchSongs: [] as Song[],
             searchArtists: [] as ArtistSummary[],
             searchMode: 'song' as 'song' | 'artist',
@@ -99,7 +100,8 @@ export default defineComponent({
         this.onSearchEditFinished();
         await this.refreshOverview();
         if (this.activeTab === 'search') {
-            this.openSearchKeyboard();
+            // Deliberately no openSearchKeyboard() here — see selectTab().
+            void this.loadSearchHistory();
         }
     },
     beforeDestroy() {
@@ -155,8 +157,12 @@ export default defineComponent({
         },
         selectTab(tab: HubTab) {
             this.activeTab = tab;
+            // [NetEaseMusic] Switching to the search tab must NOT raise the
+            // keyboard: the mode switch (歌曲 / 歌手) and the history chips live on
+            // this page, and the keyboard covered them the instant the tab was
+            // tapped. The editor only opens when the input row is tapped.
             if (tab === 'search') {
-                this.openSearchKeyboard();
+                void this.loadSearchHistory();
             } else {
                 this.closeSearchKeyboard();
             }
@@ -452,6 +458,25 @@ export default defineComponent({
             const history = Array.isArray(currentHistory) ? currentHistory : [];
             const nextHistory = [keyword, ...history.filter((item: string) => item !== keyword)].slice(0, 10);
             await storage.set(SEARCH_HISTORY_KEY, nextHistory);
+            this.searchHistory = nextHistory.slice(0, 8);
+        },
+        /** Recent keywords, shown while the result list is still empty so the
+         *  search tab is useful without opening the keyboard first. */
+        async loadSearchHistory() {
+            try {
+                const stored = await storage.get(SEARCH_HISTORY_KEY);
+                this.searchHistory = Array.isArray(stored) ? stored.slice(0, 8) : [];
+            } catch (error) {
+                console.log('[onlineMusic] loadSearchHistory error:', error);
+                this.searchHistory = [];
+            }
+        },
+        /** Re-run a stored keyword without the keyboard. */
+        pickHistory(keyword: string) {
+            const next = String(keyword || '').trim();
+            if (!next) return;
+            this.searchKeyword = next;
+            void this.runSearch();
         },
         openLoginPage() {
             $falcon.navTo('neteaseLogin', {});
