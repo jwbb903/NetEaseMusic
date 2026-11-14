@@ -15,10 +15,11 @@
                              avatar comes from `/artists` and arrives a beat later. -->
                         <div class="artist-row" v-if="songArtists.length">
                             <text class="artist-row-label">歌手：</text>
-                            <div class="artist-chip" v-for="item in songArtists" :key="'ar' + item.id" @click="openArtistById(item)">
+                            <div class="artist-chip" v-for="item in visibleArtists" :key="'ar' + item.id" @click="openArtistById(item)">
                                 <image v-if="artistAvatars[item.id]" class="artist-chip-avatar" :src="artistAvatars[item.id]" resize="cover" />
                                 <text class="artist-chip-name">{{ item.name }}</text>
                             </div>
+                            <text class="artist-chip-more" v-if="hiddenArtistCount > 0">+{{ hiddenArtistCount }}</text>
                         </div>
                         <text class="detail-line artist-link" v-else @click="openArtist()">歌手：{{ song.singer }}</text>
                         <text class="detail-line">专辑：{{ song.album || '未知' }}</text>
