@@ -1,0 +1,130 @@
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.main-scroller {
+    flex: 1;
+}
+
+.section-card {
+    margin: @spacing-sm @spacing-md 0;
+    padding: @spacing-md;
+    background-color: @bg-card;
+    border-radius: @radius-lg;
+    border-width: 1px;
+    border-color: @border-light;
+}
+
+.section-title {
+    font-size: @font-md;
+    color: @text-primary;
+    font-weight: bold;
+}
+
+.section-desc {
+    margin-top: 6px;
+    font-size: @font-xs;
+    color: @text-secondary;
+}
+
+.user-head {
+    margin-top: @spacing-sm;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.user-avatar {
+    width: 58px;
+    height: 58px;
+    border-radius: 29px;
+    background-color: @bg-tertiary;
+}
+
+.user-lines {
+    flex: 1;
+    margin-left: @spacing-md;
+    display: flex;
+    flex-direction: column;
+}
+
+.user-name {
+    font-size: @font-md;
+    color: @text-primary;
+    font-weight: bold;
+}
+
+.action-row {
+    margin-top: @spacing-md;
+    display: flex;
+    flex-direction: row;
+    gap: 10px;
+}
+
+.action-btn {
+    padding: 14px 20px;
+    border-radius: @radius-pill;
+    font-size: @font-sm;
+    color: #10380c;
+}
+
+.action-primary {
+    background-color: @accent-success;
+}
+
+.action-secondary {
+    background-color: @bg-tertiary;
+}
+
+.qr-box {
+    margin-top: @spacing-md;
+    padding: @spacing-sm;
+    background-color: @bg-secondary;
+    border-radius: @radius-md;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.qr-image {
+    width: 196px;
+    height: 196px;
+    background-color: @text-primary;
+    border-radius: @radius-sm;
+}
+
+.qr-status {
+    margin-top: 8px;
+    font-size: @font-xs;
+    color: @text-secondary;
+}
+
+.bottom-gap {
+    height: 20px;
+}
+
+.toast-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 28px;
+    background-color: @bg-elevated;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-top-width: 1px;
+    border-top-color: @accent-primary;
+}
+
+.toast-msg {
+    font-size: @font-xs;
+    color: @accent-primary;
+}

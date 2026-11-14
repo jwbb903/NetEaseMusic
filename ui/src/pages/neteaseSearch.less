@@ -1,0 +1,235 @@
+/*
+ * [RECOVERED] ui/src/pages/neteaseSearch.less — PulseBox v1.6.56 delta.
+ *
+ * The shipped bytecode carries the compiled result of this stylesheet as the
+ * `style` map in `neteaseSearch.js.bin` (see disasm/neteaseSearch.txt, the
+ * `<eval>` put_field style sequence). The v1.6.39 source expressed the same
+ * rules with common.less variables; those variables are resolved to their
+ * literal values here so the recovered file matches the bytecode constant
+ * pool exactly (LESS variables are erased at build time).
+ */
+@import '../styles/common.less';
+
+.container {
+    width: 840px;
+    height: 234px;
+    background-color: #101418;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.toolbar {
+    height: 58px;
+    padding: 0 10px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    background-color: #1d1b20;
+}
+
+.input-wrap {
+    flex: 1;
+    height: 42px;
+    background-color: #2b2930;
+    border-radius: 999px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 10px;
+}
+
+.input-placeholder {
+    font-size: 12px;
+    color: #938f99;
+    lines: 1;
+}
+
+.search-confirm {
+    margin-left: 10px;
+    padding: 16px 28px;
+    background-color: #b7f397;
+    color: #10380c;
+    font-size: 14px;
+    border-radius: 999px;
+}
+
+.main-scroller {
+    flex: 1;
+}
+
+.section-card {
+    margin: 7px 10px 0;
+    padding: 10px;
+    background-color: #211f26;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: rgba(202,196,208,0.1);
+}
+
+.section-title {
+    font-size: 12px;
+    color: #e6e0e9;
+    font-weight: bold;
+    margin-bottom: 7px;
+}
+
+.history-tags {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.history-tag {
+    padding: 10px 16px;
+    background-color: #2b2930;
+    color: #cac4d0;
+    font-size: 10px;
+    border-radius: 8px;
+}
+
+.history-clear {
+    padding: 10px 16px;
+    color: #f2b8b5;
+    font-size: 10px;
+}
+
+.status-box {
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.status-text,
+.song-artist {
+    font-size: 10px;
+    color: #cac4d0;
+}
+
+.song-list,
+.artist-list {
+    padding: 7px 10px 0;
+}
+
+.section-list-title {
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: #e6e0e9;
+    font-weight: bold;
+}
+
+.song-card,
+.artist-card {
+    min-height: 74px;
+    margin-bottom: 4px;
+    padding: 12px;
+    background-color: #211f26;
+    border-radius: 11px;
+    border-width: 1px;
+    border-color: rgba(202,196,208,0.1);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.song-cover,
+.song-cover-none,
+.artist-cover,
+.artist-cover-none {
+    width: 52px;
+    height: 52px;
+    border-radius: 8px;
+    background-color: #2b2930;
+}
+
+.artist-cover,
+.artist-cover-none {
+    border-radius: 26px;
+}
+
+.song-cover-none,
+.artist-cover-none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.note-icon {
+    font-size: 20px;
+    color: #938f99;
+}
+
+.song-info {
+    flex: 1;
+    margin-left: 10px;
+    display: flex;
+    flex-direction: column;
+}
+
+.song-name-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+}
+
+.song-name {
+    font-size: 12px;
+    color: #e6e0e9;
+    lines: 1;
+}
+
+.song-tag {
+    padding: 2px 6px;
+    font-size: 10px;
+    border-radius: 999px;
+}
+
+.vip-tag {
+    background-color: rgba(255,187,51,0.2);
+    color: #ffbb33;
+}
+
+.song-ops {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.btn-play,
+.btn-dl {
+    padding: 9px 16px;
+    border-radius: 999px;
+    font-size: 10px;
+    color: #e6e0e9;
+}
+
+.btn-play {
+    background-color: #b7f397;
+}
+
+.btn-dl {
+    background-color: #d0bcff;
+}
+
+.artist-open {
+    padding: 8px 12px;
+    border-radius: 999px;
+    background-color: #2b2930;
+    color: #d0bcff;
+    font-size: 10px;
+}
+
+.load-more {
+    margin-top: 7px;
+    text-align: center;
+    font-size: 12px;
+    color: #d0bcff;
+}
+
+.bottom-gap {
+    height: 20px;
+}

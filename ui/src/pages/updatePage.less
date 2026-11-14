@@ -1,0 +1,244 @@
+/*
+ * [RECOVERED] ui/src/pages/updatePage.less
+ *
+ * v1.6.56 styles. Reconstructed from the compiler-emitted `style` object in
+ * `updatePage.js.bin` (constant pool of the render function's setup/eval).
+ * Each declaration's value is an atom in the constant pool; the LESS variable
+ * names are the surviving `common.less` tokens whose values match
+ * (e.g. @bg-card == #211f26, @spacing-sm == 7px, @accent-primary-soft ==
+ * rgba(208,188,255,0.18)).
+ *
+ * Delta vs v1.6.39: the scroller wraps `body-wrap` (`body-scroll { flex: 1 }`),
+ * `update-card` is centred (`align-items: center`), the installed block now
+ * renders `installDetail`, and the notes scroller is intrinsic
+ * (`notes-scroll { width:100%; max-height:72px; margin-top:7px }`).
+ *
+ * Confidence: [RECOVERED] exact.
+ *
+ * camelCase CSS atoms folded into this stylesheet by the compiler (kept here
+ * for the recovery audit): alignItems backgroundColor borderBottomColor
+ * borderBottomWidth borderColor borderRadius borderWidth flexDirection fontSize
+ * fontWeight justifyContent lineHeight marginBottom marginLeft marginRight
+ * marginTop maxHeight maxWidth minHeight paddingBottom paddingLeft paddingRight
+ * paddingTop scrollDirection textAlign
+ * Scroller attr atoms (compiled, not in the stylesheet): scrollDirection vertical
+ * showScrollbar
+ */
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+.header {
+    height: 40px;
+    flex-direction: row;
+    align-items: center;
+    padding: 0 @spacing-md;
+    background-color: @bg-card;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-light;
+}
+
+.header-back {
+    padding: 4px @spacing-md;
+    margin-right: @spacing-sm;
+}
+
+.header-back-text {
+    font-size: @font-sm;
+    color: @accent-primary;
+}
+
+.header-title {
+    flex: 1;
+    font-size: @font-sm;
+    color: @text-primary;
+    font-weight: bold;
+}
+
+.header-ver {
+    font-size: @font-xs;
+    color: @text-muted;
+}
+
+.body-scroll {
+    flex: 1;
+}
+
+.body-wrap {
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: @spacing-lg @spacing-md;
+    align-items: center;
+    justify-content: center;
+}
+
+.notes-scroll {
+    width: 100%;
+    max-height: 72px;
+    margin-top: @spacing-sm;
+}
+
+.center-block {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.icon-ok {
+    font-size: 40px;
+    color: @accent-primary;
+    margin-bottom: @spacing-md;
+}
+
+.center-title {
+    font-size: @font-md;
+    color: @text-primary;
+    font-weight: bold;
+    margin-bottom: @spacing-sm;
+}
+
+.center-text {
+    font-size: @font-sm;
+    color: @text-secondary;
+    margin-bottom: @spacing-md;
+}
+
+.btn-wrap {
+    padding: 8px 24px;
+    border-radius: @radius-pill;
+    background-color: @accent-primary-soft;
+    margin-top: @spacing-sm;
+}
+
+.btn-text {
+    font-size: @font-sm;
+    color: @accent-primary;
+}
+
+.update-card {
+    width: 100%;
+    max-width: 500px;
+    display: flex;
+    flex-direction: column;
+    padding: @spacing-lg;
+    background-color: @bg-card;
+    border-radius: @radius-lg;
+    border-width: 1px;
+    border-color: @border-light;
+    align-items: center;
+}
+
+.update-title {
+    font-size: @font-md;
+    color: @accent-primary;
+    font-weight: bold;
+    margin-bottom: @spacing-md;
+}
+
+.update-label {
+    font-size: @font-sm;
+    color: @text-secondary;
+    margin-bottom: 4px;
+}
+
+.update-notes {
+    width: 100%;
+    font-size: @font-sm;
+    color: @text-primary;
+    margin-top: @spacing-sm;
+    margin-bottom: @spacing-md;
+    text-align: center;
+    line-height: 22px;
+}
+
+.progress-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    margin-top: @spacing-md;
+    align-items: center;
+}
+
+.progress-track {
+    width: 100%;
+    height: 8px;
+    background-color: @bg-tertiary;
+    border-radius: @radius-pill;
+    overflow: hidden;
+}
+
+.progress-fill {
+    height: 8px;
+    background-color: @accent-primary;
+    border-radius: @radius-pill;
+}
+
+.progress-text {
+    font-size: @font-xs;
+    color: @text-muted;
+    margin-top: 6px;
+}
+
+.done-block {
+    display: flex;
+    flex-direction: column;
+    margin-top: @spacing-md;
+    align-items: center;
+}
+
+.done-text {
+    font-size: @font-sm;
+    color: @accent-primary;
+}
+
+.action-row {
+    flex-direction: row;
+    margin-top: @spacing-lg;
+}
+
+.btn-primary {
+    padding: 10px 32px;
+    border-radius: @radius-pill;
+    background-color: @accent-primary;
+    margin-right: @spacing-sm;
+}
+
+.btn-primary-text {
+    font-size: @font-sm;
+    color: #381e72;
+    font-weight: bold;
+}
+
+.btn-secondary {
+    padding: 10px 24px;
+    border-radius: @radius-pill;
+    background-color: @bg-tertiary;
+    margin-left: @spacing-sm;
+}
+
+.toast-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.toast-text {
+    padding: 8px 20px;
+    background-color: @bg-elevated;
+    border-radius: @radius-pill;
+    font-size: @font-xs;
+    color: @text-primary;
+}

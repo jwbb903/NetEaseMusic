@@ -1,0 +1,61 @@
+name: Build NetEaseMusic AMR
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install pnpm
+        run: npm install -g pnpm@latest-10
+
+      - name: Install dependencies
+        run: pnpm install --verbose -C ./ui
+
+      - name: Patch aiot-vue-cli for Vue 3
+        working-directory: ./ui
+        run: |
+          set -e
+          sed -i "s/commonjs(),/commonjs(),require('@rollup\/plugin-typescript')(),/g" ./node_modules/aiot-vue-cli/src/libs/rollup.config.js
+          sed -i "s/compiler.parseComponent(content, { pad: 'line' })/compiler.parse(content, { pad: 'line' }).descriptor/g" ./node_modules/aiot-vue-cli/web-loaders/falcon-vue-loader/lib/parser.js
+          sed -i "s/path.resolve(__dirname, '.\/vue\/packages\/vue-template-compiler\/index.js')/'@vue\/compiler-sfc'/g" ./node_modules/aiot-vue-cli/cli-libs/index.js
+          sed -i "s/compiler.parseComponent(content, { pad: true })/compiler.parse(content, { pad: true }).descriptor/g" ./node_modules/aiot-vue-cli/src/libs/parser.js
+          sed -i "s/compiler.compile/compiler.compileTemplate/g" ./node_modules/aiot-vue-cli/web-loaders/falcon-vue-loader/lib/template-compiler/index.js
+          sed -i "s/const replaceValues = {}/const replaceValues = { 'defineComponent': '' }/g" ./node_modules/aiot-vue-cli/src/libs/rollup.config.js
+          grep -c "compiler-sfc" ./node_modules/aiot-vue-cli/cli-libs/index.js
+
+      - name: Typecheck
+        working-directory: ./ui
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Build AMR
+        working-directory: ./ui
+        run: node node_modules/aiot-vue-cli/src/cli.js build -q -p
+
+      - name: Verify bytecode
+        working-directory: ./ui
+        run: |
+          set -e
+          AMR=$(ls -t *.amr | head -1)
+          echo "AMR: $AMR"
+          unzip -l "$AMR" | grep -c '\.js\.bin' | sed 's/^/.js.bin modules: /'
+          PLAIN=$(unzip -l "$AMR" | grep -c '\.js$' || true)
+          echo "plain .js files: $PLAIN"
+          test "$PLAIN" -le 1
+
+      - name: Upload AMR
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetEaseMusic-amr
+          path: ./ui/*.amr
+          retention-days: 30

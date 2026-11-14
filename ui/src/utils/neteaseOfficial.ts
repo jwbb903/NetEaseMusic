@@ -1,0 +1,361 @@
+/**
+ * neteaseOfficial.ts — compatibility router: api-enhanced REST paths → official eapi.
+ *
+ * `musicApi.ts` was recovered against an api-enhanced gateway and calls ~30 REST
+ * paths such as `/cloudsearch`, `/song/detail`, `/lyric/new`. Rather than rewrite
+ * 1300 lines of response parsing, every path is translated here to the official
+ * `eapi` uri + payload, and the official response is normalised back into the
+ * shape the existing parsing code already expects.
+ *
+ * Mapping (all live-verified against interfacepc.music.163.com):
+ *
+ *   /search                → /api/search/get
+ *   /cloudsearch           → /api/cloudsearch/pc
+ *   /song/detail           → /api/v3/song/detail            (c = [{id}])
+ *   /lyric/new             → /api/song/lyric/v1             (yrc = 逐字歌词)
+ *   /lyric                 → /api/song/lyric
+ *   /song/url/v1           → /api/song/enhance/player/url/v1
+ *   /playlist/detail       → /api/v6/playlist/detail        (n=1000 → all tracks)
+ *   /playlist/track/all    → /api/v6/playlist/detail + /api/v3/song/detail
+ *   /artists               → /api/v1/artist/{id}
+ *   /artist/songs          → /api/v1/artist/songs
+ *   /comment/music         → /api/v1/resource/comments/R_SO_4_{id}
+ *   /comment/floor         → /api/resource/comment/floor/get
+ *   /comment/info/list     → derived from the comment thread total
+ *   /personalized          → /api/personalized/playlist
+ *   /personalized/newsong  → /api/personalized/newsong
+ *   /recommend/resource    → /api/v1/discovery/recommend/resource (falls back)
+ *   /recommend/songs       → /api/v3/discovery/recommend/songs
+ *   /personal_fm           → /api/v1/radio/get
+ *   /login/status          → /api/w/nuser/account/get
+ *   /logout                → /api/logout
+ *   /user/playlist         → /api/user/playlist
+ *   /user/detail           → /api/v1/user/detail/{uid}
+ *   /likelist              → /api/song/like/get
+ *   /song/like             → /api/song/like
+ *   /song/like/check       → /api/song/like/check
+ *   /login/qr/key          → /api/login/qrcode/unikey
+ *   /login/qr/check        → /api/login/qrcode/client/login
+ */
+
+import { eapiRequest, readCookieValue, takeResponseCookie } from './neteaseEapi';
+
+export interface OfficialRequestOptions {
+    method?: 'GET' | 'POST';
+    params?: Record<string, any>;
+    body?: Record<string, any>;
+    timeout?: number;
+}
+
+function toIdList(value: any): string[] {
+    if (value === undefined || value === null || value === '') return [];
+    if (Array.isArray(value)) return value.map((item) => String(item)).filter(Boolean);
+    const text = String(value).trim();
+    if (text.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(text);
+            if (Array.isArray(parsed)) {
+                return parsed
+                    .map((item) => String(item && typeof item === 'object' ? item.id : item))
+                    .filter(Boolean);
+            }
+        } catch (_) { /* fall through to the split below */ }
+    }
+    return text.split(',').map((item) => item.trim()).filter(Boolean);
+}
+
+function num(value: any, fallback: number): number {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Dispatch one api-enhanced-style call through the official eapi gateway.
+ * Returns the parsed JSON in api-enhanced's shape, or null.
+ */
+export async function officialRequest(
+    path: string,
+    options: OfficialRequestOptions,
+    cookie: string
+): Promise<any> {
+    const params: Record<string, any> = { ...(options.params || {}), ...(options.body || {}) };
+    const timeout = options.timeout || 15;
+    const call = (uri: string, data: Record<string, any> = {}, extra: any = {}) =>
+        eapiRequest(uri, data, { cookie, timeout, ...extra });
+
+    switch (path) {
+        // ---------------------------------------------------------------- search
+        case '/search':
+            return call('/api/search/get', {
+                s: params.keywords || params.s || '',
+                type: num(params.type, 1),
+                limit: num(params.limit, 30),
+                offset: num(params.offset, 0),
+                total: true
+            });
+        case '/cloudsearch':
+            return call('/api/cloudsearch/pc', {
+                s: params.keywords || params.s || '',
+                type: num(params.type, 1),
+                limit: num(params.limit, 30),
+                offset: num(params.offset, 0),
+                total: true
+            });
+
+        // ----------------------------------------------------------------- songs
+        case '/song/detail': {
+            const ids = toIdList(params.ids);
+            if (!ids.length) return null;
+            return call('/api/v3/song/detail', {
+                c: JSON.stringify(ids.map((id) => ({ id: Number(id) || id })))
+            });
+        }
+        case '/song/url/v1': {
+            const ids = toIdList(params.id);
+            if (!ids.length) return null;
+            return call('/api/song/enhance/player/url/v1', {
+                ids: JSON.stringify(ids.map((id) => Number(id) || id)),
+                level: params.level || 'standard',
+                encodeType: 'flac'
+            });
+        }
+        case '/song/url/match':
+            // api-enhanced-only convenience route; the official gateway has no
+            // equivalent. Callers fall back to `/song/url/v1`.
+            return null;
+
+        // ---------------------------------------------------------------- lyrics
+        case '/lyric/new':
+            return call('/api/song/lyric/v1', {
+                id: Number(params.id) || params.id,
+                cp: false,
+                tv: 0,
+                lv: 0,
+                rv: 0,
+                kv: 0,
+                yv: 0,
+                ytv: 0,
+                yrv: 0
+            });
+        case '/lyric':
+            return call('/api/song/lyric', {
+                id: Number(params.id) || params.id,
+                lv: -1,
+                kv: -1,
+                tv: -1
+            });
+
+        // ------------------------------------------------------------- playlists
+        case '/playlist/detail':
+            return call('/api/v6/playlist/detail', {
+                id: Number(params.id) || params.id,
+                n: 1000,
+                s: 8
+            });
+        case '/playlist/track/all': {
+            const id = Number(params.id) || params.id;
+            const limit = Math.max(1, num(params.limit, 1000));
+            const offset = Math.max(0, num(params.offset, 0));
+            // Step 1: the full id list (the official gateway still returns every
+            // trackId for n=1000, verified with 200-track playlists).
+            const detail = await call('/api/v6/playlist/detail', { id, n: 1000, s: 8 });
+            const trackIds = detail?.playlist?.trackIds;
+            if (!Array.isArray(trackIds) || !trackIds.length) {
+                const inlineTracks = Array.isArray(detail?.playlist?.tracks) ? detail.playlist.tracks : [];
+                return {
+                    songs: inlineTracks.slice(offset, offset + limit),
+                    total: Number(detail?.playlist?.trackCount || inlineTracks.length)
+                };
+            }
+            const total = trackIds.length;
+            const slice = trackIds.slice(offset, offset + limit);
+            if (!slice.length) return { songs: [], total };
+            // Step 2: hydrate the slice (the id list carries no names/covers).
+            const hydrated = await call('/api/v3/song/detail', {
+                c: JSON.stringify(slice.map((item: any) => ({ id: item.id })))
+            });
+            return { songs: Array.isArray(hydrated?.songs) ? hydrated.songs : [], total };
+        }
+
+        // --------------------------------------------------------------- artists
+        case '/artists':
+            return call(`/api/v1/artist/${Number(params.id) || params.id}`, {});
+        case '/artist/songs':
+            return call('/api/v1/artist/songs', {
+                id: Number(params.id) || params.id,
+                offset: num(params.offset, 0),
+                limit: num(params.limit, 50),
+                order: params.order || 'hot'
+            });
+
+        // -------------------------------------------------------------- comments
+        case '/comment/music': {
+            const id = Number(params.id) || params.id;
+            const rid = `R_SO_4_${id}`;
+            return call(`/api/v1/resource/comments/${rid}`, {
+                rid,
+                offset: num(params.offset, 0),
+                limit: num(params.limit, 20),
+                total: params.total !== false
+            });
+        }
+        case '/comment/floor': {
+            const id = Number(params.id) || params.id;
+            return call('/api/resource/comment/floor/get', {
+                threadId: `R_SO_4_${id}`,
+                parentCommentId: String(params.parentCommentId || params.commentId || ''),
+                time: num(params.time, -1),
+                limit: num(params.limit, 20)
+            });
+        }
+        case '/comment/like': {
+            const threadId = params.threadId || `R_SO_4_${Number(params.id) || params.id}`;
+            return call(`/api/v1/comment/${threadId}/like`, {
+                threadId,
+                commentId: String(params.commentId || ''),
+                csrf_token: readCookieValue(cookie, '__csrf')
+            });
+        }
+        case '/comment/info/list': {
+            // No official bulk "comment info" route; derive the counts from the
+            // thread header so the detail page still shows a comment total.
+            const ids = toIdList(params.ids);
+            if (!ids.length) return { data: [] };
+            const threads = await Promise.all(
+                ids.map((id) => call(`/api/v1/resource/comments/R_SO_4_${id}`, {
+                    rid: `R_SO_4_${id}`,
+                    offset: 0,
+                    limit: 1,
+                    total: true
+                }))
+            );
+            return {
+                data: threads.map((thread: any) => ({
+                    commentCount: Number(thread?.total || 0),
+                    shareCount: Number(thread?.shareCount || 0),
+                    likedCount: Number(thread?.likedCount || 0)
+                }))
+            };
+        }
+
+        // ------------------------------------------------------------ discovery
+        case '/personalized':
+            return call('/api/personalized/playlist', {
+                limit: num(params.limit, 10),
+                total: true,
+                n: 1000
+            });
+        case '/personalized/newsong':
+            return call('/api/personalized/newsong', {
+                limit: num(params.limit, 10),
+                areaId: 0,
+                type: 'recommend'
+            });
+        case '/recommend/resource': {
+            const result = await call('/api/v1/discovery/recommend/resource', {});
+            if (result && result.code === 200) return result;
+            // Requires a logged-in session; degrade to the public 推荐歌单 so the
+            // home page never comes back empty.
+            const fallback = await call('/api/personalized/playlist', { limit: 10, total: true, n: 1000 });
+            return { code: 200, recommend: Array.isArray(fallback?.result) ? fallback.result : [] };
+        }
+        case '/recommend/songs':
+            return call('/api/v3/discovery/recommend/songs', {});
+        case '/personal_fm':
+            return call('/api/v1/radio/get', {});
+
+        // ----------------------------------------------------------------- user
+        case '/login/status': {
+            const result = await call('/api/w/nuser/account/get', {});
+            if (!result) return null;
+            return {
+                ...result,
+                data: {
+                    code: Number(result.code || 0),
+                    account: result.account || null,
+                    profile: result.profile || null
+                }
+            };
+        }
+        case '/logout':
+            return call('/api/logout', {});
+        case '/user/playlist':
+            return call('/api/user/playlist', {
+                uid: String(params.uid || ''),
+                limit: num(params.limit, 30),
+                offset: num(params.offset, 0)
+            });
+        case '/user/detail':
+            return call(`/api/v1/user/detail/${String(params.uid || '')}`, {});
+        case '/likelist':
+            return call('/api/song/like/get', { uid: String(params.uid || '') });
+
+        // ----------------------------------------------------------------- likes
+        case '/song/like':
+            return call('/api/song/like', {
+                trackId: Number(params.id || params.trackId) || params.id,
+                like: params.like !== false && params.like !== 'false',
+                userid: String(params.uid || '')
+            });
+        case '/song/like/check': {
+            const result = await call('/api/song/like/check', { trackIds: params.ids });
+            if (result && result.code === 200) return result;
+            // 301 = not logged in; report "not liked" instead of throwing.
+            return { code: 200, ids: [] };
+        }
+
+        // ------------------------------------------------------------ qr login
+        case '/login/qr/key': {
+            const result = await call('/api/login/qrcode/unikey', { type: 1 });
+            if (!result || !result.unikey) return null;
+            return { code: 200, data: { code: 200, unikey: String(result.unikey) } };
+        }
+        case '/login/qr/create':
+            // The QR *image* is rendered locally by utils/qrCode.ts; this keeps the
+            // api-enhanced response contract (data.qrurl / data.qrimg).
+            return {
+                code: 200,
+                data: {
+                    code: 200,
+                    qrurl: `https://music.163.com/login?codekey=${String(params.key || '')}`
+                }
+            };
+        case '/login/qr/check': {
+            const result = await call('/api/login/qrcode/client/login', {
+                key: String(params.key || ''),
+                type: 1
+            });
+            // The 803 confirmation returns MUSIC_U as a `Set-Cookie` header; the
+            // transport stashes it for exactly this branch.
+            const freshCookie = takeResponseCookie();
+            if (!result) return null;
+            const code = Number(result.code || 0);
+            if (code === 803) {
+                return {
+                    code: 803,
+                    message: '登录成功',
+                    cookie: freshCookie || String(result.cookie || '')
+                };
+            }
+            return { code, message: result.message || '' };
+        }
+        case '/register/anonimous':
+            // Guest tokens are not required for eapi: anonymous calls work without
+            // MUSIC_U. Keep the contract so loginAnonymously() stays a no-op.
+            return { code: 200, cookie: '' };
+
+        // -------------------------------------------------------------- scrobble
+        case '/scrobble':
+        case '/scrobble/v1':
+            return call('/api/scrobble/upload/playrecord', {
+                id: String(params.id || ''),
+                sourceid: String(params.sourceid || ''),
+                time: num(params.time, 0),
+                type: 'song',
+                timestamp: num(params.timestamp, Date.now())
+            });
+    }
+
+    console.log('[neteaseOfficial] unmapped path:', path);
+    return null;
+}

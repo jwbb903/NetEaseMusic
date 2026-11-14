@@ -1,0 +1,892 @@
+/**
+ * [RECOVERED] ui/src/pages/fullscreenPlayer.ts  —  PulseBox v1.6.56
+ *
+ * Source lost between the surviving v1.6.39 tree and the shipped v1.6.56
+ * artifact `miniapp-glibc-aarch64-dev.amr` (QuickJS 2020-07-05, bytecode
+ * version 1).  Ground truth: `amr_recovery/disasm/fullscreenPlayer.txt`
+ * (module `fullscreenPlayer.js`, 427 atoms, 53 functions) plus the v1.6.39
+ * file `PulseBox/ui/src/pages/fullscreenPlayer.ts`, which is the base this
+ * delta was applied to.
+ *
+ * Confidence: HIGH for behaviour and data shape (every opcode read), MEDIUM
+ * for identifiers that the bundler mangled (plain function/import names are
+ * not recoverable — see RECONSTRUCTION_RULES.md §1).
+ *
+ *   mangled                chosen name              evidence
+ *   ---------------------  -----------------------  --------------------------------------
+ *   C  (musicApi)          getCachedLike            sync 1-arg call, compared `null !==`
+ *   D  (musicApi)          getLikeVersion           sync 0-arg call -> stored in favoriteVersion
+ *   d  (musicApi)          getSongDetail            survives in the v1.6.39 tree
+ *   y  (musicApi)          toggleSongLike           survives in the v1.6.39 tree
+ *   m  (musicPlayer)       musicPlayer              closure var used as the singleton
+ *   L  (musicPlayer)       LYRIC_TIME_OFFSET        added to currentTime in the word predicates
+ *   a  (musicPlayer)       countWrappedLines        `Math.max(1, a(text, size, 456))`
+ *   b  (musicPlayer)       measureTextWidth         `Math.ceil(b(segment, size) / 456)`
+ *   i  (lyricConfig)       getAlignLeft             `data()`: call0 -> lyricAlignLeft
+ *   a  (lyricConfig)       isWordMode               `data()`: call0 -> lyricWordLift
+ *   b  (lyricConfig)       getShowTranslation       gates the translation in the line map
+ *   h  (module helper)     buildLineMetrics         fclosure8 0 in <eval>, 228 bytes
+ *   f  (module helper)     canUseWordMode           fclosure8 1, 42 bytes
+ *   m  (module helper)     getMotionClass           fclosure8 2, 48 bytes
+ *   _  (skip_previous.js)  skipPreviousIcon         asset module default (PNG url)
+ *   _  (play.js)           playIcon                 asset module default (PNG url)
+ *   _  (thumb_up.js)       thumbUpIcon              asset module default (PNG url)
+ *
+ * The three asset-module defaults are consumed by the *compiler-generated*
+ * render function (`x`), not by hand-written code, so they appear here only as
+ * the `require()` calls in `fullscreenPlayer.vue`; see that file's appendix.
+ *
+ * Delta vs v1.6.39 (see `PLANS/JS-fullscreenPlayer.md`):
+ *   + lyric settings integration (lyricConfig: alignment, word mode, translation)
+ *   + swipe-to-seek on the left panel (getTouchPoint / onPlaybackTouch*)
+ *   + word-level karaoke (wordTimings, getWordClass / getWordStyle, lyric-word*)
+ *   + motion/size classes per line (buildLineMetrics / getMotionClass)
+ *   + netease favourite cache + versioning (getCachedLike / getLikeVersion)
+ *   + lyric tick clock independent of the player (startLyricTick /
+ *     stopLyricTick / tickLyricPosition / lyricSyncStamp / lyricSyncPosition)
+ *   + onShow / onHide / beforeDestroy lifecycle, favoriteVersion,
+ *     currentTrackAlias, playlist-item alias rendering
+ *   - seekBackward / seekForward (-10s / +10s buttons) and SEEK_STEP removed
+ *   - playPreviousTrack / playNextTrack no longer set playerState.error
+ */
+
+import 'sixi'; // [INFERRED] bytecode lists `sixi` as an import with no binding (side-effect only)
+import { defineComponent } from 'vue';
+// [GUESS] musicApi C and D are new v1.6.56 sync helpers; names chosen from
+// their call sites (see the mapping table in the header).
+import { getCachedLike, getLikeVersion, getSongDetail, toggleSongLike } from '../utils/musicApi';
+import {
+    musicPlayer,
+    LYRIC_TIME_OFFSET, // [GUESS] name for musicPlayer export `L`
+    countWrappedLines, // [GUESS] name for musicPlayer export `a`
+    measureTextWidth,  // [GUESS] name for musicPlayer export `b`
+    PlayerState,
+    ParsedLyricLine,
+    PlayMode
+} from '../utils/musicPlayer';
+import { getAlignLeft, isWordMode, getShowTranslation, LyricMode } from '../utils/lyricConfig';
+// `./db-3026c2f4.js`, `./paths-1027f638.js` and `./musicService-7035904c.js` are
+// listed as imports with no bindings in the bytecode: side-effect-only imports.
+import '../utils/db';
+import '../utils/paths';
+import '../utils/musicService';
+
+type DisplayLyricLine = {
+    text: string;
+    translation?: string;
+    active: boolean;
+    displayLines: string[];
+    wordTimings?: any[];
+    lyricMode: LyricMode;
+    fontSize: number;
+    lineHeight: number;
+    rowHeight: number;
+    motionClass: string;
+    lineClass: string;
+    translationClass: string;
+};
+
+type WordTiming = {
+    text: string;
+    startTime: number;
+    endTime: number;
+};
+
+/** [RECOVERED] literal 456 — the wrapping width used by buildLineMetrics. */
+const LYRIC_LINE_WIDTH = 456;
+
+/**
+ * [PERF] Karaoke style cache.
+ *
+ * `getWordStyle()` runs for every character of the active line on every lyric
+ * tick. The karaoke effect only needs whole-pixel lift steps and 1% opacity
+ * steps — visually identical to the continuous values — so quantising lets the
+ * same step reuse one object and Vue's style patch becomes a no-op instead of a
+ * layout pass (Falcon downgrades `translateY` to a `position:relative` offset,
+ * which re-lays-out the line on every single-pixel change).
+ */
+const wordStyleCache: Record<string, { opacity: string; transform?: string }> = {};
+
+function cachedWordStyle(opacity: string, liftPx: number): { opacity: string; transform?: string } {
+    const key = opacity + '|' + liftPx;
+    let style = wordStyleCache[key];
+    if (!style) {
+        style = liftPx > 0
+            ? { opacity, transform: 'translateY(-' + liftPx + 'px)' }
+            : { opacity };
+        wordStyleCache[key] = style;
+    }
+    return style;
+}
+
+/**
+ * [RECOVERED] `f` — canUseWordMode(line, active).
+ *
+ * Byte-exact chain: `active && !!line.wordTimings && wordTimings.length > 0 &&
+ * wordTimings.length <= 160`.  The 160 cap is a literal in the bytecode
+ * (`push_i16 160`).  Only a line that is *active* gets word-level karaoke.
+ */
+function canUseWordMode(line: ParsedLyricLine, active: boolean): boolean {
+    return !!active
+        && !!line.wordTimings
+        && line.wordTimings.length > 0
+        && line.wordTimings.length <= 160;
+}
+
+/**
+ * [FIXED] Wrap Latin runs so `flex-wrap` cannot break a word in half, while
+ * keeping ONE ANIMATION ITEM PER CHARACTER (the original behaviour).
+ *
+ * `expandWordTimings` in musicPlayer.ts emits one timing entry per character
+ * (`Array.from(line.text)`) — that is the "每一个字都有算法算" behaviour of the
+ * original, and `getWordClass` / `getWordStyle` are applied per character.
+ *
+ * Falcon has no `white-space` / `word-break` (falcon-styler/lib/validator.js
+ * knows neither), so a flat per-character flex row with `flex-wrap: wrap` broke
+ * English words mid-word ("yesterday" → 9 items, wrap after "yeste").
+ *
+ * The fix keeps the per-character timings and instead gives every group a
+ * `chars` array:
+ *   - CJK char / punctuation / space -> its own group with a single char,
+ *     rendered as a bare <text> (nothing changes vs. the original).
+ *   - a run of [A-Za-z0-9'’-]       -> one NOWRAP group holding all of its
+ *     per-character items, so each character still animates on its own timeline
+ *     but the group can only wrap between words.
+ * `startTime`/`endTime` still span the whole group so `getWordClass`/
+ * `getWordStyle` keep working whether they are called on the group or a char.
+ */
+function groupWordTimings(timings: any[]): any[] {
+    const groups: any[] = [];
+    let current: any[] | null = null;
+    const flush = () => {
+        if (!current) return;
+        const head = current[0];
+        const tail = current[current.length - 1];
+        groups.push({
+            text: current.map((item: any) => String(item?.text ?? '')).join(''),
+            startTime: head.startTime,
+            endTime: tail.endTime,
+            chars: current
+        });
+        current = null;
+    };
+    timings.forEach((timing: any) => {
+        const text = String(timing?.text ?? '');
+        const isLatinRun = /^[A-Za-z0-9'\u2019\u002d]$/.test(text);
+        if (!isLatinRun) {
+            flush();
+            groups.push({
+                text,
+                startTime: timing.startTime,
+                endTime: timing.endTime,
+                chars: [timing]
+            });
+            return;
+        }
+        if (!current) {
+            current = [timing];
+            return;
+        }
+        current.push(timing);
+    });
+    flush();
+    return groups;
+}
+
+/**
+ * [RECOVERED] `m` — getMotionClass(active, distance).
+ *
+ * The four fade classes are byte-exact atoms; note `distance <= 1` (not `=== 1`).
+ */
+function getMotionClass(active: boolean, distance: number): string {
+    if (active) {
+        return 'lyric-item lyric-item-active';
+    }
+    if (distance <= 1) {
+        return 'lyric-item lyric-item-near';
+    }
+    if (distance === 2) {
+        return 'lyric-item lyric-item-mid';
+    }
+    if (distance === 3) {
+        return 'lyric-item lyric-item-far';
+    }
+    return 'lyric-item';
+}
+
+/**
+ * [RECOVERED] `h` — buildLineMetrics(line, active, displayLines).
+ *
+ * Computes { fontSize, lineHeight, rowHeight } once per line so the render
+ * function does not re-measure on every frame.
+ *
+ *   const wordMode = canUseWordMode(line, active);
+ *   const rowsForSize = (size) => !active ? 1
+ *       : wordMode ? Math.max(1, countWrappedLines(line.text, size, 456))
+ *       : displayLines.reduce((n, seg) => n + Math.max(1, Math.ceil(measureTextWidth(seg, size) / 456)), 0);
+ *   let fontSize = active ? 24 : 14;
+ *   const minRows = active ? 2 : 1;
+ *   let rows = rowsForSize(fontSize);
+ *   while (rows > minRows && fontSize > 17) { fontSize -= 1; rows = rowsForSize(fontSize); }
+ *   const effectiveRows = wordMode ? rows : Math.min(rows, 2);
+ *   const lineHeight  = Math.round(fontSize * 1.35);
+ *   const height      = effectiveRows * lineHeight
+ *                     + (line.translation && getShowTranslation() ? 19 : 0)
+ *                     + 10;
+ *   return { fontSize, lineHeight, rowHeight: Math.max(68, height) };
+ *
+ * Every literal above (24, 14, 2, 1, 17, 1.35, 2, 19, 10, 68, 456) is from the
+ * function's opcode stream / constant pool.
+ */
+function buildLineMetrics(
+    line: ParsedLyricLine,
+    active: boolean,
+    displayLines: string[]
+): { fontSize: number; lineHeight: number; rowHeight: number } {
+    const wordMode = canUseWordMode(line, active);
+    const rowsForSize = (size: number): number => {
+        if (!active) {
+            return 1;
+        }
+        if (wordMode) {
+            // [RECOVERED] exact: `Math.max(1, a(t.text, size, 456))`
+            return Math.max(1, countWrappedLines(line.text, size, LYRIC_LINE_WIDTH));
+        }
+        return displayLines.reduce(
+            (total: number, segment: string) =>
+                total + Math.max(1, Math.ceil(measureTextWidth(segment, size) / LYRIC_LINE_WIDTH)),
+            0
+        );
+    };
+    let fontSize = active ? 24 : 14;
+    const minRows = active ? 2 : 1;
+    let rows = rowsForSize(fontSize);
+    while (rows > minRows && fontSize > 17) {
+        fontSize -= 1;
+        rows = rowsForSize(fontSize);
+    }
+    const effectiveRows = wordMode ? rows : Math.min(rows, 2);
+    const lineHeight = Math.round(fontSize * 1.35);
+    const height = effectiveRows * lineHeight
+        + (line.translation && getShowTranslation() ? 19 : 0)
+        + 10;
+    return {
+        fontSize,
+        lineHeight,
+        rowHeight: Math.max(68, height)
+    };
+}
+
+/**
+ * [RECOVERED] nested inside buildDisplayLyrics — splitLyricText(text, limit = 40).
+ *
+ * v1.6.56 replaced the v1.6.39 character loop with tokenisation.  Byte-exact
+ * regex sits in the constant pool:
+ *
+ *   /\s+|[A-Za-z0-9]+(?:[.'’_-][A-Za-z0-9]+)*|[^\sA-Za-z0-9]/
+ *
+ * Tokens are appended to `current`; whenever `current.trim()` is non-empty and
+ * the appended token would exceed `limit`, `current.trim()` is committed and the
+ * token starts the next line (`token.trimStart()`).
+ */
+function splitLyricText(text: string, limit: number = 40): string[] {
+    const normalized = (text || '').trim();
+    if (!normalized) {
+        return ['...'];
+    }
+    // [FIXED] The original regex has the /g flag; the recovered text
+    // dropped it. Proven from the artifact: disasm/fullscreenPlayer.txt:3094-3096
+    // pushes the pattern, then the compiled blob
+    //   "\u0001\u0001\u0000\u00fb\u0000\u0000\u0000\u0008..."
+    // and `RE_HEADER_FLAGS` is offset 0 (quickjs-2020-07-05/libregexp.c:103), so
+    // byte 0 == 0x1 == LRE_FLAG_GLOBAL (libregexp.h:33, `1 << 0`).
+    //
+    // Without /g, `String.prototype.match` returns only the FIRST match, so
+    // `tokens` was a single-token array and the whole line collapsed:
+    //   "Yesterday, all my troubles seemed so far away" -> ["Yesterday"]
+    //   "现在播放"                                 -> ["现"]
+    // The loop then produced one segment containing that one token, and
+    // `segments.length` was 1 so nothing was ever wrapped. Since
+    // buildDisplayLyrics uses these segments as the row's `displayLines`, the
+    // active lyric row rendered only the first word of the line.
+    const tokens = normalized.match(/\s+|[A-Za-z0-9]+(?:[.'’_-][A-Za-z0-9]+)*|[^\sA-Za-z0-9]/g) || [normalized];
+    const segments: string[] = [];
+    let current = '';
+    for (const token of tokens) {
+        const next = current + token;
+        if (current.trim() && next.length > limit) {
+            segments.push(current.trim());
+            current = token.trimStart();
+        } else {
+            current = next;
+        }
+    }
+    if (current.trim()) {
+        segments.push(current.trim());
+    }
+    return segments.length ? segments : [normalized];
+}
+
+export default defineComponent({
+    data() {
+        return {
+            $page: {} as FalconPage<{ sourcePage?: string }>,
+            sourcePage: '',
+            playerState: {
+                currentTrackPath: '',
+                currentTrackName: '未选择音乐',
+                currentTrackArtist: '本地播放',
+                currentTrackAlias: '',
+                currentTrackCover: '',
+                isPlaying: false,
+                currentTime: 0,
+                duration: 0,
+                lyricLines: [] as DisplayLyricLine[],
+                lyricOffset: 0,
+                progressPercent: 0,
+                playMode: 'list_loop' as PlayMode,
+                error: '',
+                playlist: [] as any[],
+                playlistIndex: -1
+            },
+            viewMode: 'lyrics' as 'lyrics' | 'playlist',
+            pendingSeekTarget: -1,
+            // [RECOVERED] swipe-to-seek state
+            swipeStartPoint: null as { x: number; y: number } | null,
+            swipeStartPosition: 0,
+            swipePreviewTarget: -1,
+            isSeekingBySwipe: false,
+            favoriteSongId: '',
+            // [RECOVERED] the liked-cache generation; refreshFavoriteState only
+            // re-fetches when the song or the generation changed.
+            favoriteVersion: -1,
+            currentSongLiked: false,
+            favoriteBusy: false,
+            favoriteStatus: '',
+            favoriteStatusTimer: null as any,
+            // [RECOVERED] independent lyric clock
+            lyricTickTimer: null as any,
+            lyricSyncStamp: 0,
+            lyricSyncPosition: 0,
+            // [PERF] karaoke render gate — see tickLyricPosition / karaokeSignature
+            lastKaraokeSignature: '',
+            lastProgressPush: 0,
+            // [RECOVERED] lyric settings snapshotted into data
+            // [FIXED] translationEnabled tracks the third setting; it used to be
+            // read live from getShowTranslation() while alignment and word mode
+            // were snapshotted, so the three disagreed with each other.
+            lyricAlignLeft: getAlignLeft(),
+            lyricWordLift: isWordMode(),
+            translationEnabled: getShowTranslation()
+        };
+    },
+    mounted() {
+        const options = this.$page.options || {};
+        this.sourcePage = options.sourcePage || '';
+        this.syncPlayerState(musicPlayer.getState());
+        musicPlayer.on('stateChanged', (state: PlayerState) => {
+            this.syncPlayerState(state);
+        });
+        musicPlayer.on('playlistPrefetched', (state: PlayerState) => {
+            this.syncPlayerState(state);
+        });
+        this.startLyricTick();
+    },
+    onShow() {
+        this.startLyricTick();
+        // [FIXED] The lyric settings were snapshotted into data() at creation
+        // time and never refreshed, so a user who changed 歌词模式 / 左对齐 on
+        // the settings page and came back kept seeing the old layout until the
+        // page was recreated. Falcon pages stack (`navTo`), so this component
+        // stays alive across that trip. Re-read the three settings here; the
+        // page is also recreated on a cold start, so data() stays as the
+        // initial value.
+        this.refreshLyricSettings();
+        this.syncPlayerState(musicPlayer.getState());
+    },
+    onHide() {
+        this.stopLyricTick();
+    },
+    beforeDestroy() {
+        this.stopLyricTick();
+        if (this.favoriteStatusTimer) {
+            clearTimeout(this.favoriteStatusTimer);
+            this.favoriteStatusTimer = null;
+        }
+    },
+    methods: {
+        closeFullscreen() {
+            $falcon.back();
+        },
+        pausePlayback() {
+            musicPlayer.pause();
+        },
+        resumePlayback() {
+            musicPlayer.resume();
+        },
+        async playPreviousTrack() {
+            // [RECOVERED] v1.6.56 dropped the v1.6.39 `if (!ok) error = '没有上一首'`
+            await musicPlayer.playPrevious();
+        },
+        async playNextTrack() {
+            // [RECOVERED] v1.6.56 dropped the v1.6.39 `if (!ok) error = '没有下一首'`
+            await musicPlayer.playNext();
+        },
+        cyclePlayMode() {
+            musicPlayer.cyclePlayMode();
+        },
+        toggleViewMode() {
+            this.viewMode = this.viewMode === 'lyrics' ? 'playlist' : 'lyrics';
+        },
+        /** [RECOVERED] `getTouchPoint` — normalises a Falcon touch event. */
+        getTouchPoint(event: any): { x: number; y: number } | null {
+            const list = (event?.touches && event.touches.length)
+                ? event.touches
+                : (event?.changedTouches || []);
+            const touch = list[0];
+            if (!touch) {
+                return null;
+            }
+            const x = Number(touch?.pageX ?? touch?.clientX ?? touch?.x);
+            const y = Number(touch?.pageY ?? touch?.clientY ?? touch?.y);
+            if (isFinite(x) && isFinite(y)) {
+                return { x, y };
+            }
+            return null;
+        },
+        /** [RECOVERED] `onPlaybackTouchStart` — arm swipe-to-seek. */
+        onPlaybackTouchStart(event: any) {
+            const point = this.getTouchPoint(event);
+            if (!point || this.playerState.duration <= 0) {
+                return;
+            }
+            this.swipeStartPoint = point;
+            this.swipeStartPosition = this.pendingSeekTarget >= 0
+                ? this.pendingSeekTarget
+                : this.playerState.currentTime;
+            this.swipePreviewTarget = this.swipeStartPosition;
+            this.isSeekingBySwipe = false;
+        },
+        /** [RECOVERED] `onPlaybackTouchMove` — horizontal drag scrubs (0.45 s/px). */
+        onPlaybackTouchMove(event: any) {
+            if (!this.swipeStartPoint || this.playerState.duration <= 0) {
+                return;
+            }
+            const point = this.getTouchPoint(event);
+            if (!point) {
+                return;
+            }
+            const dx = point.x - this.swipeStartPoint.x;
+            const dy = point.y - this.swipeStartPoint.y;
+            if (!this.isSeekingBySwipe && Math.abs(dx) < 24) {
+                return;
+            }
+            if (!this.isSeekingBySwipe && Math.abs(dx) <= Math.abs(dy)) {
+                return;
+            }
+            this.isSeekingBySwipe = true;
+            const target = Math.max(
+                0,
+                Math.min(this.playerState.duration, this.swipeStartPosition + dx * 0.45)
+            );
+            this.swipePreviewTarget = target;
+            this.playerState.currentTime = target;
+            this.playerState.progressPercent = Math.max(
+                0,
+                Math.min(100, (target / this.playerState.duration) * 100)
+            );
+        },
+        /** [RECOVERED] `onPlaybackTouchEnd` — commit the seek (also bound to touchcancel). */
+        onPlaybackTouchEnd() {
+            if (this.isSeekingBySwipe && this.swipePreviewTarget >= 0) {
+                const target = this.swipePreviewTarget;
+                this.pendingSeekTarget = target;
+                musicPlayer.seek(target);
+            }
+            this.swipeStartPoint = null;
+            this.swipePreviewTarget = -1;
+            this.isSeekingBySwipe = false;
+        },
+        // [FIXED] The playlist rows used `:key="index"` while `playerState.playlist`
+        // is replaced wholesale on every playerState event (this.onStateChange
+        // assigns `playlist: state.playlist || []`). A positional key makes Vue
+        // reuse the DOM node at each index and patch its text, so when the queue
+        // changes length or reorders, the rows keep showing the previous track's
+        // name/artist and the highlighted "now playing" row lands on the wrong
+        // line until the whole list is rebuilt.
+        //
+        // Playlist entries come from several sources (netease, local files,
+        // bilibili audio) and are typed `any[]`, so there is no guaranteed id.
+        // Key on the identity fields that do exist, falling back to the index.
+        trackKey(track: any, index: number): string {
+            const id = track?.id ?? track?.mid ?? track?.cid ?? track?.songId ?? track?.url;
+            if (id !== undefined && id !== null && id !== '') {
+                return `t-${id}`;
+            }
+            return `t-${track?.name || ''}-${track?.artist || ''}-${index}`;
+        },
+
+        playPlaylistItem(index: number) {
+            const track = this.playerState.playlist[index];
+            if (track) {
+                musicPlayer.play(track);
+            }
+        },
+        getCurrentNeteaseSongId(): string {
+            const path = this.playerState.currentTrackPath || '';
+            return path.indexOf('netease:') === 0 ? path.substring('netease:'.length) : '';
+        },
+        /**
+         * [RECOVERED] `refreshFavoriteState` — v1.6.56 short-circuits on the
+         * synchronous `getCachedLike()` result, then only re-fetches when the
+         * song id or `getLikeVersion()` changed since the last fetch.
+         */
+        async refreshFavoriteState() {
+            const songId = this.getCurrentNeteaseSongId();
+            if (!songId) {
+                this.favoriteSongId = '';
+                this.currentSongLiked = false;
+                return;
+            }
+            const cached = getCachedLike(songId);
+            if (cached !== null) {
+                this.favoriteSongId = songId;
+                this.currentSongLiked = cached;
+                return;
+            }
+            const version = getLikeVersion();
+            if (songId !== this.favoriteSongId || version !== this.favoriteVersion) {
+                this.favoriteSongId = songId;
+                this.favoriteVersion = version;
+                this.currentSongLiked = false;
+                try {
+                    const detail = await getSongDetail(songId);
+                    this.currentSongLiked = !!detail?.liked;
+                } catch (error) {
+                    console.log('[fullscreenPlayer] refreshFavoriteState error:', error);
+                }
+            }
+        },
+        /** [RECOVERED] `setFavoriteStatus` — transient toast for 2200 ms. */
+        setFavoriteStatus(status: string) {
+            this.favoriteStatus = status;
+            if (this.favoriteStatusTimer) {
+                clearTimeout(this.favoriteStatusTimer);
+            }
+            this.favoriteStatusTimer = setTimeout(() => {
+                this.favoriteStatus = '';
+                this.favoriteStatusTimer = null;
+            }, 2200);
+        },
+        async toggleFavorite() {
+            const songId = this.getCurrentNeteaseSongId();
+            if (!songId || this.favoriteBusy) {
+                return;
+            }
+            this.favoriteBusy = true;
+            const nextLiked = !this.currentSongLiked;
+            try {
+                const ok = await toggleSongLike(songId, nextLiked);
+                if (!ok) {
+                    this.setFavoriteStatus('收藏失败，请确认已登录');
+                    return;
+                }
+                this.currentSongLiked = nextLiked;
+                this.setFavoriteStatus(nextLiked ? '已收藏' : '已取消收藏');
+            } catch (error) {
+                console.log('[fullscreenPlayer] toggleFavorite error:', error);
+                this.setFavoriteStatus('收藏异常');
+            } finally {
+                this.favoriteBusy = false;
+            }
+        },
+        /**
+         * [FIXED] Re-reads the three lyric settings from `lyricConfig` and
+         * forces a lyric rebuild when any of them changed. Without this, a
+         * settings change made while this page was stacked underneath the
+         * settings page had no effect until the page was recreated.
+         */
+        refreshLyricSettings() {
+            const alignLeft = getAlignLeft();
+            const wordLift = isWordMode();
+            const changed = alignLeft !== this.lyricAlignLeft
+                || wordLift !== this.lyricWordLift
+                || getShowTranslation() !== this.translationEnabled;
+            this.lyricAlignLeft = alignLeft;
+            this.lyricWordLift = wordLift;
+            this.translationEnabled = getShowTranslation();
+            if (changed && this.playerState.lyricLines.length) {
+                // Drop the cached rows so the next syncPlayerState re-measures
+                // them with the new settings instead of reusing them. Guarded on
+                // a non-empty cache: with no lyrics both the active index and
+                // the length are -1/0, so the reuse check would keep matching
+                // and the placeholder would never be rebuilt anyway.
+                this.playerState.lyricLines = [];
+                this.playerState.lyricOffset = 0;
+            }
+        },
+        /** [RECOVERED] `startLyricTick` — 80 ms interval, created at most once. */
+        startLyricTick() {
+            if (!this.lyricTickTimer) {
+                this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), 80);
+            }
+        },
+        /** [RECOVERED] `stopLyricTick`. */
+        stopLyricTick() {
+            if (this.lyricTickTimer) {
+                clearInterval(this.lyricTickTimer);
+                this.lyricTickTimer = null;
+            }
+        },
+        /**
+         * [RECOVERED] `tickLyricPosition` — advances the displayed position from
+         * `lyricSyncPosition` + wall-clock delta while the player is quiet.  The
+         * callback leaves `lyricSyncStamp` alone, so the clock is monotonic and
+         * `syncPlayerState` re-anchors it on every real state event.
+         */
+        tickLyricPosition() {
+            if (!this.playerState.isPlaying
+                || this.isSeekingBySwipe
+                || this.pendingSeekTarget >= 0) {
+                return;
+            }
+            if (this.viewMode !== 'lyrics') {
+                return;
+            }
+            const elapsed = (Date.now() - this.lyricSyncStamp) / 1000;
+            if (!(elapsed > 0)) {
+                return;
+            }
+            const nextPosition = this.lyricSyncPosition + elapsed;
+            if (this.playerState.duration > 0 && nextPosition >= this.playerState.duration) {
+                return;
+            }
+            // [PERF] Only touch the reactive clock when the karaoke rendering would
+            // actually change, plus a slow tick for the progress bar and time label.
+            // Without this every 80 ms tick rebuilt the entire lyric list.
+            const signature = this.karaokeSignature(nextPosition);
+            const now = Date.now();
+            const progressDue = now - (this.lastProgressPush || 0) >= 320;
+            if (signature === this.lastKaraokeSignature && !progressDue) {
+                return;
+            }
+            if (signature !== this.lastKaraokeSignature) {
+                this.lastKaraokeSignature = signature;
+            }
+            this.playerState.currentTime = nextPosition;
+            if (progressDue) {
+                this.lastProgressPush = now;
+                this.playerState.progressPercent = this.playerState.duration > 0
+                    ? Math.max(0, Math.min(100, (nextPosition / this.playerState.duration) * 100))
+                    : this.playerState.progressPercent;
+            }
+        },
+        /**
+         * [PERF] Quantised karaoke state of the active line.
+         *
+         * Every change of `playerState.currentTime` re-runs the whole lyric list
+         * render function, so pushing it at the raw 80 ms tick rate rebuilds
+         * thousands of vnodes between two visually identical frames. This reduces
+         * the karaoke state to what the styles actually display — the number of
+         * finished characters plus the whole-pixel lift step of the current one —
+         * so a re-render only happens where the rendering would differ.
+         */
+        karaokeSignature(position: number): string {
+            const lines = (this.playerState as any).lyricLines as DisplayLyricLine[] | undefined;
+            if (!lines || !lines.length) {
+                return '';
+            }
+            const threshold = position + LYRIC_TIME_OFFSET;
+            for (let index = 0; index < lines.length; index += 1) {
+                const line = lines[index];
+                if (!line || !line.active || !line.wordTimings || !line.wordTimings.length) {
+                    continue;
+                }
+                let finished = 0;
+                let liftStep = 0;
+                for (let groupIndex = 0; groupIndex < line.wordTimings.length; groupIndex += 1) {
+                    const chars = line.wordTimings[groupIndex].chars || [];
+                    for (let charIndex = 0; charIndex < chars.length; charIndex += 1) {
+                        const word = chars[charIndex];
+                        if (threshold >= word.endTime) {
+                            finished += 1;
+                        } else if (threshold >= word.startTime) {
+                            const span = word.endTime - word.startTime;
+                            if (span > 0) {
+                                liftStep = Math.round((6 * (threshold - word.startTime)) / span);
+                            }
+                        }
+                    }
+                }
+                return finished + ':' + liftStep;
+            }
+            // No karaoke line: fall back to a coarse position so the time label and
+            // line highlight keep advancing without per-tick re-renders.
+            return 'p:' + Math.floor(position / 4);
+        },
+        buildDisplayLyrics(
+            lines: ParsedLyricLine[],
+            activeIndex: number,
+            emptyText: string
+        ): { lyricLines: DisplayLyricLine[]; lyricOffset: number } {
+            const displayLines: DisplayLyricLine[] = lines.map((line, index) => {
+                const active = index === activeIndex;
+                const distance = activeIndex < 0 ? 0 : Math.abs(index - activeIndex);
+                const wordMode = canUseWordMode(line, active);
+                const segments = splitLyricText(line.text);
+                const metrics = buildLineMetrics(line, active, segments);
+                return {
+                    text: line.text,
+                    translation: getShowTranslation() ? line.translation : undefined,
+                    active,
+                    displayLines: segments,
+                    // [FIXED] groupWordTimings() keeps ONE ITEM PER CHARACTER (the
+                    // original per-char animation) and only nests Latin runs into a
+                    // nowrap container so a word cannot wrap in the middle.
+                    wordTimings: wordMode ? groupWordTimings(line.wordTimings || []) : undefined,
+                    lyricMode: wordMode ? 'word' : 'line',
+                    fontSize: metrics.fontSize,
+                    lineHeight: metrics.lineHeight,
+                    rowHeight: metrics.rowHeight,
+                    motionClass: getMotionClass(active, distance),
+                    lineClass: active ? 'lyric-line lyric-line-active' : 'lyric-line',
+                    translationClass: active
+                        ? 'lyric-translation lyric-translation-active'
+                        : 'lyric-translation'
+                };
+            });
+            if (!displayLines.length) {
+                const metrics = buildLineMetrics({ time: 0, text: emptyText } as any, true, [emptyText]);
+                return {
+                    lyricLines: [{
+                        text: emptyText,
+                        active: true,
+                        displayLines: [emptyText],
+                        wordTimings: undefined,
+                        lyricMode: 'line',
+                        fontSize: metrics.fontSize,
+                        lineHeight: metrics.lineHeight,
+                        rowHeight: metrics.rowHeight,
+                        motionClass: 'lyric-item lyric-item-active',
+                        lineClass: 'lyric-line lyric-line-active',
+                        translationClass: 'lyric-translation lyric-translation-active'
+                    }],
+                    lyricOffset: 0
+                };
+            }
+            const resolvedIndex = activeIndex < 0 ? 0 : Math.min(activeIndex, displayLines.length - 1);
+            let offset = 0;
+            for (let index = 0; index < resolvedIndex; index += 1) {
+                offset -= this.lyricRowHeight(displayLines[index]);
+            }
+            offset -= Math.floor(this.lyricRowHeight(displayLines[resolvedIndex]) / 2);
+            return {
+                lyricLines: displayLines,
+                lyricOffset: offset
+            };
+        },
+        /** [RECOVERED] `lyricRowHeight` — the active row grows by 12px in word mode. */
+        lyricRowHeight(line: DisplayLyricLine): number {
+            if (this.lyricWordLift && line.active) {
+                return line.rowHeight + 12;
+            }
+            return line.rowHeight;
+        },
+        /** [RECOVERED] `getWordClass(word, currentTime)`. */
+        getWordClass(word: WordTiming, currentTime: number): string {
+            const threshold = currentTime + LYRIC_TIME_OFFSET;
+            if (threshold >= word.endTime) {
+                return 'lyric-word lyric-word-complete';
+            }
+            if (threshold >= word.startTime) {
+                return 'lyric-word lyric-word-current';
+            }
+            return 'lyric-word';
+        },
+        /**
+         * [RECOVERED] `getWordStyle(word, currentTime)`.
+         *
+         * opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(3)
+         * transform = 'translateY(-' + (6 * progress).toFixed(2) + 'px)'  (word-lift only)
+         */
+        getWordStyle(word: WordTiming, currentTime: number): { opacity: string; transform?: string } {
+            const threshold = currentTime + LYRIC_TIME_OFFSET;
+            const duration = word.endTime - word.startTime;
+            let progress = 0;
+            if (duration > 0 && threshold >= word.startTime) {
+                progress = Math.min(1, (threshold - word.startTime) / duration);
+            }
+            const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
+            const liftPx = this.lyricWordLift ? Math.round(6 * progress) : 0;
+            return cachedWordStyle(opacity, liftPx);
+        },
+        syncPlayerState(state: PlayerState) {
+            // [RECOVERED] bilibili tracks never carry lyrics; `stream` means the
+            // lyric fetch failed; anything else is a local file with no .lrc.
+            const emptyText = String(state.currentTrack?.path || '').startsWith('bilibili:')
+                ? '视频音频无歌词'
+                : state.currentTrack?.sourceType === 'stream'
+                    ? '获取歌词失败'
+                    : '本地歌词缺失';
+            const activeIndex = state.currentLyricIndex;
+            // [RECOVERED] reuse the previous build when neither the active index
+            // nor the line count changed (avoids re-measuring every tick).
+            //
+            // [FIXED] the reused rows are not rebuilt, so anything
+            // buildDisplayLyrics reads from live settings — the translation
+            // gate, the word-mode timings, the alignment modifiers — would keep
+            // the stale value until the active line happened to advance. A user
+            // toggling 翻译 on the settings page therefore saw the old rows for
+            // a whole lyric line (typically 3-5 s) after coming back. Include
+            // the settings generation in the cache key so a settings change
+            // invalidates it immediately.
+            const settingsStale = this.lyricAlignLeft !== getAlignLeft()
+                || this.lyricWordLift !== isWordMode()
+                || this.translationEnabled !== getShowTranslation();
+            const builtLyrics = (
+                !settingsStale
+                && activeIndex === this.playerState.lyricLines.findIndex((line) => line.active)
+                && this.playerState.lyricLines.length === state.lyricLines.length
+            )
+                ? { lyricLines: this.playerState.lyricLines, lyricOffset: this.playerState.lyricOffset }
+                : this.buildDisplayLyrics(state.lyricLines, activeIndex, emptyText);
+            if (this.pendingSeekTarget >= 0 && Math.abs(state.position - this.pendingSeekTarget) <= 2) {
+                this.pendingSeekTarget = -1;
+            }
+            const displayPosition = (this.isSeekingBySwipe && this.swipePreviewTarget >= 0)
+                ? this.swipePreviewTarget
+                : this.pendingSeekTarget >= 0
+                    ? Math.max(this.pendingSeekTarget, state.position)
+                    : state.position;
+            const displayProgress = state.duration > 0
+                ? Math.max(0, Math.min(100, (displayPosition / state.duration) * 100))
+                : musicPlayer.progressPercent();
+            this.lyricSyncStamp = Date.now();
+            this.lyricSyncPosition = displayPosition;
+            // [PERF] the sync below is authoritative — drop the karaoke gate so the
+            // next tick is not skipped because the signature happens to match.
+            this.lastKaraokeSignature = '';
+            this.playerState = {
+                currentTrackPath: state.currentTrack?.path || '',
+                currentTrackName: state.currentTrack?.name || '未选择音乐',
+                currentTrackArtist: state.currentTrack?.artist || '本地播放',
+                currentTrackAlias: state.currentTrack?.alias || '',
+                currentTrackCover: state.currentTrack?.cover || '',
+                isPlaying: state.isPlaying,
+                currentTime: displayPosition,
+                duration: state.duration,
+                lyricLines: builtLyrics.lyricLines,
+                lyricOffset: builtLyrics.lyricOffset,
+                progressPercent: displayProgress,
+                playMode: state.playMode,
+                error: state.error,
+                playlist: state.playlist || [],
+                playlistIndex: state.playlistIndex
+            };
+            this.refreshFavoriteState();
+        },
+        formatPlaybackTime(seconds: number): string {
+            return musicPlayer.formatTime(seconds);
+        }
+    }
+});

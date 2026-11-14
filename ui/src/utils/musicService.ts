@@ -1,0 +1,333 @@
+import sixi from 'sixi';
+import { getSongUrlInfo, getLyric, getSongDetail, SongUrlInfo } from './musicApi';
+import * as db from './db';
+
+export type DownloadStage = 'prepare' | 'audio' | 'lyric' | 'cover' | 'done';
+
+export interface DownloadTask {
+    mid: string;
+    name: string;
+    singer: string;
+    quality: number;
+    qualityName: string;
+    status: 'pending' | 'downloading' | 'completed' | 'error';
+    progress: number;
+    stage?: DownloadStage;
+    stageText?: string;
+    error?: string;
+    savedPath?: string;
+    coverPath?: string;
+    lyricSaved?: boolean;
+}
+
+export interface DownloadOptions {
+    mid: string;
+    name: string;
+    singer: string;
+    quality: number;
+    cover?: string;
+    onProgress?: (progress: number) => void;
+    onComplete?: (path: string) => void;
+    onError?: (error: string) => void;
+}
+
+const MUSIC_DIR = '/userdisk/Music';
+const shellInstance = (sixi as any).Shell;
+
+class MusicDownloader {
+    private initialized: boolean = false;
+    private tasks: Map<string, DownloadTask> = new Map();
+    private listeners: Map<string, Function[]> = new Map();
+
+    async init() {
+        if (this.initialized) return;
+
+        try {
+            if (shellInstance) {
+                await shellInstance.initialize();
+                await shellInstance.makeDirs(MUSIC_DIR);
+                console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
+            }
+        } catch (e) {
+            console.log('[MusicDownloader] init error:', e);
+        }
+
+        this.initialized = true;
+    }
+
+    private sanitizeFileName(name: string): string {
+        return name
+            .replace(/[<>:"/\\|?*]/g, '_')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .substring(0, 100);
+    }
+
+    private getStageText(stage?: DownloadStage): string {
+        if (stage === 'prepare') return '准备下载';
+        if (stage === 'audio') return '下载歌曲';
+        if (stage === 'lyric') return '保存歌词';
+        if (stage === 'cover') return '下载封面';
+        if (stage === 'done') return '下载完成';
+        return '';
+    }
+
+    private getCoverExtension(url: string): string {
+        const cleanUrl = String(url || '').split('?')[0];
+        const match = cleanUrl.match(/\.([a-zA-Z0-9]+)$/);
+        const ext = (match?.[1] || 'jpg').toLowerCase();
+        if (ext === 'jpeg') {
+            return 'jpg';
+        }
+        if (['jpg', 'png', 'webp', 'gif', 'bmp'].includes(ext)) {
+            return ext;
+        }
+        return 'jpg';
+    }
+
+    async download(options: DownloadOptions): Promise<string> {
+        await this.init();
+
+        const { mid, name, singer, quality, cover, onProgress, onComplete, onError } = options;
+
+        const existingTask = this.tasks.get(mid);
+        if (existingTask && existingTask.status === 'downloading') {
+            throw new Error('该歌曲正在下载中');
+        }
+
+        const task: DownloadTask = {
+            mid,
+            name,
+            singer,
+            quality,
+            qualityName: '',
+            status: 'pending',
+            progress: 0,
+            stage: 'prepare',
+            stageText: this.getStageText('prepare'),
+            lyricSaved: false
+        };
+        this.tasks.set(mid, task);
+        this._notify('taskUpdated', task);
+
+        try {
+            this.updateTask(mid, { status: 'downloading', progress: 5, stage: 'prepare' });
+            onProgress && onProgress(5);
+
+            const source = mid.startsWith('00') ? 'tencent' : 'netease';
+            const urlInfo: SongUrlInfo | null = await getSongUrlInfo(mid, quality, source);
+            if (!urlInfo || !urlInfo.url) {
+                throw new Error('无法获取下载链接');
+            }
+
+            let coverUrl = cover || '';
+            if (!coverUrl && source === 'netease') {
+                const songDetail = await getSongDetail(mid);
+                coverUrl = songDetail?.albumImg || '';
+            }
+
+            task.qualityName = urlInfo.quality;
+            this.updateTask(mid, { qualityName: urlInfo.quality, progress: 15, stage: 'prepare' });
+            onProgress && onProgress(15);
+
+            const finalName = urlInfo.songName || name;
+            const finalSinger = urlInfo.singerName || singer;
+            const safeName = this.sanitizeFileName(finalName);
+            const safeSinger = this.sanitizeFileName(finalSinger);
+            const baseFilePath = `${MUSIC_DIR}/${safeName} - ${safeSinger}`;
+            const filePath = `${baseFilePath}.${urlInfo.format}`;
+
+            console.log('[MusicDownloader] downloading to:', filePath);
+            console.log('[MusicDownloader] url:', urlInfo.url);
+            console.log('[MusicDownloader] quality:', urlInfo.quality, 'size:', urlInfo.size);
+
+            if (shellInstance) {
+                this.updateTask(mid, {
+                    name: finalName,
+                    singer: finalSinger,
+                    progress: 30,
+                    stage: 'audio'
+                });
+                onProgress && onProgress(30);
+
+                const response = await shellInstance.httpDownload({
+                    method: 'GET',
+                    url: urlInfo.url,
+                    filePath,
+                    followLocation: true,
+                    timeout: 300,
+                    connectTimeout: 15
+                });
+
+                console.log('[MusicDownloader] download status:', response?.status);
+
+                if (response && response.filePath === filePath && response.status >= 200 && response.status < 400) {
+                    const lrcPath = `${baseFilePath}.lrc`;
+                    let lyricSaved = false;
+                    let coverPath = '';
+                    this.updateTask(mid, { progress: 70, stage: 'lyric' });
+                    onProgress && onProgress(70);
+
+                    const lyricTask = (async () => {
+                        try {
+                            const lyric = await getLyric(mid, source);
+                            if (lyric) {
+                                await shellInstance.writeFile({
+                                    path: lrcPath,
+                                    content: lyric
+                                });
+                                lyricSaved = true;
+                                console.log('[MusicDownloader] lyric saved to:', lrcPath);
+                            }
+                        } catch (e) {
+                            console.log('[MusicDownloader] lyric download failed:', e);
+                        }
+                    })();
+
+                    const coverTask = (async () => {
+                        if (!coverUrl) return;
+                        try {
+                            const coverExt = this.getCoverExtension(coverUrl);
+                            const nextCoverPath = `${baseFilePath}.${coverExt}`;
+                            const coverResponse = await shellInstance.httpDownload({
+                                method: 'GET',
+                                url: coverUrl,
+                                filePath: nextCoverPath,
+                                followLocation: true,
+                                timeout: 120,
+                                connectTimeout: 15
+                            });
+                            if (coverResponse && coverResponse.filePath === nextCoverPath && coverResponse.status >= 200 && coverResponse.status < 400) {
+                                coverPath = nextCoverPath;
+                            }
+                        } catch (e) {
+                            coverPath = '';
+                            console.log('[MusicDownloader] cover download failed:', e);
+                        }
+                    })();
+
+                    await Promise.all([lyricTask, coverTask]);
+
+                    this.updateTask(mid, {
+                        status: 'completed',
+                        progress: 100,
+                        stage: 'done',
+                        savedPath: filePath,
+                        coverPath,
+                        lyricSaved
+                    });
+                    onProgress && onProgress(100);
+                    onComplete && onComplete(filePath);
+                    return filePath;
+                }
+
+                throw new Error('下载失败: HTTP ' + (response?.status ?? '未知'));
+            }
+
+            throw new Error('Shell 模块不可用');
+        } catch (e: any) {
+            console.log('[MusicDownloader] download error:', e);
+            const errorMsg = e.message || String(e);
+            this.updateTask(mid, {
+                status: 'error',
+                error: errorMsg
+            });
+            onError && onError(errorMsg);
+            throw e;
+        }
+    }
+
+    private updateTask(mid: string, updates: Partial<DownloadTask>) {
+        const task = this.tasks.get(mid);
+        if (task) {
+            Object.assign(task, updates);
+            task.stageText = this.getStageText(task.stage);
+            this._notify('taskUpdated', task);
+        }
+    }
+
+    getTask(mid: string): DownloadTask | undefined {
+        return this.tasks.get(mid);
+    }
+
+    getAllTasks(): DownloadTask[] {
+        return Array.from(this.tasks.values());
+    }
+
+    async getDownloadedMusic(): Promise<{ name: string; path: string; size: number }[]> {
+        await this.init();
+
+        if (!shellInstance) return [];
+
+        try {
+            const files = await shellInstance.getMusicLibrary(MUSIC_DIR);
+            return Array.isArray(files) ? files : [];
+        } catch (e) {
+            console.log('[MusicDownloader] getDownloadedMusic error:', e);
+            return [];
+        }
+    }
+
+    async deleteMusic(path: string): Promise<boolean> {
+        await this.init();
+
+        if (!shellInstance) return false;
+
+        try {
+            await shellInstance.removeFile(path);
+            const lrcPath = path.replace(/\.[^.]+$/, '.lrc');
+            if (await shellInstance.fileExists(lrcPath)) {
+                await shellInstance.removeFile(lrcPath);
+            }
+            return true;
+        } catch (e) {
+            console.log('[MusicDownloader] deleteMusic error:', e);
+            return false;
+        }
+    }
+
+    on(event: string, callback: Function) {
+        if (!this.listeners.has(event)) this.listeners.set(event, []);
+        this.listeners.get(event)!.push(callback);
+        return () => this.off(event, callback);
+    }
+
+    off(event: string, callback: Function) {
+        const list = this.listeners.get(event);
+        if (list) {
+            const idx = list.indexOf(callback);
+            if (idx !== -1) list.splice(idx, 1);
+        }
+    }
+
+    _notify(event: string, data: any) {
+        const list = this.listeners.get(event);
+        if (list) list.forEach(cb => { try { cb(data); } catch (e) {} });
+    }
+}
+
+export const musicDownloader = new MusicDownloader();
+
+export const storage = {
+    async get(key: string): Promise<any> {
+        try {
+            return await db.get<any>(`settings_${key}`);
+        } catch (e) {
+            return null;
+        }
+    },
+    async set(key: string, value: any): Promise<boolean> {
+        try {
+            return await db.set(`settings_${key}`, value);
+        } catch (e) {
+            return false;
+        }
+    },
+    async remove(key: string): Promise<boolean> {
+        try {
+            return await db.remove(`settings_${key}`);
+        } catch (e) {
+            return false;
+        }
+    }
+};
