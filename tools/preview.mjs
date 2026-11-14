@@ -98,48 +98,31 @@ function expandFor(src, times = 6) {
         const body = src.slice(openEnd, closeEnd - (tag.length + 3));
         const attrs = (pre + ' ' + post).replace(/\s+/g, ' ').trim();
         const one = `<${tag} ${attrs}>${body}</${tag}>`;
+        if (process.env.PREVIEW_DEBUG) {
+            console.error('[expand]', tag, attrs.slice(0, 48), 'body', body.length, '->', src.length);
+        }
         src = src.slice(0, m.index) + one.repeat(times) + src.slice(closeEnd);
     }
 }
 
-/** Keep one branch of each `activeTab === '...'` chain (or all when --tab is
- *  unknown, which stacks the branches so every panel can be inspected). */
-function selectTabBranches(src) {
-    if (!tab) return src;
-    const tagRe = /<([a-zA-Z][\w-]*)((?:[^>"]|"[^"]*")*?)v-(if|else-if)="([^"]*)"((?:[^>"]|"[^"]*")*)>/g;
-    let outSrc = '';
-    let cursor = 0;
-    let m;
-    while ((m = tagRe.exec(src))) {
-        const cond = m[4];
-        const want = (cond.match(/activeTab\s*===\s*'([^']+)'/) || [])[1];
-        if (!want) continue;
-        const start = m.index;
-        const tag = m[1];
-        const openEnd = m.index + m[0].length;
-        // find matching close tag
-        let depth = 1;
-        let i = openEnd;
-        let closeEnd = -1;
-        const openRe = new RegExp(`<${tag}\\b`, 'g');
-        const closeRe = new RegExp(`</${tag}>`, 'g');
-        while (depth > 0) {
-            openRe.lastIndex = i;
-            closeRe.lastIndex = i;
-            const o = openRe.exec(src);
-            const c = closeRe.exec(src);
-            if (!c) { depth = -1; break; }
-            if (o && o.index < c.index) { depth++; i = o.index + 1; }
-            else { depth--; i = c.index + c[0].length; if (depth === 0) closeEnd = i; }
-        }
-        if (closeEnd < 0) break;
-        outSrc += src.slice(cursor, start);
-        if (want === tab) outSrc += src.slice(start, closeEnd);
-        cursor = closeEnd;
-        tagRe.lastIndex = closeEnd;
+/** Show one `activeTab === '...'` branch and hide the rest.
+ *
+ *  Hiding (instead of deleting) keeps the DOM tree intact: deleting nodes means
+ *  matching close tags by hand, and a single miscount silently drops the sibling
+ *  panels — which is exactly what made the first 我的 preview come out empty. */
+function selectTabBranches(src, active) {
+    if (!active) return src;
+    let out = src.replace(
+        /v-(if|else-if)="activeTab\s*===\s*'([^']+)'"/g,
+        (m, _kind, name) => (name === active ? 'data-preview-branch="1"' : 'style="display:none"')
+    );
+    // the `v-else` panel (我的) is the complement of the three activeTab branches
+    if (active !== 'mine') {
+        out = out.replace(/\sv-else(?![-\w])/g, ' style="display:none"');
+    } else {
+        out = out.replace(/\sv-else(?![-\w])/g, ' data-preview-branch="1"');
     }
-    outSrc += src.slice(cursor);
-    return outSrc;
+    return out;
 }
 
 /** Sample text so `{{ }}` bindings do not collapse the layout. */
@@ -158,36 +141,16 @@ function sampleFor(expr) {
 /** Drop every `v-else` fallback branch: sample data always satisfies the
  *  `v-if`, so keeping both would stack the empty-state box under the real one
  *  and push the card title out of the 118px content region. */
-function dropElse(src) {
-    for (;;) {
-        const m = src.match(/<([a-zA-Z][\w-]*)((?:[^>"]|"[^"]*")*?)\sv-else((?:[^>"]|"[^"]*")*?)>/);
-        if (!m) return src;
-        const tag = m[1];
-        const openEnd = m.index + m[0].length;
-        let depth = 1;
-        let i = openEnd;
-        let closeEnd = -1;
-        const openRe = new RegExp(`<${tag}\\b`, 'g');
-        const closeRe = new RegExp(`</${tag}>`, 'g');
-        while (depth > 0) {
-            openRe.lastIndex = i;
-            closeRe.lastIndex = i;
-            const o = openRe.exec(src);
-            const c = closeRe.exec(src);
-            if (!c) return src;
-            if (o && o.index < c.index) { depth++; i = o.index + 1; }
-            else { depth--; i = c.index + c[0].length; if (depth === 0) closeEnd = i; }
-        }
-        src = src.slice(0, m.index) + src.slice(closeEnd);
-    }
-}
 
 tpl = expandFor(tpl);
-tpl = dropElse(tpl);
-tpl = selectTabBranches(tpl);
+// NOTE: never delete `v-else` blocks here — selectTabBranches() already hides
+// the branches that do not match, and deleting them made the 我的 panel (which
+// is the `v-else`) disappear from every preview.
+tpl = selectTabBranches(tpl, tab);
 
 // element mapping: Falcon tag -> HTML tag
 tpl = tpl
+    .replace(/<image\b([^>]*)>/g, '<img$1>')
     .replace(/<scroller\b([^>]*)>/g, '<div$1>')
     .replace(/<\/scroller>/g, '</div>')
     .replace(/<text\b([^>]*)>/g, '<span$1>')
@@ -233,7 +196,9 @@ const html = `<!doctype html>
   /* Falcon text defaults to white; mirror that so a missing class shows up as
      "wrong size" rather than "invisible". */
   body { color: #f2f2f2; font-family: "Noto Sans CJK SC", "WenQuanYi Zen Hei", sans-serif; }
-  div { display: flex; flex-direction: column; }
+  /* Falcon views clip their children (scrollers scroll internally), so the
+     browser must do the same or a long list draws over the bottom bar. */
+  div { display: flex; flex-direction: column; overflow: hidden; }
   span { display: block; }
   img { display: block; }
   ${css}

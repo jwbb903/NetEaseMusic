@@ -22,11 +22,12 @@
             </div>
 
             <div class="section-card" v-if="song">
-                <text class="section-title">互动数据</text>
-                <text class="detail-line">评论：{{ song.commentCount || 0 }}</text>
-                <text class="detail-line">分享：{{ song.shareCount || 0 }}</text>
-                <text class="detail-line">点赞：{{ song.likedCount || 0 }}</text>
-                <text class="detail-line">收藏状态：{{ song.liked ? '已收藏' : '未收藏' }}</text>
+                <text class="section-title">互动</text>
+                <div class="stat-row">
+                    <text class="stat-item">评论 {{ song.commentCount || 0 }}</text>
+                    <text class="stat-item">{{ song.liked ? '已收藏' : '未收藏' }}</text>
+                    <text class="stat-item">{{ song.maxQuality || '标准音质' }}</text>
+                </div>
             </div>
 
             <div class="section-card" v-if="song">
@@ -77,12 +78,6 @@
                     </div>
                 </scroller>
                 <text class="modal-close" @click="showQualitySelector = false">取消</text>
-            </div>
-        </div>
-
-        <div class="tab-bar">
-            <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="goHubTab(tab.tab)">
-                <text class="tab-label">{{ tab.label }}</text>
             </div>
         </div>
     </div>

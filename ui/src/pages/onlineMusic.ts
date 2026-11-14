@@ -39,6 +39,14 @@ import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
 
+/** A file from /userdisk/Music, as returned by the native `getMusicLibrary`. */
+interface LocalTrack {
+    path: string;
+    size: number;
+    title: string;
+    artist: string;
+}
+
 const TAB_TITLES: Record<HubTab, string> = {
     daily: '推荐',
     playlists: '歌单',
@@ -64,6 +72,8 @@ export default defineComponent({
             isLoading: false,
             statusText: '',
             downloadTasks: [] as DownloadTask[],
+            localSongs: [] as LocalTrack[],
+            loadingLocal: false,
             removeDownloadListener: null as (() => void) | null
         };
     },
@@ -104,6 +114,25 @@ export default defineComponent({
         userDisplayName() {
             return this.session?.profile?.nickname || (this.session?.isAnonymous ? '游客模式' : '未登录');
         },
+        profile() {
+            return this.session?.profile || null;
+        },
+        avatarUrl() {
+            return this.session?.profile?.avatarUrl || '';
+        },
+        accountMeta() {
+            if (!this.isLoggedIn) {
+                return '登录后可同步歌单与收藏';
+            }
+            const profile = this.session?.profile;
+            const vip = profile && Number(profile.vipType || 0) > 0 ? '黑胶VIP' : '普通账号';
+            return vip + ' · 用户ID ' + (profile ? profile.userId : '');
+        },
+        libraryStats() {
+            return '我的歌单 ' + this.userPlaylists.length
+                + ' · 推荐歌单 ' + this.recommendPlaylists.length
+                + ' · 每日推荐 ' + this.recommendSongs.length + ' 首';
+        },
         tabTitle() {
             return TAB_TITLES[this.activeTab] || '推荐';
         },
@@ -121,6 +150,63 @@ export default defineComponent({
                 this.openSearchKeyboard();
             } else {
                 this.closeSearchKeyboard();
+            }
+            if (tab === 'mine') {
+                void this.refreshSession();
+            }
+        },
+        /** The 我的 tab shows account state, so re-read it on entry instead of
+         *  trusting whatever mounted() cached (login may have happened in a
+         *  pushed page and the hub is re-entered, not re-created). */
+        async refreshSession() {
+            try {
+                this.session = await getLoginStatus();
+            } catch (error) {
+                console.warn('[onlineMusic] refreshSession error:', String(error));
+            }
+            await this.loadLocalMusic();
+        },
+        /** The 我的 tab doubles as the local library: downloads land in the same
+         *  `/userdisk/Music` tree the native `getMusicLibrary` scans, and
+         *  `PlayableTrack.sourceType: 'local'` plays a path without a stream URL. */
+        async loadLocalMusic() {
+            this.loadingLocal = true;
+            try {
+                const files = await musicDownloader.getDownloadedMusic();
+                this.localSongs = (files || []).map((file: { name: string; path: string; size: number }) => {
+                    const base = String(file.name || file.path || '').replace(/\.[^.]+$/, '');
+                    const parts = base.split(' - ');
+                    return {
+                        path: file.path,
+                        size: Number(file.size || 0),
+                        title: parts.length > 1 ? parts[0] : base,
+                        artist: parts.length > 1 ? parts[1] : '本地文件'
+                    };
+                });
+            } catch (error) {
+                console.warn('[onlineMusic] loadLocalMusic error:', String(error));
+                this.localSongs = [];
+            } finally {
+                this.loadingLocal = false;
+            }
+        },
+        formatSize(bytes: number) {
+            const kb = Number(bytes || 0) / 1024;
+            if (kb >= 1024) {
+                return (kb / 1024).toFixed(1) + 'MB';
+            }
+            return Math.max(1, Math.round(kb)) + 'KB';
+        },
+        async playLocal(track: LocalTrack) {
+            const ok = await musicPlayer.play({
+                name: track.title,
+                path: track.path,
+                size: track.size,
+                artist: track.artist,
+                sourceType: 'local'
+            });
+            if (ok) {
+                $falcon.navTo('fullscreenPlayer', { sourcePage: 'onlineMusic' });
             }
         },
         openSearchKeyboard() {
