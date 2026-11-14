@@ -23,7 +23,7 @@
  * `subtitle` interpolation) lives in onlineMusic.vue.
  */
 import { defineComponent } from 'vue';
-import { getNeteaseHomeData, getLoginStatus, NeteaseSession, PlaylistSummary, Song } from '../utils/musicApi';
+import { getNeteaseHomeData, getLoginStatus, NeteaseSession, PlaylistSummary, searchMusic, Song } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -35,7 +35,13 @@ export default defineComponent({
         return {
             $page: {} as FalconPage<{}>,
             sidebarVisible: false,
-            activeFeed: 'daily' as 'mine' | 'daily' | 'playlists' | 'radio' | 'posts',
+            activeFeed: 'daily' as 'mine' | 'daily' | 'playlists',
+            searchVisible: false,
+            searchKeyword: '',
+            searchSongs: [] as Song[],
+            searchLoading: false,
+            searchInputUuid: '',
+            searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
             searchKeyword: '',
             recommendSongs: [] as Song[],
             recommendPlaylists: [] as PlaylistSummary[],
@@ -54,6 +60,7 @@ export default defineComponent({
             this.downloadTasks = musicDownloader.getAllTasks();
         });
         this.onEditFinished();
+        this.onSearchEditFinished();
         await this.refreshOverview();
     },
     beforeDestroy() {
@@ -63,6 +70,12 @@ export default defineComponent({
         }
         if (gm.textEditFinished && this.editFinished) {
             gm.textEditFinished.off(this.editFinished);
+        }
+        if (gm.closeTextEdit && this.searchInputUuid) {
+            gm.closeTextEdit(this.searchInputUuid);
+        }
+        if (gm.textEditFinished && this.searchEditFinished) {
+            gm.textEditFinished.off(this.searchEditFinished);
         }
         if (this.removeDownloadListener) {
             this.removeDownloadListener();
@@ -105,6 +118,78 @@ export default defineComponent({
         },
         feedTabClass(feed: string) {
             return this.activeFeed === feed ? 'feed-tab feed-tab-active' : 'feed-tab';
+        },
+        /** [NetEaseMusic] in-page search. The library is a single screen on this
+         *  device, so searching must not push a route: the overlay replaces the
+         *  card rail until it is dismissed. */
+        openSearchPanel() {
+            this.searchVisible = true;
+            this.openSearchKeyboard();
+        },
+        openSearchKeyboard() {
+            const gm = getGlobalModule();
+            if (!gm.startTextEdit) {
+                return;
+            }
+            this.searchInputUuid = gm.startTextEdit(JSON.stringify({
+                text: this.searchKeyword,
+                placeholder: '搜索歌曲、歌手',
+                placeholderColor: '#878A99',
+                autofocus: true,
+                maxlength: 50,
+                showCursor: true,
+                cursorColor: '#ec4141',
+                cursorSize: 3,
+                confirmButtonDisabledOnTextEmpty: true,
+                inputType: 'ZhCNPreferred',
+                multiLinesEditVisible: false,
+                capsLockSwitchOn: false,
+                enterButtonText: '搜索'
+            }));
+        },
+        closeSearch() {
+            this.searchVisible = false;
+            const gm = getGlobalModule();
+            if (gm.closeTextEdit && this.searchInputUuid) {
+                gm.closeTextEdit(this.searchInputUuid);
+            }
+            this.searchInputUuid = '';
+        },
+        onSearchEditFinished() {
+            const gm = getGlobalModule();
+            this.searchEditFinished = async (uuid: string, jsonData: string) => {
+                if (uuid !== this.searchInputUuid) {
+                    return;
+                }
+                try {
+                    const result = JSON.parse(jsonData);
+                    if (result.editConfirmed) {
+                        this.searchKeyword = String(result.text || '').replace(/\n/g, '').trim();
+                        await this.runSearch();
+                    }
+                } catch (error) {
+                    console.log('[onlineMusic] search parse error:', error);
+                }
+                this.searchInputUuid = '';
+            };
+            if (gm.textEditFinished) {
+                gm.textEditFinished.on(this.searchEditFinished);
+            }
+        },
+        async runSearch() {
+            const keyword = this.searchKeyword.trim();
+            if (!keyword) {
+                return;
+            }
+            this.searchLoading = true;
+            try {
+                this.searchSongs = await searchMusic(keyword, 1, 20, 'netease');
+            } catch (error) {
+                console.log('[onlineMusic] search error:', error);
+                this.searchSongs = [];
+            } finally {
+                this.searchLoading = false;
+            }
         },
         refreshFeed() {
             this.refreshOverview();

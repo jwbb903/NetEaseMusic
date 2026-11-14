@@ -39,7 +39,6 @@
 .action-row {
     display: flex;
     flex-direction: row;
-    gap: 12px;
 }
 
 .song-head {
@@ -106,13 +105,19 @@
 .action-row {
     display: flex;
     flex-direction: row;
-    gap: 12px;
+    align-items: center;
+    padding-top: 4px;
+    padding-bottom: 4px;
 }
 
 .action-btn {
-    padding: 14px 20px;
-    border-radius: 999px;
-    font-size: 12px;
+    height: 34px;
+    line-height: 34px;
+    padding-left: 18px;
+    padding-right: 18px;
+    margin-right: 14px;
+    border-radius: 17px;
+    font-size: 13px;
     color: #ffffff;
 }
 
@@ -120,9 +125,12 @@
     background-color: #ec4141;
 }
 
+/* Falcon has no flex `gap`, and collapsing every accent onto one hue made
+   this control red-on-red (invisible label). Primary stays red; the rest are
+   neutral pills so the row reads as one action + three alternatives. */
 .action-secondary {
-    color: #ec4141;
-    background-color: #ec4141;
+    color: #f2f2f2;
+    background-color: #242424;
 }
 
 .action-third {
