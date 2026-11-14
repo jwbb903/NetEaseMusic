@@ -79,6 +79,12 @@
                 <text class="modal-close" @click="showQualitySelector = false">取消</text>
             </div>
         </div>
+
+        <div class="tab-bar">
+            <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="goHubTab(tab.tab)">
+                <text class="tab-label">{{ tab.label }}</text>
+            </div>
+        </div>
     </div>
 </template>
 

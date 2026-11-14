@@ -2,6 +2,7 @@ import { defineComponent } from 'vue';
 import { SongComment, SongDetail, getSongComments, getSongDetail, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS, formatDuration, formatFileSize, getPlaylistTrackPage, searchMusic, toggleSongLike, toggleSongCommentLike, getArtistSongPage } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
+import { HUB_TABS, HubTab, setPendingTab } from '../utils/uiState';
 
 // [RECOVERED] buildStreamTrack with 5 parameters to match bytecode
 function buildStreamTrack(song: Song, url: string, lyric: string, sourceId?: string, streamFallbackUrls?: string[]) {
@@ -27,6 +28,7 @@ const NETEASE_QUALITY_KEY = 'netease_download_quality';
 export default defineComponent({
     data() {
         return {
+            hubTabs: HUB_TABS,
             $page: {} as FalconPage<any>,
             songId: '',
             song: null as SongDetail | null,
@@ -337,6 +339,10 @@ export default defineComponent({
             }
         },
         /** Open the full-screen player (lyrics / playlist) for the current song. */
+        goHubTab(tab: HubTab) {
+            setPendingTab(tab);
+            $falcon.navTo('onlineMusic', { tab });
+        },
         openFullscreenPlayer() {
             $falcon.navTo('fullscreenPlayer', { sourcePage: 'neteaseSongDetail' });
         },
