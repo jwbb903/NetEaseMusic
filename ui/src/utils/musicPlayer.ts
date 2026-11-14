@@ -434,6 +434,11 @@ class MusicPlayerService {
      * belongs to a superseded playback.
      */
     private silentProbeToken = 0;
+
+    /** Diagnostics for the auto-advance loop (see `play()` / `noteAutoAdvance()`). */
+    private playInvokeCount = 0;
+    private lastAutoAdvanceAt = 0;
+    private skipAutoAdvanceUntil = 0;
     private playbackPrepared = false;
     private needsStreamRefresh = false;
     private activeCandidates: string[] = [];
@@ -659,6 +664,7 @@ class MusicPlayerService {
                 position = Number(player.getPosition?.() || 0);
                 duration = Number(player.getDuration?.() || 0);
                 if (duration > 0 && position >= duration - 1 && !this.state.error) {
+                    console.log('[MP] advance from soundPlayer tick', JSON.stringify({ position, duration }));
                     this.playNextModeAction();
                     return;
                 }
@@ -688,6 +694,7 @@ class MusicPlayerService {
 
                 if (this.audioBridgeObservedPlaying && this.audioBridge.checkAudioEOS?.()) {
                     if (this.seekWatchTarget > 0) return;
+                    console.log('[MP] advance from bridge EOS tick', JSON.stringify({ position, duration }));
                     if (this.retryAfterEarlyEnd(duration, position)) return;
                     this.playNextModeAction();
                     return;
@@ -716,6 +723,18 @@ class MusicPlayerService {
                 this.prefetchNextTrack();
             }
 
+            this.tickLogCount += 1;
+            if (this.tickLogCount % 10 === 0) {
+                console.log('[MP] tick', JSON.stringify({
+                    position,
+                    duration,
+                    isPlaying: this.state.isPlaying,
+                    error: this.state.error,
+                    bridge: !!this.audioBridge,
+                    device: this.audioBridge?.getAudioDevice ? String(this.audioBridge.getAudioDevice() || '') : '',
+                    bridgePlaying: this.audioBridge?.isPlaying ? !!this.audioBridge.isPlaying() : null
+                }));
+            }
             this.updateState({ position, duration });
         }, 200) as unknown as number;
     }
@@ -914,6 +933,21 @@ class MusicPlayerService {
     }
 
     async playNextModeAction(): Promise<void> {
+        // [NetEaseMusic] Anti-thrash guard.
+        //
+        // Observed on device: the progress tick decided the track had ended on
+        // every single tick, so it advanced forever (~2 tracks/second) and each
+        // `play()` was superseded by the next one before it could ever produce
+        // audio — the UI looked like it was playing while the speaker stayed
+        // silent and the eapi url/lyric endpoints were hammered in a loop.
+        // Refuse to auto-advance again within 1.5s of the previous advance.
+        const now = Date.now();
+        if (now < this.skipAutoAdvanceUntil) {
+            console.log('[MP] auto-advance suppressed', JSON.stringify({ waitMs: this.skipAutoAdvanceUntil - now }));
+            return;
+        }
+        this.skipAutoAdvanceUntil = now + 1500;
+        this.lastAutoAdvanceAt = now;
         if (this.state.playMode === 'single') {
             if (this.state.currentTrack) {
                 await this.play(this.state.currentTrack);
@@ -1410,6 +1444,13 @@ class MusicPlayerService {
 
     async play(track: PlayableTrack): Promise<boolean> {
         const requestId = ++this.playbackRequestId;
+        this.playInvokeCount += 1;
+        console.log('[MP] play#' + this.playInvokeCount, JSON.stringify({
+            track: String(track?.name || '').substring(0, 24),
+            preferBridge: _preferAudioBridge,
+            hasPlayer: !!this.soundPlayer,
+            at: Date.now() % 100000
+        }));
         this.disarmBackgroundAdvance();
         const player = this.soundPlayer;
         if (!player && !(this.audioBridge && this.audioBridge.playAudio)) {
