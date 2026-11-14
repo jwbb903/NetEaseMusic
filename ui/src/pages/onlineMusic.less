@@ -313,3 +313,83 @@
     color: #b3b3b3;
     background-color: #1a1a1a;
 }
+
+/* ============================================================
+   [UI] NetEase-style chrome for the 840 x 234 strip.
+   The recovered sidebar is gone — navigation lives in a compact
+   header action row plus a bottom tab bar, matching the official
+   client. Falcon only supports single-class selectors, so state
+   variants are separate classes (tab-label-active), never
+   descendant/compound selectors.
+   ============================================================ */
+
+.header {
+    height: 40px;
+    padding: 0 12px;
+    background-color: #121212;
+}
+
+.header-left {
+    flex: 0 0 auto;
+}
+
+.header-title {
+    font-size: 15px;
+    color: #f2f2f2;
+    font-weight: bold;
+}
+
+.header-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.header-action {
+    margin-left: 8px;
+    padding: 0 10px;
+    height: 26px;
+    line-height: 26px;
+    font-size: 11px;
+    color: #f2f2f2;
+    background-color: #242424;
+    border-radius: 999px;
+}
+
+.tab-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 38px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    background-color: #121212;
+    border-top-width: 1px;
+    border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.tab-item {
+    flex: 1;
+    height: 38px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.tab-label {
+    font-size: 12px;
+    color: #b3b3b3;
+}
+
+.tab-label-active {
+    color: #ec4141;
+    font-weight: bold;
+}
+
+.bottom-gap {
+    height: 44px;
+}

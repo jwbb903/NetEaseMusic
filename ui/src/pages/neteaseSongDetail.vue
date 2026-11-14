@@ -35,6 +35,7 @@
                     <text class="action-btn action-primary" @click="playSong()">播放</text>
                     <text class="action-btn action-secondary" @click="showQuality()">下载</text>
                     <text class="action-btn action-third" @click="toggleLike()">{{ song.liked ? '取消收藏' : '收藏歌曲' }}</text>
+                    <text class="action-btn action-third" @click="openFullscreenPlayer">歌词</text>
                 </div>
             </div>
 

@@ -526,3 +526,53 @@
  * playlist-item-name-active: color #ec4141
  * playlist-item-artist:   fontSize 11px; color rgba(255,255,255,0.6); lines 1; marginLeft 10px; maxWidth 120px
  * ========================================================================== */
+/* ============================================================
+   [UI] Fit the player inside the 840 x 234 strip.
+
+   The recovered layout pinned `.ultra-shell` and `.left-panel-shell`
+   to `height: 234px`, but the page itself is 234px tall and already
+   spends 8px of padding top and bottom. The result was a 16px
+   overflow that clipped the bottom rounded corners and pushed the
+   mode row off-screen.
+
+   Height budget: 234 - 6*2 (page padding) = 222  ->  shell 222
+                  222 - 6*2 (shell padding) = 210  ->  panels 210
+   Falcon does not honour box-sizing, so the padding has to be
+   subtracted by hand.
+   ============================================================ */
+
+.player-fullscreen-page {
+    padding: 6px 8px;
+}
+
+.ultra-shell {
+    height: 222px;
+    padding: 6px;
+    border-radius: 16px;
+    overflow: hidden;
+}
+
+.left-panel {
+    width: 300px;
+    margin-right: 10px;
+}
+
+.left-panel-shell {
+    height: 210px;
+    border-radius: 14px;
+}
+
+.right-panel-shell {
+    height: 210px;
+    border-radius: 14px;
+}
+
+.lyrics-center-shell {
+    height: 210px;
+    overflow: hidden;
+}
+
+.playlist-container {
+    height: 210px;
+    overflow: hidden;
+}

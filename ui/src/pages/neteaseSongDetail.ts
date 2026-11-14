@@ -336,6 +336,10 @@ export default defineComponent({
                 this.showStatus('播放异常');
             }
         },
+        /** Open the full-screen player (lyrics / playlist) for the current song. */
+        openFullscreenPlayer() {
+            $falcon.navTo('fullscreenPlayer', { sourcePage: 'neteaseSongDetail' });
+        },
         async toggleLike() {
             if (!this.song) return;
             const nextLiked = !this.song.liked;

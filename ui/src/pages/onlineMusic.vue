@@ -31,12 +31,13 @@
     <div class="container">
         <div class="header">
             <div class="header-left">
-                <text class="menu-btn" @click="toggleSidebar">≡</text>
-                <div class="header-meta">
-                    <text class="header-title">网易云音乐</text>
-                </div>
+                <text class="header-title">推荐</text>
             </div>
-            <text class="header-user">{{ userDisplayName }}</text>
+            <div class="header-actions">
+                <text class="header-action" @click="openSearchPage">搜索</text>
+                <text class="header-action" @click="openLoginPage">{{ isLoggedIn ? '我的' : '登录' }}</text>
+                <text class="header-action" @click="openSettingsPage">设置</text>
+            </div>
         </div>
 
         <scroller class="main-scroller" scroll-direction="vertical">
@@ -99,16 +100,19 @@
             <div class="bottom-gap"></div>
         </scroller>
 
-        <div class="sidebar-mask" v-if="sidebarVisible" @click="closeSidebar"></div>
-        <div class="sidebar" v-if="sidebarVisible">
-            <text class="sidebar-title">导航</text>
-            <scroller class="sidebar-scroller" scroll-direction="vertical">
-                <text class="sidebar-item" @click="openLoginPage">账号状态</text>
-                <text class="sidebar-item" @click="openSettingsPage">设置</text>
-                <text class="sidebar-item" @click="closeSidebar">首页推荐</text>
-                <text class="sidebar-item" @click="openSearchPage">搜索页面</text>
-                <text class="sidebar-item" v-if="isLoggedIn" @click="openMyPlaylistsPage">我的歌单页</text>
-            </scroller>
+        <div class="tab-bar">
+            <div class="tab-item">
+                <text class="tab-label tab-label-active">推荐</text>
+            </div>
+            <div class="tab-item" @click="openMyPlaylistsPage">
+                <text class="tab-label">歌单</text>
+            </div>
+            <div class="tab-item" @click="openSearchPage">
+                <text class="tab-label">搜索</text>
+            </div>
+            <div class="tab-item" @click="openLoginPage">
+                <text class="tab-label">账号</text>
+            </div>
         </div>
     </div>
 </template>
