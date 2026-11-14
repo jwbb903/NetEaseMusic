@@ -348,6 +348,8 @@ export default defineComponent({
             // [FIXED] translationEnabled tracks the third setting; it used to be
             // read live from getShowTranslation() while alignment and word mode
             // were snapshotted, so the three disagreed with each other.
+            // [PERF] karaoke style step cache — see getWordStyle
+            wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
             lyricAlignLeft: getAlignLeft(),
             lyricWordLift: isWordMode(),
             translationEnabled: getShowTranslation()
@@ -731,13 +733,22 @@ export default defineComponent({
             if (duration > 0 && threshold >= word.startTime) {
                 progress = Math.min(1, (threshold - word.startTime) / duration);
             }
-            const style: { opacity: string; transform?: string } = {
-                opacity: (0.45 + (0.92 - 0.45) * progress).toFixed(3)
-            };
-            if (this.lyricWordLift && progress > 0) {
-                style.transform = `translateY(-${(6 * progress).toFixed(2)}px)`;
+            // [PERF] Quantise to whole pixels / 1% opacity and reuse one object per
+            // step. Falcon downgrades `translateY` to a `position:relative` offset,
+            // so an every-tick single-pixel change re-laid-out the whole line; with
+            // whole-pixel steps the style patch is a no-op between steps.
+            const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
+            const liftPx = this.lyricWordLift ? Math.round(6 * progress) : 0;
+            const key = opacity + '|' + liftPx;
+            const cache = this.wordStyleCache as Record<string, { opacity: string; transform?: string }>;
+            let cached = cache[key];
+            if (!cached) {
+                cached = liftPx > 0
+                    ? { opacity, transform: 'translateY(-' + liftPx + 'px)' }
+                    : { opacity };
+                cache[key] = cached;
             }
-            return style;
+            return cached;
         },
         syncPlayerState(state: PlayerState) {
             // [RECOVERED] bilibili tracks never carry lyrics; `stream` means the
