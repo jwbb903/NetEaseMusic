@@ -465,6 +465,41 @@ async function logAudioDeviceHolders(tag: string): Promise<void> {
     }
 }
 
+/** Make sure the codec actually routes audio to a transducer.
+ *
+ * Measured on the pen while a track was decoding normally
+ * (`[MP] tick {"position":35.2,"duration":163.03,"isPlaying":true,
+ * "bridgePlaying":true}`) and yet nothing came out of the speaker:
+ *
+ *     $ amixer -c 0 sget 'Playback Path'
+ *     Item0: 'OFF'
+ *
+ * rk817-codec keeps its mixer route in `Playback Path`; the platform parks it on
+ * OFF when a stream closes and nothing puts it back, so the next `play()` decodes
+ * into a dead route — the classic "某一时刻突然没声音" with no error anywhere. Only
+ * an OFF route is corrected here: RCV/SPK/HP/BT are left alone so headphones and
+ * Bluetooth keep working. */
+async function ensureSpeakerRoute(): Promise<void> {
+    try {
+        const current = String(await shellInstance.exec(
+            'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
+        ) || '');
+        if (!current) {
+            return; // amixer missing: nothing we can do, do not spam logs
+        }
+        if (current.indexOf("'OFF'") < 0) {
+            return;
+        }
+        await shellInstance.exec('amixer -c 0 sset \'Playback Path\' SPK 2>/dev/null');
+        const after = String(await shellInstance.exec(
+            'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
+        ) || '');
+        console.log('[MP] audio route was OFF ->', JSON.stringify(after.trim()));
+    } catch (error) {
+        console.log('[MP] audio route check failed:', String(error));
+    }
+}
+
 /** [RECOVERED] `A` — best-effort native stop, used on app launch. */
 export function stopLeftoverAudio(): void {
     try {
@@ -504,6 +539,8 @@ class MusicPlayerService {
      * normal album/playlist queue can never be silently extended. */
     private queueExtender: (() => Promise<PlayableTrack[]>) | null = null;
     private isQueueExtending = false;
+    /** Counts progress ticks between `Playback Path` re-checks (see ensureSpeakerRoute). */
+    private routeCheckTicks = 0;
     private playbackReportTrackPath = '';
     private playbackReportSourceId = '';
     private playbackReportSentSeconds = 0;
@@ -750,6 +787,16 @@ class MusicPlayerService {
         this.progressTimer = setInterval(() => {
             let position = 0;
             let duration = this.state.duration;
+
+            // The platform parks `Playback Path` on OFF at arbitrary moments (not
+            // only between tracks), which silences an otherwise healthy stream.
+            // Re-check the route every ~15 s while playing; it is one cheap shell
+            // call and it is the only way to notice from JS. See ensureSpeakerRoute.
+            this.routeCheckTicks = (this.routeCheckTicks || 0) + 1;
+            if (this.state.isPlaying && this.routeCheckTicks >= 15) {
+                this.routeCheckTicks = 0;
+                void ensureSpeakerRoute();
+            }
 
             const player = this.soundPlayer;
             if (player) {
@@ -1431,6 +1478,8 @@ class MusicPlayerService {
         if (_releaseAudioBeforePlay) {
             await releaseAudioDevice();
         }
+        // A parked codec route decodes into silence; fix it before every start.
+        await ensureSpeakerRoute();
         if (player && typeof player.play === 'function') {
             await player.play(source);
             // [NetEaseMusic] The platform player reports success before any audio
