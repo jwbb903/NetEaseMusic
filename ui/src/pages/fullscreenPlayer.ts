@@ -96,30 +96,6 @@ type WordTiming = {
 const LYRIC_LINE_WIDTH = 456;
 
 /**
- * [PERF] Karaoke style cache.
- *
- * `getWordStyle()` runs for every character of the active line on every lyric
- * tick. The karaoke effect only needs whole-pixel lift steps and 1% opacity
- * steps — visually identical to the continuous values — so quantising lets the
- * same step reuse one object and Vue's style patch becomes a no-op instead of a
- * layout pass (Falcon downgrades `translateY` to a `position:relative` offset,
- * which re-lays-out the line on every single-pixel change).
- */
-const wordStyleCache: Record<string, { opacity: string; transform?: string }> = {};
-
-function cachedWordStyle(opacity: string, liftPx: number): { opacity: string; transform?: string } {
-    const key = opacity + '|' + liftPx;
-    let style = wordStyleCache[key];
-    if (!style) {
-        style = liftPx > 0
-            ? { opacity, transform: 'translateY(-' + liftPx + 'px)' }
-            : { opacity };
-        wordStyleCache[key] = style;
-    }
-    return style;
-}
-
-/**
  * [RECOVERED] `f` — canUseWordMode(line, active).
  *
  * Byte-exact chain: `active && !!line.wordTimings && wordTimings.length > 0 &&
@@ -368,9 +344,6 @@ export default defineComponent({
             lyricTickTimer: null as any,
             lyricSyncStamp: 0,
             lyricSyncPosition: 0,
-            // [PERF] karaoke render gate — see tickLyricPosition / karaokeSignature
-            lastKaraokeSignature: '',
-            lastProgressPush: 0,
             // [RECOVERED] lyric settings snapshotted into data
             // [FIXED] translationEnabled tracks the third setting; it used to be
             // read live from getShowTranslation() while alignment and word mode
@@ -661,68 +634,10 @@ export default defineComponent({
             if (this.playerState.duration > 0 && nextPosition >= this.playerState.duration) {
                 return;
             }
-            // [PERF] Only touch the reactive clock when the karaoke rendering would
-            // actually change, plus a slow tick for the progress bar and time label.
-            // Without this every 80 ms tick rebuilt the entire lyric list.
-            const signature = this.karaokeSignature(nextPosition);
-            const now = Date.now();
-            const progressDue = now - (this.lastProgressPush || 0) >= 320;
-            if (signature === this.lastKaraokeSignature && !progressDue) {
-                return;
-            }
-            if (signature !== this.lastKaraokeSignature) {
-                this.lastKaraokeSignature = signature;
-            }
             this.playerState.currentTime = nextPosition;
-            if (progressDue) {
-                this.lastProgressPush = now;
-                this.playerState.progressPercent = this.playerState.duration > 0
-                    ? Math.max(0, Math.min(100, (nextPosition / this.playerState.duration) * 100))
-                    : this.playerState.progressPercent;
-            }
-        },
-        /**
-         * [PERF] Quantised karaoke state of the active line.
-         *
-         * Every change of `playerState.currentTime` re-runs the whole lyric list
-         * render function, so pushing it at the raw 80 ms tick rate rebuilds
-         * thousands of vnodes between two visually identical frames. This reduces
-         * the karaoke state to what the styles actually display — the number of
-         * finished characters plus the whole-pixel lift step of the current one —
-         * so a re-render only happens where the rendering would differ.
-         */
-        karaokeSignature(position: number): string {
-            const lines = (this.playerState as any).lyricLines as DisplayLyricLine[] | undefined;
-            if (!lines || !lines.length) {
-                return '';
-            }
-            const threshold = position + LYRIC_TIME_OFFSET;
-            for (let index = 0; index < lines.length; index += 1) {
-                const line = lines[index];
-                if (!line || !line.active || !line.wordTimings || !line.wordTimings.length) {
-                    continue;
-                }
-                let finished = 0;
-                let liftStep = 0;
-                for (let groupIndex = 0; groupIndex < line.wordTimings.length; groupIndex += 1) {
-                    const chars = line.wordTimings[groupIndex].chars || [];
-                    for (let charIndex = 0; charIndex < chars.length; charIndex += 1) {
-                        const word = chars[charIndex];
-                        if (threshold >= word.endTime) {
-                            finished += 1;
-                        } else if (threshold >= word.startTime) {
-                            const span = word.endTime - word.startTime;
-                            if (span > 0) {
-                                liftStep = Math.round((6 * (threshold - word.startTime)) / span);
-                            }
-                        }
-                    }
-                }
-                return finished + ':' + liftStep;
-            }
-            // No karaoke line: fall back to a coarse position so the time label and
-            // line highlight keep advancing without per-tick re-renders.
-            return 'p:' + Math.floor(position / 4);
+            this.playerState.progressPercent = this.playerState.duration > 0
+                ? Math.max(0, Math.min(100, (nextPosition / this.playerState.duration) * 100))
+                : this.playerState.progressPercent;
         },
         buildDisplayLyrics(
             lines: ParsedLyricLine[],
@@ -816,9 +731,13 @@ export default defineComponent({
             if (duration > 0 && threshold >= word.startTime) {
                 progress = Math.min(1, (threshold - word.startTime) / duration);
             }
-            const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
-            const liftPx = this.lyricWordLift ? Math.round(6 * progress) : 0;
-            return cachedWordStyle(opacity, liftPx);
+            const style: { opacity: string; transform?: string } = {
+                opacity: (0.45 + (0.92 - 0.45) * progress).toFixed(3)
+            };
+            if (this.lyricWordLift && progress > 0) {
+                style.transform = `translateY(-${(6 * progress).toFixed(2)}px)`;
+            }
+            return style;
         },
         syncPlayerState(state: PlayerState) {
             // [RECOVERED] bilibili tracks never carry lyrics; `stream` means the
@@ -863,9 +782,6 @@ export default defineComponent({
                 : musicPlayer.progressPercent();
             this.lyricSyncStamp = Date.now();
             this.lyricSyncPosition = displayPosition;
-            // [PERF] the sync below is authoritative — drop the karaoke gate so the
-            // next tick is not skipped because the signature happens to match.
-            this.lastKaraokeSignature = '';
             this.playerState = {
                 currentTrackPath: state.currentTrack?.path || '',
                 currentTrackName: state.currentTrack?.name || '未选择音乐',
