@@ -84,7 +84,7 @@
 
         <div class="tab-bar">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
-                <text :class="tabClass(tab.tab)">{{ tab.label }}</text>
+                <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
         </div>
     </div>

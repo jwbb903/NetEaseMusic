@@ -11,7 +11,7 @@
  * same surface at 840/960 = 0.875 scale, so every reference token is multiplied
  * by 0.875: 28->24, 26->22, 24->21, 20->18, 80->70, 40->35.
  *
- * Layout budget: 234 = 48 (top bar) + 118 (content) + 68 (tab bar).
+ * Layout budget: 234 = 40 (top bar) + 150 (content) + 44 (transparent tab bar).
  *
  * Falcon CSS subset: single class selectors only, no flex `gap`, no
  * box-shadow/filter/grid, `border-radius` takes the minimum of a multi-value,
@@ -28,7 +28,7 @@
 /* ---------- top bar (48px) ---------- */
 
 .feed-bar {
-    height: 48px;
+    height: 40px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -38,61 +38,61 @@
 
 .feed-title {
     flex: 1;
-    font-size: 24px;
+    font-size: 20px;
     color: #f2f2f2;
     font-weight: bold;
 }
 
 .feed-badge {
-    margin-right: 12px;
-    padding-left: 10px;
-    padding-right: 10px;
-    height: 26px;
-    line-height: 26px;
-    font-size: 16px;
+    margin-right: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 13px;
     color: #f2f2f2;
     background-color: #242424;
     border-radius: 13px;
 }
 
 .feed-icon {
-    width: 30px;
-    height: 30px;
-    margin-left: 20px;
+    width: 26px;
+    height: 26px;
+    margin-left: 18px;
 }
 
 /* ---------- content (118px) ---------- */
 
 .feed-body {
-    height: 118px;
+    height: 150px;
 }
 
 /* 推荐: horizontal rail of 76px covers + one 22px title line */
 
 .card-scroller {
     width: 840px;
-    height: 118px;
+    height: 150px;
     padding-left: 16px;
-    padding-top: 4px;
+    padding-top: 2px;
     display: flex;
     flex-direction: row;
 }
 
 .card {
-    width: 84px;
+    width: 112px;
     margin-right: 12px;
 }
 
 .card-cover {
-    width: 76px;
-    height: 76px;
+    width: 104px;
+    height: 104px;
     border-radius: 8px;
     background-color: #242424;
 }
 
 .card-cover-empty {
-    width: 76px;
-    height: 76px;
+    width: 104px;
+    height: 104px;
     border-radius: 8px;
     background-color: #242424;
     display: flex;
@@ -102,24 +102,24 @@
 }
 
 .card-cover-icon {
-    width: 30px;
-    height: 30px;
+    width: 40px;
+    height: 40px;
     opacity: 0.5;
 }
 
 .card-title {
     margin-top: 4px;
-    font-size: 18px;
-    line-height: 22px;
-    height: 22px;
+    font-size: 16px;
+    line-height: 20px;
+    height: 40px;
     color: #e6e6e6;
-    max-lines: 1;
+    max-lines: 2;
     text-overflow: ellipsis;
 }
 
 .feed-empty {
-    padding-top: 30px;
-    font-size: 18px;
+    padding-top: 40px;
+    font-size: 16px;
     color: #7a7a7a;
 }
 
@@ -127,7 +127,7 @@
 
 .feed-scroller {
     width: 840px;
-    height: 118px;
+    height: 150px;
 }
 
 .section-label {
@@ -139,7 +139,7 @@
 }
 
 .row-item {
-    height: 70px;
+    height: 62px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -148,15 +148,15 @@
 }
 
 .row-cover {
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
     border-radius: 8px;
     background-color: #242424;
 }
 
 .row-cover-empty {
-    width: 56px;
-    height: 56px;
+    width: 48px;
+    height: 48px;
     border-radius: 8px;
     background-color: #242424;
     display: flex;
@@ -166,8 +166,8 @@
 }
 
 .row-cover-icon {
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
     opacity: 0.5;
 }
 
@@ -177,32 +177,32 @@
 }
 
 .row-title {
-    font-size: 21px;
+    font-size: 18px;
     color: #f2f2f2;
-    height: 26px;
+    height: 22px;
     max-lines: 1;
     text-overflow: ellipsis;
 }
 
 .row-desc {
-    font-size: 16px;
+    font-size: 14px;
     color: #7a7a7a;
-    height: 20px;
+    height: 18px;
 }
 
 .bottom-gap {
-    height: 70px;
+    height: 52px;
 }
 
 /* 搜索: inline panel */
 
 .search-panel {
     width: 840px;
-    height: 118px;
+    height: 150px;
 }
 
 .search-head {
-    height: 48px;
+    height: 44px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -212,31 +212,31 @@
 
 .search-input {
     flex: 1;
-    height: 38px;
-    line-height: 38px;
-    padding-left: 16px;
-    padding-right: 16px;
-    font-size: 21px;
+    height: 34px;
+    line-height: 34px;
+    padding-left: 14px;
+    padding-right: 14px;
+    font-size: 18px;
     color: #f2f2f2;
     background-color: #242424;
-    border-radius: 19px;
+    border-radius: 17px;
 }
 
 .search-icon {
-    width: 26px;
-    height: 26px;
+    width: 22px;
+    height: 22px;
     margin-left: 16px;
 }
 
 .search-list {
     width: 840px;
-    height: 70px;
+    height: 106px;
 }
 
 /* 我的 */
 
 .mine-panel {
-    height: 118px;
+    height: 150px;
     padding-left: 20px;
     padding-top: 8px;
     display: flex;
@@ -245,11 +245,11 @@
 }
 
 .mine-avatar {
-    width: 72px;
-    height: 72px;
-    border-radius: 36px;
+    width: 60px;
+    height: 60px;
+    border-radius: 30px;
     background-color: #242424;
-    padding: 16px;
+    padding: 14px;
 }
 
 .mine-meta {
@@ -258,26 +258,26 @@
 }
 
 .mine-name {
-    font-size: 24px;
+    font-size: 20px;
     color: #f2f2f2;
     font-weight: bold;
     height: 30px;
 }
 
 .mine-desc {
-    font-size: 16px;
+    font-size: 14px;
     color: #7a7a7a;
     height: 22px;
 }
 
 .mine-action {
-    margin-right: 12px;
-    margin-top: 26px;
-    height: 38px;
-    line-height: 38px;
-    padding-left: 20px;
-    padding-right: 20px;
-    font-size: 18px;
+    margin-right: 10px;
+    margin-top: 48px;
+    height: 32px;
+    line-height: 32px;
+    padding-left: 16px;
+    padding-right: 16px;
+    font-size: 15px;
     color: #f2f2f2;
     background-color: #242424;
     border-radius: 19px;
@@ -287,11 +287,11 @@
 
 .fab {
     position: absolute;
-    left: 16px;
-    bottom: 78px;
-    width: 48px;
-    height: 48px;
-    border-radius: 24px;
+    right: 12px;
+    bottom: 5px;
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
     background-color: #ec4141;
     display: flex;
     flex-direction: row;
@@ -300,29 +300,28 @@
 }
 
 .fab-icon {
-    width: 24px;
-    height: 24px;
+    width: 16px;
+    height: 16px;
 }
 
 /* ---------- bottom navigation (68px) ---------- */
 
+/* Transparent: the card rail scrolls underneath, so the bar costs no visual
+   weight. The right 50px is reserved for the floating play button. */
 .tab-bar {
     position: absolute;
     left: 0;
     bottom: 0;
-    width: 840px;
-    height: 68px;
+    width: 790px;
+    height: 44px;
     display: flex;
     flex-direction: row;
     align-items: center;
-    background-color: #0d0d0d;
-    border-top-width: 1px;
-    border-top-color: #1f1f1f;
 }
 
 .tab-item {
     flex: 1;
-    height: 68px;
+    height: 44px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -330,7 +329,7 @@
 }
 
 .tab-label {
-    font-size: 21px;
+    font-size: 16px;
     color: #b3b3b3;
 }
 
