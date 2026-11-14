@@ -31,7 +31,8 @@
 }
 
 .comment-body {
-    flex: 1;
+    /* Same reason as .detail-lines: explicit width, not flex: 1. */
+    width: 660px;
     display: flex;
     flex-direction: column;
 }
@@ -78,8 +79,13 @@
     background-color: #242424;
 }
 
+/* [FIXED] `flex: 1` inside a row does NOT distribute the free space on this
+ * runtime: the column measured 0 px wide, so the song name rendered as a single
+ * character and the artist/album lines were invisible (device capture: only a
+ * 21x23 px glyph next to the 123 px cover). Row children need an explicit width;
+ * 840 - 2*10 (card margin) - 2*10 (card padding) - 108 (cover) - 10 (gap) = 682. */
 .detail-lines {
-    flex: 1;
+    width: 682px;
     margin-left: 10px;
     display: flex;
     flex-direction: column;
