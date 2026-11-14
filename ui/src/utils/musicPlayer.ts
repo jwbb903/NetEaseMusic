@@ -439,6 +439,7 @@ class MusicPlayerService {
     private playInvokeCount = 0;
     private lastAutoAdvanceAt = 0;
     private skipAutoAdvanceUntil = 0;
+    private tickLogCount = 0;
     private playbackPrepared = false;
     private needsStreamRefresh = false;
     private activeCandidates: string[] = [];
