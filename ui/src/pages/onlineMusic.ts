@@ -42,7 +42,6 @@ export default defineComponent({
             searchLoading: false,
             searchInputUuid: '',
             searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
-            searchKeyword: '',
             recommendSongs: [] as Song[],
             recommendPlaylists: [] as PlaylistSummary[],
             session: null as NeteaseSession | null,
@@ -113,7 +112,7 @@ export default defineComponent({
     },
     methods: {
         /** [NetEaseMusic] top switch bar of the 推荐 page. */
-        selectFeed(feed: 'mine' | 'daily' | 'playlists' | 'radio' | 'posts') {
+        selectFeed(feed: 'mine' | 'daily' | 'playlists') {
             this.activeFeed = feed;
         },
         feedTabClass(feed: string) {
@@ -255,28 +254,6 @@ export default defineComponent({
             const history = Array.isArray(currentHistory) ? currentHistory : [];
             const nextHistory = [keyword, ...history.filter((item: string) => item !== keyword)].slice(0, 10);
             await storage.set(SEARCH_HISTORY_KEY, nextHistory);
-        },
-        async openSearchKeyboard() {
-            const gm = getGlobalModule();
-            if (!gm.startTextEdit) {
-                this.showStatus('系统键盘不可用');
-                return;
-            }
-            this.inputTaskUuid = gm.startTextEdit(JSON.stringify({
-                text: this.searchKeyword,
-                placeholder: '搜索歌曲、歌手或歌单',
-                placeholderColor: '#878A99',
-                autofocus: true,
-                maxlength: 50,
-                showCursor: true,
-                cursorColor: '#FF683D',
-                cursorSize: 3,
-                confirmButtonDisabledOnTextEmpty: true,
-                inputType: 'ZhCNPreferred',
-                multiLinesEditVisible: false,
-                capsLockSwitchOn: false,
-                enterButtonText: '搜索'
-            }));
         },
         async goSearch() {
             const keyword = this.searchKeyword.trim();
