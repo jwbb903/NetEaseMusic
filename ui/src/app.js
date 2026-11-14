@@ -51,7 +51,8 @@ import {
     musicPlayer,
     loadBackgroundPlaybackSetting,
     isBackgroundPlaybackEnabled,
-    stopLeftoverAudio
+    stopLeftoverAudio,
+    loadReleaseAudioSetting
 } from './utils/musicPlayer'; // bytecode: ./musicPlayer-681e9f9c.js
 import { loadLyricConfig } from './utils/lyricConfig'; // bytecode: ./lyricConfig-8b183d6e.js
 import './utils/musicService'; // bytecode: ./musicService-7035904c.js  (side-effect import)
@@ -359,6 +360,7 @@ class App extends $falcon.App {
         // (registerBilibiliAudioStreamResolver) dropped together with bilibili.
         await initializePaths();
         await loadBackgroundPlaybackSetting();
+        await loadReleaseAudioSetting();
         await loadLyricConfig();
         if (!isBackgroundPlaybackEnabled()) stopLeftoverAudio();
 

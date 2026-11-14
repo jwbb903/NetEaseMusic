@@ -97,6 +97,20 @@ import { musicConfig } from './musicConfig';
 const PLAYER_STATE_KEY = 'player_last_state';
 const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
 
+/** [NetEaseMusic] Setting: tear the audio device down before every play.
+ *
+ * Symptom it addresses: "在某个时刻播放不了音乐", no error anywhere. On this device
+ * there is a single `/usr/bin/miniapp` runtime process hosting every miniapp and it
+ * keeps `/dev/snd/pcmC1D0p` open for its whole lifetime (verified with
+ * `ls -l /proc/<pid>/fd`), so "a process is occupying the sound card" cannot be
+ * fixed by killing a process — the only process holding a PCM device IS the runtime
+ * that runs this app. What does go stale is the GStreamer pipeline inside that
+ * process: the previous track's sink stays attached and the next `play()` silently
+ * produces nothing. Releasing the device first (stopAudio + soundPlayer.stop) hands
+ * it back cleanly, which is the safe equivalent of the requested "每次播放之前杀进程".
+ * Default on; it is a no-op when nothing is playing. */
+const RELEASE_AUDIO_KEY = 'release_audio_before_play';
+
 // [RECOVERED] atom[37]; global flag `g` is part of the RegExp construction.
 const LRC_TIME_RE = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
 
@@ -157,6 +171,7 @@ export const LYRIC_TIME_OFFSET = 0.2;
 // ---------------------------------------------------------------------------
 
 let _backgroundPlaybackEnabled = true;
+let _releaseAudioBeforePlay = true;
 // 蓝牙音频标志：非 default 设备时优先使用 AudioBridge (bytecode `M`, init false)
 let _preferAudioBridge = false;
 
@@ -388,6 +403,65 @@ export async function setBackgroundPlaybackEnabled(enabled: any): Promise<void> 
         await storage.set(BACKGROUND_PLAYBACK_KEY, _backgroundPlaybackEnabled);
     } catch (error) {
         console.log('[MusicPlayerService] background playback save error:', error);
+    }
+}
+
+/** [NetEaseMusic] Load / save the `播放前释放音频` toggle. */
+export async function loadReleaseAudioSetting(): Promise<boolean> {
+    try {
+        const stored = await storage.get(RELEASE_AUDIO_KEY);
+        if (typeof stored === 'boolean') {
+            _releaseAudioBeforePlay = stored;
+        }
+    } catch (error) {
+        console.log('[MusicPlayerService] release audio load error:', error);
+    }
+    return _releaseAudioBeforePlay;
+}
+
+export async function setReleaseAudioBeforePlay(enabled: any): Promise<void> {
+    _releaseAudioBeforePlay = !!enabled;
+    try {
+        await storage.set(RELEASE_AUDIO_KEY, _releaseAudioBeforePlay);
+    } catch (error) {
+        console.log('[MusicPlayerService] release audio save error:', error);
+    }
+}
+
+export function isReleaseAudioBeforePlayEnabled(): boolean {
+    return _releaseAudioBeforePlay;
+}
+
+/** Hand the sound card back before starting a new stream.
+ *
+ * Stops both playback paths (the native bridge and `$falcon.soundPlayer`) and waits
+ * briefly for the sink to reach NULL. Never kills anything: see `RELEASE_AUDIO_KEY`. */
+export async function releaseAudioDevice(): Promise<void> {
+    try {
+        const bridge = (sixi as any).AudioBridge;
+        if (bridge && typeof bridge.stopAudio === 'function') {
+            bridge.stopAudio();
+        }
+    } catch (_) { /* no bridge */ }
+    try {
+        const player = ($falcon as any)?.soundPlayer;
+        if (player && typeof player.stop === 'function') {
+            player.stop();
+        }
+    } catch (_) { /* no platform player */ }
+    await new Promise<void>((resolve) => setTimeout(resolve, 80));
+}
+
+/** Which PIDs hold an ALSA PCM device — diagnostics for a stuck sink. */
+async function logAudioDeviceHolders(tag: string): Promise<void> {
+    try {
+        const output = String(await shellInstance.exec(
+            'for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q "/dev/snd/pcm" '
+            + '&& echo "${p#/proc/}"; done'
+        ) || '');
+        console.log('[MP] audio holders', tag, JSON.stringify(output.trim()));
+    } catch (error) {
+        console.log('[MP] audio holders probe failed:', String(error));
     }
 }
 
@@ -1352,6 +1426,11 @@ class MusicPlayerService {
 
     /** [RECOVERED] plays a candidate through the sound player or the bridge. */
     private async playSource(source: string, player: any, track: PlayableTrack): Promise<{ played: boolean; duration: number }> {
+        // [NetEaseMusic] Release the device first — a previous pipeline left attached
+        // to the sink makes this play silently produce nothing (see RELEASE_AUDIO_KEY).
+        if (_releaseAudioBeforePlay) {
+            await releaseAudioDevice();
+        }
         if (player && typeof player.play === 'function') {
             await player.play(source);
             // [NetEaseMusic] The platform player reports success before any audio
@@ -1419,6 +1498,8 @@ class MusicPlayerService {
 
             if (attempt >= 1) {
                 this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+                // One line of evidence for the next report: who still holds the card.
+                void logAudioDeviceHolders('stalled');
                 return;
             }
 
