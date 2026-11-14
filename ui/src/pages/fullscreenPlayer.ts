@@ -348,6 +348,9 @@ export default defineComponent({
             // [FIXED] translationEnabled tracks the third setting; it used to be
             // read live from getShowTranslation() while alignment and word mode
             // were snapshotted, so the three disagreed with each other.
+            // [PERF] karaoke render gate — see tickLyricPosition / karaokeSignature
+            lastKaraokeSignature: '',
+            lastProgressPush: 0,
             // [PERF] karaoke style step cache — see getWordStyle
             wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
             lyricAlignLeft: getAlignLeft(),
@@ -636,10 +639,63 @@ export default defineComponent({
             if (this.playerState.duration > 0 && nextPosition >= this.playerState.duration) {
                 return;
             }
+            // [PERF] Only touch the reactive clock when the karaoke rendering would
+            // actually change, plus a slow tick for the progress bar. Without this
+            // every 80 ms tick rebuilt the entire lyric list.
+            const signature = this.karaokeSignature(nextPosition);
+            const now = Date.now();
+            const progressDue = now - (this.lastProgressPush || 0) >= 320;
+            if (signature === this.lastKaraokeSignature && !progressDue) {
+                return;
+            }
+            this.lastKaraokeSignature = signature;
             this.playerState.currentTime = nextPosition;
-            this.playerState.progressPercent = this.playerState.duration > 0
-                ? Math.max(0, Math.min(100, (nextPosition / this.playerState.duration) * 100))
-                : this.playerState.progressPercent;
+            if (progressDue) {
+                this.lastProgressPush = now;
+                this.playerState.progressPercent = this.playerState.duration > 0
+                    ? Math.max(0, Math.min(100, (nextPosition / this.playerState.duration) * 100))
+                    : this.playerState.progressPercent;
+            }
+        },
+        /**
+         * [PERF] Quantised karaoke state of the active line.
+         *
+         * Every change of `playerState.currentTime` re-runs the whole lyric list
+         * render function, so pushing it at the raw 80 ms tick rate rebuilds
+         * thousands of vnodes between two visually identical frames. This reduces
+         * the karaoke state to what the styles display — finished characters plus
+         * the whole-pixel lift step of the current one.
+         */
+        karaokeSignature(position: number): string {
+            const lines = (this.playerState as any).lyricLines as DisplayLyricLine[] | undefined;
+            if (!lines || !lines.length) {
+                return 'p:' + Math.floor(position / 4);
+            }
+            const threshold = position + LYRIC_TIME_OFFSET;
+            for (let index = 0; index < lines.length; index += 1) {
+                const line = lines[index];
+                if (!line || !line.active || !line.wordTimings || !line.wordTimings.length) {
+                    continue;
+                }
+                let finished = 0;
+                let liftStep = 0;
+                for (let groupIndex = 0; groupIndex < line.wordTimings.length; groupIndex += 1) {
+                    const chars = line.wordTimings[groupIndex].chars || [];
+                    for (let charIndex = 0; charIndex < chars.length; charIndex += 1) {
+                        const word = chars[charIndex];
+                        if (threshold >= word.endTime) {
+                            finished += 1;
+                        } else if (threshold >= word.startTime) {
+                            const span = word.endTime - word.startTime;
+                            if (span > 0) {
+                                liftStep = Math.round((6 * (threshold - word.startTime)) / span);
+                            }
+                        }
+                    }
+                }
+                return finished + ':' + liftStep;
+            }
+            return 'p:' + Math.floor(position / 4);
         },
         buildDisplayLyrics(
             lines: ParsedLyricLine[],
@@ -793,6 +849,8 @@ export default defineComponent({
                 : musicPlayer.progressPercent();
             this.lyricSyncStamp = Date.now();
             this.lyricSyncPosition = displayPosition;
+            // [PERF] the sync below is authoritative — drop the karaoke gate.
+            this.lastKaraokeSignature = '';
             this.playerState = {
                 currentTrackPath: state.currentTrack?.path || '',
                 currentTrackName: state.currentTrack?.name || '未选择音乐',
