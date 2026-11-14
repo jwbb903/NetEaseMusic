@@ -20,7 +20,7 @@ jobs:
         run: npm install -g pnpm@latest-10
 
       - name: Install dependencies
-        run: pnpm install --verbose -C ./ui
+        run: pnpm install --no-frozen-lockfile --verbose -C ./ui
 
       - name: Patch aiot-vue-cli for Vue 3
         working-directory: ./ui
