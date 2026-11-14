@@ -243,8 +243,7 @@
     height: 196px;
 }
 
-/* mode pills live inside the search head row (the content band is only ~118 px) */
-.search-mode {
+/* mode pills live inside the search head row (the content band is only ~118 px) */.search-mode {
     height: 26px;
     line-height: 26px;
     padding-left: 12px;
@@ -433,4 +432,25 @@
     flex-direction: row;
     align-items: center;
     margin-top: 10px;
+}
+
+/* ---------- search history chips ---------- */
+
+/* Shown in the empty result area, so a repeat search never needs the keyboard. */
+.history-scroller {
+    width: 840px;
+    height: 40px;
+    padding-left: 16px;
+}
+
+.history-chip {
+    height: 30px;
+    line-height: 30px;
+    padding-left: 14px;
+    padding-right: 14px;
+    margin-right: 10px;
+    font-size: 14px;
+    color: #d9d9d9;
+    background-color: #242424;
+    border-radius: 15px;
 }
