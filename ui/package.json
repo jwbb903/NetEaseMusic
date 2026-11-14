@@ -11,8 +11,8 @@
   },
   "single-js-bundle": false,
   "scripts": {
-    "build": "aiot-cli b -q -p",
-    "package": "aiot-cli b -q -p"
+    "build": "aiot-cli b -c -q -p",
+    "package": "aiot-cli b -c -q -p"
   },
   "keywords": [
     "iot",
