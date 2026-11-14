@@ -95,6 +95,20 @@ import { storage } from './musicService';
 import { musicConfig } from './musicConfig';
 
 const PLAYER_STATE_KEY = 'player_last_state';
+/**
+ * [NetEaseMusic] Diagnostics that must reach the device log.
+ *
+ * Measured on the pen: the runtime's log file (`/userdata/applog/DictPen_*.log`,
+ * the stdout of `/usr/bin/miniapp`) records `console.warn` and `console.error`
+ * ONLY — `console.log` is silently dropped (0 occurrences vs 10,784 `console.warn`
+ * in one capture). Every `[MP]` line was therefore invisible on the device, which
+ * is why a request storm (544 `/api/song/enhance/player/url/v1` calls in a single
+ * minute) went unnoticed for so long. All player diagnostics go through here.
+ */
+function mpLog(...args: any[]): void {
+    console.warn(...args);
+}
+
 const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
 
 /** [NetEaseMusic] Setting: tear the audio device down before every play.
@@ -391,7 +405,7 @@ export async function loadBackgroundPlaybackSetting(): Promise<boolean> {
             _backgroundPlaybackEnabled = stored;
         }
     } catch (error) {
-        console.log('[MusicPlayerService] background playback load error:', error);
+        mpLog('[MusicPlayerService] background playback load error:', error);
     }
     return _backgroundPlaybackEnabled;
 }
@@ -402,7 +416,7 @@ export async function setBackgroundPlaybackEnabled(enabled: any): Promise<void> 
     try {
         await storage.set(BACKGROUND_PLAYBACK_KEY, _backgroundPlaybackEnabled);
     } catch (error) {
-        console.log('[MusicPlayerService] background playback save error:', error);
+        mpLog('[MusicPlayerService] background playback save error:', error);
     }
 }
 
@@ -414,7 +428,7 @@ export async function loadReleaseAudioSetting(): Promise<boolean> {
             _releaseAudioBeforePlay = stored;
         }
     } catch (error) {
-        console.log('[MusicPlayerService] release audio load error:', error);
+        mpLog('[MusicPlayerService] release audio load error:', error);
     }
     return _releaseAudioBeforePlay;
 }
@@ -424,7 +438,7 @@ export async function setReleaseAudioBeforePlay(enabled: any): Promise<void> {
     try {
         await storage.set(RELEASE_AUDIO_KEY, _releaseAudioBeforePlay);
     } catch (error) {
-        console.log('[MusicPlayerService] release audio save error:', error);
+        mpLog('[MusicPlayerService] release audio save error:', error);
     }
 }
 
@@ -459,9 +473,9 @@ async function logAudioDeviceHolders(tag: string): Promise<void> {
             'for p in /proc/[0-9]*; do ls -l $p/fd 2>/dev/null | grep -q "/dev/snd/pcm" '
             + '&& echo "${p#/proc/}"; done'
         ) || '');
-        console.log('[MP] audio holders', tag, JSON.stringify(output.trim()));
+        mpLog('[MP] audio holders', tag, JSON.stringify(output.trim()));
     } catch (error) {
-        console.log('[MP] audio holders probe failed:', String(error));
+        mpLog('[MP] audio holders probe failed:', String(error));
     }
 }
 
@@ -494,9 +508,9 @@ async function ensureSpeakerRoute(): Promise<void> {
         const after = String(await shellInstance.exec(
             'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
         ) || '');
-        console.log('[MP] audio route was OFF ->', JSON.stringify(after.trim()));
+        mpLog('[MP] audio route was OFF ->', JSON.stringify(after.trim()));
     } catch (error) {
-        console.log('[MP] audio route check failed:', String(error));
+        mpLog('[MP] audio route check failed:', String(error));
     }
 }
 
@@ -508,7 +522,7 @@ export function stopLeftoverAudio(): void {
             bridge.stopAudio();
         }
     } catch (error) {
-        console.log('[MusicPlayerService] leftover audio stop error:', error);
+        mpLog('[MusicPlayerService] leftover audio stop error:', error);
     }
 }
 
@@ -530,6 +544,12 @@ class MusicPlayerService {
     private lastSeekPosition: number | null = null;
     private lastSeekAt = 0;
     private isNextTrackPrefetching = false;
+    /** Last prefetch target, so a stuck playhead cannot refetch every tick.
+     *  The tick calls `prefetchNextTrack()` on every 480 ms pass while the
+     *  playhead sits inside the last 50 s, and the anti-thrash guard lets the
+     *  queue advance only once per 1.5 s — without this key that combination
+     *  produced ~9 stream-URL requests per second on the device. */
+    private lastPrefetchKey = '';
 
     /** [NetEaseMusic] Private-FM support.
      *
@@ -541,6 +561,16 @@ class MusicPlayerService {
     private isQueueExtending = false;
     /** Counts progress ticks between `Playback Path` re-checks (see ensureSpeakerRoute). */
     private routeCheckTicks = 0;
+
+    /** Consecutive auto-advances where the track died almost instantly.
+     *
+     * Measured on device: with a dead sink (`Playback Path` = OFF) every track
+     * reports end-of-stream at position ~0, so the tick advances, the next track
+     * dies the same way, and the loop runs at the 1.5 s anti-thrash cadence — one
+     * minute of that produced 544 `/api/song/enhance/player/url/v1` calls. Three
+     * instant failures in a row means the output path is broken, not the songs, so
+     * playback stops and says so instead of grinding through the queue. */
+    private consecutiveEarlyEnds = 0;
     private playbackReportTrackPath = '';
     private playbackReportSourceId = '';
     private playbackReportSentSeconds = 0;
@@ -740,7 +770,7 @@ class MusicPlayerService {
             try {
                 callback(payload);
             } catch (error) {
-                console.log('[MusicPlayerService] listener error:', error);
+                mpLog('[MusicPlayerService] listener error:', error);
             }
         });
     }
@@ -776,7 +806,7 @@ class MusicPlayerService {
                     this.playbackReportSentSeconds = seconds;
                 }
             })
-            .catch((error: any) => console.log('[MusicPlayerService] playback report error:', error))
+            .catch((error: any) => mpLog('[MusicPlayerService] playback report error:', error))
             .finally(() => {
                 this.playbackReportPending = false;
             });
@@ -803,7 +833,8 @@ class MusicPlayerService {
                 position = Number(player.getPosition?.() || 0);
                 duration = Number(player.getDuration?.() || 0);
                 if (duration > 0 && position >= duration - 1 && !this.state.error) {
-                    console.log('[MP] advance from soundPlayer tick', JSON.stringify({ position, duration }));
+                    mpLog('[MP] advance from soundPlayer tick', JSON.stringify({ position, duration }));
+                    if (this.noteEarlyEnd(position)) return;
                     this.playNextModeAction();
                     return;
                 }
@@ -818,7 +849,7 @@ class MusicPlayerService {
                     const target = this.seekWatchTarget;
                     this.seekWatchTarget = 0;
                     if (Math.abs(position - target) > 5) {
-                        console.log('[MusicPlayerService] seek did not take effect', JSON.stringify({ target, position }));
+                        mpLog('[MusicPlayerService] seek did not take effect', JSON.stringify({ target, position }));
                         if (this.seekRecoveryDone) {
                             this.updateState({ error: '该音频不支持定位' });
                             return;
@@ -833,8 +864,9 @@ class MusicPlayerService {
 
                 if (this.audioBridgeObservedPlaying && this.audioBridge.checkAudioEOS?.()) {
                     if (this.seekWatchTarget > 0) return;
-                    console.log('[MP] advance from bridge EOS tick', JSON.stringify({ position, duration }));
+                    mpLog('[MP] advance from bridge EOS tick', JSON.stringify({ position, duration }));
                     if (this.retryAfterEarlyEnd(duration, position)) return;
+                    if (this.noteEarlyEnd(position)) return;
                     this.playNextModeAction();
                     return;
                 }
@@ -864,7 +896,7 @@ class MusicPlayerService {
 
             this.tickLogCount += 1;
             if (this.tickLogCount % 10 === 0) {
-                console.log('[MP] tick', JSON.stringify({
+                mpLog('[MP] tick', JSON.stringify({
                     position,
                     duration,
                     isPlaying: this.state.isPlaying,
@@ -882,10 +914,29 @@ class MusicPlayerService {
         }, 480) as unknown as number;
     }
 
+    /** Count an auto-advance; trip after three instant failures in a row.
+     *
+     * @returns true when playback was stopped because the output path is dead. */
+    private noteEarlyEnd(position: number): boolean {
+        if (position < 3) {
+            this.consecutiveEarlyEnds += 1;
+        } else {
+            this.consecutiveEarlyEnds = 0;
+        }
+        if (this.consecutiveEarlyEnds < 3) {
+            return false;
+        }
+        this.consecutiveEarlyEnds = 0;
+        mpLog('[MP] three instant end-of-streams in a row — stopping', JSON.stringify({ position }));
+        this.stop();
+        this.updateState({ isPlaying: false, error: '音频输出异常，请重新播放' });
+        return true;
+    }
+
     /** [RECOVERED] returns true when the stream legitimately reached its end. */
     private retryAfterEarlyEnd(duration: number, position: number): boolean {
         if (!(this.activeTrack && duration > 20 && position >= duration - 15)) {
-            console.log('[MusicPlayerService] audio ended early, restarting the stream', JSON.stringify({
+            mpLog('[MusicPlayerService] audio ended early, restarting the stream', JSON.stringify({
                 position,
                 duration,
                 candidate: this.activeCandidateIndex
@@ -969,7 +1020,7 @@ class MusicPlayerService {
                 }
             }
         } catch (error) {
-            console.log('[MusicPlayerService] resolve cover error:', error);
+            mpLog('[MusicPlayerService] resolve cover error:', error);
         }
         return '';
     }
@@ -992,7 +1043,7 @@ class MusicPlayerService {
             const result = await shellInstance.readFile(lyricPath);
             return result || '';
         } catch (error) {
-            console.log('[MusicPlayerService] read lyric error:', error);
+            mpLog('[MusicPlayerService] read lyric error:', error);
             return '';
         }
     }
@@ -1002,7 +1053,7 @@ class MusicPlayerService {
         try {
             return parseLyricContent(content);
         } catch (error) {
-            console.log('[MusicPlayerService] parse lyric error:', error);
+            mpLog('[MusicPlayerService] parse lyric error:', error);
             return [];
         }
     }
@@ -1081,9 +1132,9 @@ class MusicPlayerService {
             }
             this.updateState({ playlist: [...this.state.playlist, ...fresh] });
             this.emit('playlistExtended', this.getState());
-            console.log('[MP] queue extended by', fresh.length, 'tracks');
+            mpLog('[MP] queue extended by', fresh.length, 'tracks');
         } catch (error) {
-            console.log('[MP] queue extend error:', String(error));
+            mpLog('[MP] queue extend error:', String(error));
         } finally {
             this.isQueueExtending = false;
         }
@@ -1141,7 +1192,7 @@ class MusicPlayerService {
         // Refuse to auto-advance again within 1.5s of the previous advance.
         const now = Date.now();
         if (now < this.skipAutoAdvanceUntil) {
-            console.log('[MP] auto-advance suppressed', JSON.stringify({ waitMs: this.skipAutoAdvanceUntil - now }));
+            mpLog('[MP] auto-advance suppressed', JSON.stringify({ waitMs: this.skipAutoAdvanceUntil - now }));
             return;
         }
         this.skipAutoAdvanceUntil = now + 1500;
@@ -1199,12 +1250,21 @@ class MusicPlayerService {
 
     private async prefetchNextTrack() {
         if (this.isNextTrackPrefetching) return;
+        // A track that got past the intro means the output path works again.
+        if (this.state.position > 5) {
+            this.consecutiveEarlyEnds = 0;
+        }
         await this.maybeExtendQueue();
         const nextIndex = this.resolveNextPlaylistIndex(1);
         if (nextIndex < 0 || nextIndex === this.state.playlistIndex) return;
 
         const nextTrack = this.state.playlist[nextIndex];
+        const prefetchKey = this.state.playlistIndex + '>' + nextIndex + ':' + nextTrack.path;
+        if (prefetchKey === this.lastPrefetchKey) {
+            return;
+        }
         if (nextTrack.sourceType === 'stream' && !nextTrack.streamUrl) {
+            this.lastPrefetchKey = prefetchKey;
             this.isNextTrackPrefetching = true;
             try {
                 const hydratedTrack = await this.resolveStreamTrack(nextTrack);
@@ -1212,9 +1272,9 @@ class MusicPlayerService {
                 newPlaylist[nextIndex] = hydratedTrack;
                 this.updateState({ playlist: newPlaylist });
                 this.emit('playlistPrefetched', this.getState());
-                console.log('[MusicPlayerService] prefetched next track:', nextTrack.name);
+                mpLog('[MusicPlayerService] prefetched next track:', nextTrack.name);
             } catch (error) {
-                console.log('[MusicPlayerService] prefetch error:', error);
+                mpLog('[MusicPlayerService] prefetch error:', error);
             } finally {
                 this.isNextTrackPrefetching = false;
             }
@@ -1240,7 +1300,7 @@ class MusicPlayerService {
             const resolved = await this.resolveStreamTrack(track);
             return resolved.streamUrl || null;
         } catch (error) {
-            console.log('[MusicPlayerService] background address error:', error);
+            mpLog('[MusicPlayerService] background address error:', error);
             return null;
         }
     }
@@ -1276,20 +1336,20 @@ class MusicPlayerService {
             const config = await musicConfig.load();
             this.backgroundResolver.apiBase = String(config?.neteaseApiBase || '');
         } catch (error) {
-            console.log('[MusicPlayerService] resolver config error:', error);
+            mpLog('[MusicPlayerService] resolver config error:', error);
         }
         try {
             const session = await getNeteaseSession();
             this.backgroundResolver.cookie = String(session?.cookie || '');
         } catch (error) {
-            console.log('[MusicPlayerService] resolver session error:', error);
+            mpLog('[MusicPlayerService] resolver session error:', error);
         }
         try {
             const stored = await storage.get('netease_download_quality');
             const level = Number(stored || 5);
             this.backgroundResolver.level = NETEASE_QUALITY_OPTIONS.find((item: any) => item.code === level)?.level || 'lossless';
         } catch (error) {
-            console.log('[MusicPlayerService] resolver quality error:', error);
+            mpLog('[MusicPlayerService] resolver quality error:', error);
         }
     }
 
@@ -1324,9 +1384,9 @@ class MusicPlayerService {
                 added += accepted ? 1 : 0;
                 this.backgroundQueueTracks.push(track);
             }
-            console.log('[MusicPlayerService] background queue length:', added);
+            mpLog('[MusicPlayerService] background queue length:', added);
         } catch (error) {
-            console.log('[MusicPlayerService] background queue error:', error);
+            mpLog('[MusicPlayerService] background queue error:', error);
         }
     }
 
@@ -1350,7 +1410,7 @@ class MusicPlayerService {
             this.backgroundAdvanceBaseline = Number(bridge.getAutoAdvanceCount?.() || 0);
             this.backgroundAdvanceArmed = true;
             bridge.setAutoAdvanceArmed(true);
-            console.log('[MusicPlayerService] background advance armed');
+            mpLog('[MusicPlayerService] background advance armed');
         }
     }
 
@@ -1392,7 +1452,7 @@ class MusicPlayerService {
             track = this.backgroundQueueTracks[index];
         }
         if (!track) {
-            console.log('[MusicPlayerService] background track is unknown', JSON.stringify({
+            mpLog('[MusicPlayerService] background track is unknown', JSON.stringify({
                 advancedCount: advanced,
                 url: url.substring(0, 48)
             }));
@@ -1402,7 +1462,7 @@ class MusicPlayerService {
 
         const index = this.state.playlist.findIndex((item) => item.path === track!.path);
         if (index < 0) {
-            console.log('[MusicPlayerService] background track left the playlist:', track.name);
+            mpLog('[MusicPlayerService] background track left the playlist:', track.name);
             this.refreshBackgroundQueue();
             return;
         }
@@ -1438,7 +1498,7 @@ class MusicPlayerService {
         // second and made the server-side play-count report wrong.
         this.reportNeteaseFullDuration(newTrack, duration);
         this.startProgressTimer();
-        console.log('[MusicPlayerService] adopted background track:', newTrack.name, JSON.stringify({
+        mpLog('[MusicPlayerService] adopted background track:', newTrack.name, JSON.stringify({
             advancedCount: advanced,
             index
         }));
@@ -1449,7 +1509,7 @@ class MusicPlayerService {
                     this.updateState({ lyricLines: lines });
                 }
             })
-            .catch((error) => console.log('[MusicPlayerService] background lyric error:', error));
+            .catch((error) => mpLog('[MusicPlayerService] background lyric error:', error));
         this.prefetchNextTrack();
         this.refreshBackgroundQueue();
     }
@@ -1588,7 +1648,7 @@ class MusicPlayerService {
                     return resolved;
                 }
             } catch (error) {
-                console.log('[MusicPlayerService] stream resolver error:', error);
+                mpLog('[MusicPlayerService] stream resolver error:', error);
             }
         }
         return track;
@@ -1655,7 +1715,7 @@ class MusicPlayerService {
     async play(track: PlayableTrack): Promise<boolean> {
         const requestId = ++this.playbackRequestId;
         this.playInvokeCount += 1;
-        console.log('[MP] play#' + this.playInvokeCount, JSON.stringify({
+        mpLog('[MP] play#' + this.playInvokeCount, JSON.stringify({
             track: String(track?.name || '').substring(0, 24),
             preferBridge: _preferAudioBridge,
             hasPlayer: !!this.soundPlayer,
@@ -1708,25 +1768,25 @@ class MusicPlayerService {
                     const result = await this.playSource(candidate, player, normalizedTrack);
                     if (requestId !== this.playbackRequestId) return false;
                     if (!result.played) continue;
-                    console.log('[MusicPlayerService] playback started:', normalizedTrack.name, candidate.substring(0, 48));
+                    mpLog('[MusicPlayerService] playback started:', normalizedTrack.name, candidate.substring(0, 48));
                     played = true;
                     duration = result.duration;
                     this.activeCandidateIndex = candidates.indexOf(candidate);
                     if (candidate !== source) {
                         normalizedTrack.streamUrl = candidate;
-                        console.log('[MusicPlayerService] playback fallback succeeded:', normalizedTrack.name);
+                        mpLog('[MusicPlayerService] playback fallback succeeded:', normalizedTrack.name);
                     }
                     break;
                 } catch (error) {
                     lastError = error;
-                    console.log('[MusicPlayerService] source failed, trying fallback:', error);
+                    mpLog('[MusicPlayerService] source failed, trying fallback:', error);
                 }
             }
 
             if (!played && this.audioBridge) {
                 const device = String(this.audioBridge.getAudioDevice?.() || '');
                 if (device && device !== 'default') {
-                    console.log('[MusicPlayerService] trying default audio device');
+                    mpLog('[MusicPlayerService] trying default audio device');
                     this.audioBridge.setAudioDevice('default');
                     for (const candidate of candidates) {
                         try {
@@ -1747,7 +1807,7 @@ class MusicPlayerService {
             }
 
             if (!played) {
-                console.log('[MusicPlayerService] playback failed', JSON.stringify({
+                mpLog('[MusicPlayerService] playback failed', JSON.stringify({
                     preferAudioBridge: _preferAudioBridge,
                     soundPlayerUsable: !!(player && typeof player.play === 'function'),
                     audioBridgeUsable: !!(this.audioBridge && this.audioBridge.playAudio),
@@ -1794,7 +1854,7 @@ class MusicPlayerService {
             return true;
         } catch (error: any) {
             if (requestId === this.playbackRequestId) {
-                console.log('[MusicPlayerService] play error:', error);
+                mpLog('[MusicPlayerService] play error:', error);
                 this.playbackPrepared = false;
                 this.updateState({
                     currentTrack: null,
@@ -1823,7 +1883,7 @@ class MusicPlayerService {
             this.updateState({ isPlaying: false });
             this.stopProgressTimer();
         } catch (error) {
-            console.log('[MusicPlayerService] pause error:', error);
+            mpLog('[MusicPlayerService] pause error:', error);
         }
     }
 
@@ -1848,7 +1908,7 @@ class MusicPlayerService {
             this.startProgressTimer();
             return true;
         } catch (error) {
-            console.log('[MusicPlayerService] resume error:', error);
+            mpLog('[MusicPlayerService] resume error:', error);
             return false;
         }
     }
@@ -1873,12 +1933,12 @@ class MusicPlayerService {
                 this.updateState({ position: target });
                 if (this.audioBridge.seekAudio(Math.floor(target * 1000)) === false) {
                     this.seekRecoveryDone = true;
-                    console.log('[MusicPlayerService] seek refused by the player:', Math.floor(target));
+                    mpLog('[MusicPlayerService] seek refused by the player:', Math.floor(target));
                     this.updateState({ error: '该音频不支持定位' });
                 }
             }
         } catch (error) {
-            console.log('[MusicPlayerService] seek error:', error);
+            mpLog('[MusicPlayerService] seek error:', error);
         }
     }
 
@@ -1893,13 +1953,13 @@ class MusicPlayerService {
             try {
                 player.stop();
             } catch (error) {
-                console.log('[MusicPlayerService] stop error:', error);
+                mpLog('[MusicPlayerService] stop error:', error);
             }
         } else if (this.audioBridge && this.audioBridge.stopAudio) {
             try {
                 this.audioBridge.stopAudio();
             } catch (error) {
-                console.log('[MusicPlayerService] stop error:', error);
+                mpLog('[MusicPlayerService] stop error:', error);
             }
         }
         this.stopProgressTimer();

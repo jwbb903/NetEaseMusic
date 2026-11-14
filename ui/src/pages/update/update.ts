@@ -2,8 +2,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.14';
+export const CURRENT_VERSION = '1.0.15';
 export const UPDATE_LOG = [
+    '1.0.15: 修播放异常时的请求风暴（输出通道坏掉时曾每分钟发 544 次播放地址请求、并让内存涨到 2.9GB）；连续三首歌秒结束就停下并提示，不再空转整个队列。诊断日志改为 console.warn（设备只记录 warn/error，console.log 全部丢失）。',
     '1.0.14: 修复「播着播着突然没声音」：设备把音频通道（Playback Path）停在了 OFF，解码正常但没声音。现在每次播放前检查通道，播放中每 15 秒复查一次，发现 OFF 就自动切回扬声器。',
     '1.0.13: 设置-音频输出新增「播放前释放音频」（默认开启）：每次播放前先关闭上一次的音频通道再起新的，解决某一时刻突然没声音、必须切歌才恢复的问题；彻底卡死时会在日志里记录仍占用声卡的进程号便于排查。',
     '1.0.12: 修复逐字歌词里混入逐行歌词：歌曲开头的「作词/作曲」版权行被翻译后留下了两条没有逐字时间轴的孤立行（We Don\'t Talk About Bruno 实测 72 行里 2 行），现在版权行不再附加翻译。',
