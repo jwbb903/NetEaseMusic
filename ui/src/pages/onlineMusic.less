@@ -28,7 +28,7 @@
 /* ---------- top bar (48px) ---------- */
 
 .feed-bar {
-    height: 38px;
+    height: 36px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -64,14 +64,20 @@
 /* ---------- content (118px) ---------- */
 
 .feed-body {
-    height: 152px;
+    height: 158px;
+}
+
+/* search tab hides both the top bar and the bottom navigation, so the whole
+   234px band goes to results. */
+.feed-body-full {
+    height: 234px;
 }
 
 /* 推荐: horizontal rail of 76px covers + one 22px title line */
 
 .card-scroller {
     width: 840px;
-    height: 152px;
+    height: 158px;
     padding-left: 16px;
     padding-top: 2px;
     display: flex;
@@ -195,18 +201,18 @@
 }
 
 .bottom-gap {
-    height: 52px;
+    height: 42px;
 }
 
 /* 搜索: inline panel */
 
 .search-panel {
     width: 840px;
-    height: 150px;
+    height: 234px;
 }
 
 .search-head {
-    height: 44px;
+    height: 38px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -216,14 +222,14 @@
 
 .search-input {
     flex: 1;
-    height: 34px;
-    line-height: 34px;
+    height: 30px;
+    line-height: 30px;
     padding-left: 14px;
     padding-right: 14px;
     font-size: 15px;
     color: #f2f2f2;
     background-color: #242424;
-    border-radius: 17px;
+    border-radius: 15px;
 }
 
 .search-icon {
@@ -234,7 +240,7 @@
 
 .search-list {
     width: 840px;
-    height: 78px;
+    height: 196px;
 }
 
 /* mode pills live inside the search head row (the content band is only ~118 px) */
@@ -396,7 +402,7 @@
     left: 0;
     bottom: 0;
     width: 790px;
-    height: 44px;
+    height: 40px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -404,7 +410,7 @@
 
 .tab-item {
     flex: 1;
-    height: 44px;
+    height: 40px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -412,7 +418,7 @@
 }
 
 .tab-label {
-    font-size: 17px;
+    font-size: 15px;
     color: #b3b3b3;
 }
 

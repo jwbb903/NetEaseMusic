@@ -66,6 +66,11 @@ export default defineComponent({
             searchSongs: [] as Song[],
             searchArtists: [] as ArtistSummary[],
             searchMode: 'song' as 'song' | 'artist',
+            searchPage: 1,
+            searchHasMore: false,
+            searchLoadingMore: false,
+            searchLoadTimer: 0 as any,
+            lastLoadMoreAt: 0,
             searchLoading: false,
             searchInputUuid: '',
             searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
@@ -245,6 +250,19 @@ export default defineComponent({
             this.searchKeyword = '';
             this.searchSongs = [];
             this.searchArtists = [];
+            this.searchPage = 1;
+            this.searchHasMore = false;
+        },
+        /** [NetEaseMusic] Leaving the search tab restores the full-width chrome of
+         *  the other tabs, so the hub tab state is the single source of truth. */
+        exitSearch() {
+            this.clearSearch();
+            this.selectTab('daily');
+        },
+        /** 0.5 result pages fit in the search band; the top bar and the bottom
+         *  navigation are both hidden there, so the list gets the whole band. */
+        feedBodyClass() {
+            return this.activeTab === 'search' ? 'feed-body feed-body-full' : 'feed-body';
         },
         onSearchEditFinished() {
             const gm = getGlobalModule();
@@ -273,11 +291,16 @@ export default defineComponent({
                 return;
             }
             this.searchLoading = true;
+            this.searchPage = 1;
             try {
                 if (this.searchMode === 'artist') {
-                    this.searchArtists = await searchArtists(keyword, 20, 0);
+                    const artists = await searchArtists(keyword, 20, 0);
+                    this.searchArtists = artists;
+                    this.searchHasMore = artists.length >= 20;
                 } else {
-                    this.searchSongs = await searchMusic(keyword, 1, 20, 'netease');
+                    const songs = await searchMusic(keyword, 1, 20, 'netease');
+                    this.searchSongs = songs;
+                    this.searchHasMore = songs.length >= 20;
                 }
                 await this.saveHistory(keyword);
             } catch (error) {
@@ -287,9 +310,63 @@ export default defineComponent({
                 } else {
                     this.searchSongs = [];
                 }
+                this.searchHasMore = false;
             } finally {
                 this.searchLoading = false;
             }
+        },
+        /** Next page of whichever result kind is active. */
+        async loadMoreSearch() {
+            const keyword = this.searchKeyword.trim();
+            if (!keyword || this.searchLoadingMore || !this.searchHasMore) {
+                return;
+            }
+            this.searchLoadingMore = true;
+            const nextPage = this.searchPage + 1;
+            try {
+                if (this.searchMode === 'artist') {
+                    const artists = await searchArtists(keyword, 20, this.searchPage * 20);
+                    if (artists.length) {
+                        this.searchArtists = this.searchArtists.concat(artists);
+                        this.searchPage = nextPage;
+                    }
+                    this.searchHasMore = artists.length >= 20;
+                } else {
+                    const songs = await searchMusic(keyword, nextPage, 20, 'netease');
+                    if (songs.length) {
+                        this.searchSongs = this.searchSongs.concat(songs);
+                        this.searchPage = nextPage;
+                    }
+                    this.searchHasMore = songs.length >= 20;
+                }
+            } catch (error) {
+                console.log('[onlineMusic] loadMoreSearch error:', error);
+            } finally {
+                this.searchLoadingMore = false;
+            }
+        },
+        shouldLoadMoreSearch(event?: any): boolean {
+            const offsetY = Number(event?.contentOffset?.y || event?.offsetY || 0);
+            const contentHeight = Number(event?.contentSize?.height || event?.contentHeight || 0);
+            const viewHeight = Number(event?.layoutMeasurement?.height || event?.height || 0);
+            if (!contentHeight || !viewHeight) {
+                return false;
+            }
+            return contentHeight - (offsetY + viewHeight) <= 160;
+        },
+        handleSearchScroll(event?: any) {
+            if (!this.searchHasMore || this.searchLoadingMore || this.searchLoadTimer) {
+                return;
+            }
+            const now = Date.now();
+            if (now - this.lastLoadMoreAt < 700 || !this.shouldLoadMoreSearch(event)) {
+                return;
+            }
+            this.searchLoadTimer = setTimeout(() => {
+                this.searchLoadTimer = 0;
+                this.lastLoadMoreAt = Date.now();
+                void this.loadMoreSearch();
+            }, 120);
         },
         /** [NetEaseMusic] Falcon only supports conditional classes, so the active
          *  mode is expressed as two whole class names rather than a modifier. */
