@@ -40,7 +40,6 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
-import sixi from 'sixi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
@@ -53,20 +52,6 @@ const SEARCH_VIEWPORT_HEIGHT = 200;
 const FM_VIEWPORT_WIDTH = 840;
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
-
-/** Shell bridge, used only by the file-driven dev command below. */
-const shellInstance = (sixi as any).Shell;
-
-/** Remote-control hook for on-device testing.
- *
- * The pen has no hardware keyboard and injecting taps into the on-screen IME is
- * fragile, so a keyword can be dropped in a file and the hub plays it on launch:
- *
- *     echo "love story" > /userdisk/Favorite/netease/dev_search.txt
- *
- * The file is renamed to `.done` after it fires, so it never loops. Absent file =
- * zero behaviour change for normal use. */
-const DEV_SEARCH_FILE = '/userdisk/Favorite/netease/dev_search.txt';
 
 /** A file from /userdisk/Music, as returned by the native `getMusicLibrary`. */
 interface LocalTrack {
@@ -159,39 +144,6 @@ export default defineComponent({
             // Deliberately no openSearchKeyboard() here — see selectTab().
             void this.loadSearchHistory();
         }
-        // See DEV_SEARCH_FILE. Arrow function so `this` is the component.
-        void (async () => {
-            try {
-                const raw = String(await shellInstance.exec('cat ' + DEV_SEARCH_FILE + ' 2>/dev/null') || '');
-                const keyword = raw.split('\n')[0].trim();
-                if (!keyword) {
-                    return;
-                }
-                console.warn('[dev] auto search:', keyword);
-                await shellInstance.exec('mv ' + DEV_SEARCH_FILE + ' ' + DEV_SEARCH_FILE + '.done 2>/dev/null');
-                this.activeTab = 'search';
-                this.searchMode = 'song';
-                this.searchKeyword = keyword;
-                await this.runSearch();
-                for (let i = 0; i < 25 && !this.searchSongs.length; i++) {
-                    await new Promise<void>((resolve) => setTimeout(resolve, 200));
-                }
-                if (!this.searchSongs.length) {
-                    console.warn('[dev] no results for', keyword);
-                    return;
-                }
-                const first = this.searchSongs[0];
-                console.warn('[dev] playing', JSON.stringify({
-                    name: first.name, singer: first.singer, mid: first.mid, count: this.searchSongs.length
-                }));
-                const tracks = this.searchSongs.map(toPlayableTrack);
-                musicPlayer.setPlaylist(tracks, `netease:${first.mid}`);
-                const ok = await musicPlayer.play(tracks[0]);
-                console.warn('[dev] play result', JSON.stringify({ ok }));
-            } catch (error) {
-                console.warn('[dev] failed:', String(error));
-            }
-        })();
     },
     beforeDestroy() {
         const gm = getGlobalModule();
