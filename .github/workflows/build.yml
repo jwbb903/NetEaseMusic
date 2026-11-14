@@ -40,7 +40,7 @@ jobs:
 
       - name: Build AMR
         working-directory: ./ui
-        run: node node_modules/aiot-vue-cli/src/cli.js build -q -p
+        run: node node_modules/aiot-vue-cli/src/cli.js build -c -q -p
 
       - name: Verify bytecode
         working-directory: ./ui
