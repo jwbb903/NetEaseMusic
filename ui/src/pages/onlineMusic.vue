@@ -29,76 +29,55 @@
 -->
 <template>
     <div class="container">
-        <div class="header">
-            <div class="header-left">
-                <text class="header-title">推荐</text>
-            </div>
-            <div class="header-actions">
-                <text class="header-action" @click="openSearchPage">搜索</text>
-                <text class="header-action" @click="openLoginPage">{{ isLoggedIn ? '我的' : '登录' }}</text>
-                <text class="header-action" @click="openSettingsPage">设置</text>
+        <div class="feed-bar">
+            <scroller class="feed-tabs" scroll-direction="horizontal">
+                <text class="feed-tab" @click="selectFeed('mine')">我的</text>
+                <text :class="feedTabClass('daily')" @click="selectFeed('daily')">每日推荐</text>
+                <text :class="feedTabClass('playlists')" @click="selectFeed('playlists')">推荐歌单</text>
+                <text :class="feedTabClass('radio')" @click="selectFeed('radio')">场景电台</text>
+                <text :class="feedTabClass('posts')" @click="selectFeed('posts')">推荐播单</text>
+            </scroller>
+            <text class="feed-badge" v-if="activeDownloadCount > 0">{{ activeDownloadCount }} 项下载</text>
+            <text class="feed-refresh" @click="refreshFeed">↻</text>
+        </div>
+
+        <div class="feed-body">
+            <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeFeed === 'daily'">
+                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
+                    <div class="card-cover">
+                        <image v-if="song.albumImg" class="card-cover-img" :src="song.albumImg" resize="cover" />
+                        <div v-else class="card-cover-none"><text class="card-note">♪</text></div>
+                        <text class="card-play">▶</text>
+                    </div>
+                    <text class="card-title">{{ song.name }}</text>
+                </div>
+                <text class="feed-empty" v-if="recommendSongs.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌曲' }}</text>
+            </scroller>
+
+            <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeFeed === 'playlists' || activeFeed === 'radio' || activeFeed === 'posts'">
+                <div class="card" v-for="playlist in recommendPlaylists" :key="playlist.id" @click="openPlaylistPage(playlist)">
+                    <div class="card-cover">
+                        <image v-if="playlist.coverImgUrl" class="card-cover-img" :src="playlist.coverImgUrl" resize="cover" />
+                        <div v-else class="card-cover-none"><text class="card-note">♬</text></div>
+                        <text class="card-play">▶</text>
+                    </div>
+                    <text class="card-title">{{ playlist.name }}</text>
+                </div>
+                <text class="feed-empty" v-if="recommendPlaylists.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌单' }}</text>
+            </scroller>
+
+            <div class="mine-panel" v-else>
+                <text class="mine-name">{{ isLoggedIn ? userDisplayName : '未登录' }}</text>
+                <text class="mine-action" @click="openMyPlaylistsPage">我的歌单</text>
+                <text class="mine-action" @click="openSearchPage">搜索</text>
+                <text class="mine-action" @click="openSettingsPage">设置</text>
+                <text class="mine-action" v-if="!isLoggedIn" @click="openLoginPage">登录</text>
             </div>
         </div>
 
-        <scroller class="main-scroller" scroll-direction="vertical">
-            <div class="section-card download-panel" v-if="visibleDownloadTasks.length > 0">
-                <div class="download-panel-header">
-                    <text class="section-title download-panel-title">下载进度</text>
-                    <text class="download-panel-badge" v-if="hasActiveDownloads">下载中</text>
-                </div>
-                <div class="download-task-list">
-                    <div class="download-task" v-for="task in visibleDownloadTasks" :key="task.mid">
-                        <div class="download-task-top">
-                            <text class="download-task-name">{{ task.name }}</text>
-                            <text class="download-task-progress">{{ task.progress }}%</text>
-                        </div>
-                        <text class="download-task-desc">{{ task.singer }} · {{ getTaskStatusText(task) }}</text>
-                        <div class="download-progress-track">
-                            <div class="download-progress-fill" :style="getTaskProgressWidth(task)"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="section-card">
-                <text class="section-title">推荐歌曲</text>
-                <div class="simple-list" v-if="recommendSongs.length > 0">
-                    <div class="media-row" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
-                        <image v-if="song.albumImg" class="media-cover" :src="song.albumImg" resize="cover" />
-                        <div v-else class="media-cover-none"><text class="note-icon">♪</text></div>
-                        <div class="media-info">
-                            <div class="media-title-row">
-                                <text class="media-title">{{ song.name }}{{ song.subtitle ? '（' + song.subtitle + '）' : '' }}</text>
-                                <text class="song-tag vip-tag" v-if="song.fee === 1 || song.fee === 8">VIP</text>
-                            </div>
-                            <text class="media-desc">{{ song.singer }}</text>
-                        </div>
-                    </div>
-                </div>
-                <text class="section-desc" v-else>暂无推荐歌曲</text>
-            </div>
-
-            <div class="section-card">
-                <text class="section-title">推荐歌单</text>
-                <div class="simple-list" v-if="recommendPlaylists.length > 0">
-                    <div class="media-row" v-for="playlist in recommendPlaylists" :key="playlist.id" @click="openPlaylistPage(playlist)">
-                        <image v-if="playlist.coverImgUrl" class="media-cover" :src="playlist.coverImgUrl" resize="cover" />
-                        <div v-else class="media-cover-none"><text class="note-icon">♬</text></div>
-                        <div class="media-info">
-                            <text class="media-title">{{ playlist.name }}</text>
-                            <text class="media-desc">{{ playlist.trackCount || 0 }} 首</text>
-                        </div>
-                    </div>
-                </div>
-                <text class="section-desc" v-else>暂无推荐歌单</text>
-            </div>
-
-            <div class="status-box" v-if="isLoading || statusText">
-                <text class="status-text">{{ isLoading ? '正在加载...' : statusText }}</text>
-            </div>
-
-            <div class="bottom-gap"></div>
-        </scroller>
+        <div class="fab" @click="openFullscreenPlayer">
+            <text class="fab-icon">▶</text>
+        </div>
 
         <div class="tab-bar">
             <div class="tab-item">

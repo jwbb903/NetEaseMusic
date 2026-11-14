@@ -393,3 +393,174 @@
 .bottom-gap {
     height: 44px;
 }
+
+/* ============================================================
+   [UI] NetEase "推荐" layout for the 840x234 strip.
+   Mirrors the official client: a horizontally scrolling switch
+   bar on top, a horizontal card rail in the middle, and a round
+   play button in the bottom-left corner that summons the
+   full-screen player.  Vertical space budget:
+       234 = 34 (switch bar) + 162 (rail) + 38 (tab bar)
+   ============================================================ */
+
+.feed-bar {
+    height: 34px;
+    flex-direction: row;
+    align-items: center;
+    background-color: #050505;
+}
+
+.feed-tabs {
+    flex: 1;
+    height: 34px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.feed-tab {
+    height: 34px;
+    line-height: 34px;
+    padding-left: 11px;
+    padding-right: 11px;
+    font-size: 13px;
+    color: #9c9c9c;
+}
+
+.feed-tab-active {
+    color: #ec4141;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.feed-badge {
+    font-size: 10px;
+    color: #b3b3b3;
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.feed-refresh {
+    width: 32px;
+    height: 34px;
+    line-height: 34px;
+    text-align: center;
+    font-size: 15px;
+    color: #9c9c9c;
+}
+
+.feed-body {
+    flex: 1;
+    padding-left: 10px;
+    padding-top: 8px;
+}
+
+.card-scroller {
+    height: 150px;
+    flex-direction: row;
+}
+
+.card {
+    width: 100px;
+    margin-right: 10px;
+}
+
+.card-cover {
+    width: 100px;
+    height: 100px;
+    border-radius: 8px;
+    background-color: #1f1f1f;
+}
+
+.card-cover-img {
+    width: 100px;
+    height: 100px;
+    border-radius: 8px;
+}
+
+.card-cover-none {
+    width: 100px;
+    height: 100px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background-color: #1f1f1f;
+}
+
+.card-note {
+    font-size: 28px;
+    color: #4a4a4a;
+}
+
+.card-play {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    text-align: center;
+    font-size: 9px;
+    color: #ffffff;
+    background-color: rgba(0, 0, 0, 0.45);
+    border-radius: 10px;
+}
+
+.card-title {
+    margin-top: 6px;
+    font-size: 11px;
+    color: #e6e6e6;
+    lines: 2;
+    text-overflow: ellipsis;
+}
+
+.feed-empty {
+    font-size: 12px;
+    color: #7a7a7a;
+    padding-top: 30px;
+    padding-left: 4px;
+}
+
+.mine-panel {
+    flex-direction: row;
+    align-items: center;
+    height: 52px;
+}
+
+.mine-name {
+    font-size: 15px;
+    color: #f2f2f2;
+    margin-right: 14px;
+    font-weight: bold;
+}
+
+.mine-action {
+    height: 26px;
+    line-height: 26px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-right: 8px;
+    font-size: 11px;
+    color: #f2f2f2;
+    background-color: #242424;
+    border-radius: 13px;
+}
+
+/* Round summon button, sits just above the tab bar like the
+   official client's bottom-left player bubble. */
+.fab {
+    position: absolute;
+    left: 10px;
+    bottom: 46px;
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    background-color: #242424;
+    align-items: center;
+    justify-content: center;
+}
+
+.fab-icon {
+    font-size: 10px;
+    color: #f2f2f2;
+    margin-left: 2px;
+}

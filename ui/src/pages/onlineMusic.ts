@@ -35,6 +35,7 @@ export default defineComponent({
         return {
             $page: {} as FalconPage<{}>,
             sidebarVisible: false,
+            activeFeed: 'daily' as 'mine' | 'daily' | 'playlists' | 'radio' | 'posts',
             searchKeyword: '',
             recommendSongs: [] as Song[],
             recommendPlaylists: [] as PlaylistSummary[],
@@ -92,9 +93,26 @@ export default defineComponent({
         },
         hasActiveDownloads() {
             return this.downloadTasks.some((task: DownloadTask) => task.status === 'downloading');
+        },
+        activeDownloadCount() {
+            return this.downloadTasks.filter((task: DownloadTask) => task.status === 'downloading').length;
         }
     },
     methods: {
+        /** [NetEaseMusic] top switch bar of the 推荐 page. */
+        selectFeed(feed: 'mine' | 'daily' | 'playlists' | 'radio' | 'posts') {
+            this.activeFeed = feed;
+        },
+        feedTabClass(feed: string) {
+            return this.activeFeed === feed ? 'feed-tab feed-tab-active' : 'feed-tab';
+        },
+        refreshFeed() {
+            this.refreshOverview();
+        },
+        /** [NetEaseMusic] the round button in the bottom-left corner. */
+        openFullscreenPlayer() {
+            $falcon.navTo('fullscreenPlayer', { sourcePage: 'onlineMusic' });
+        },
         toggleSidebar() {
             this.sidebarVisible = !this.sidebarVisible;
         },
