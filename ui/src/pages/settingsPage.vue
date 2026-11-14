@@ -99,6 +99,14 @@
                 <text class="setting-value">{{ isSectionExpanded('audio') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('audio')">
+                <div class="setting-row" @click="toggleReleaseAudio">
+                    <div class="setting-left">
+                        <text class="setting-label">播放前释放音频</text>
+                        <text class="setting-hint">每次播放前先关闭上一次的音频通道；某一时刻突然没声音时打开它</text>
+                    </div>
+                    <text v-if="releaseAudioBeforePlay" class="setting-check">已开启</text>
+                    <text v-else class="setting-value">已关闭</text>
+                </div>
                 <div class="setting-row" @click="resetAudioDevice">
                     <div class="setting-left">
                         <text class="setting-label">默认输出</text>
