@@ -43,6 +43,33 @@
     font-weight: bold;
 }
 
+/* Feed switcher in the home top bar (每日推荐 / 推荐歌单 / 私人FM). Takes the
+   title's flex slot so the search + refresh icons stay pinned right. */
+.feed-switch {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.feed-seg {
+    height: 26px;
+    line-height: 26px;
+    padding-left: 12px;
+    padding-right: 12px;
+    margin-right: 8px;
+    font-size: 15px;
+    color: #b3b3b3;
+    background-color: #242424;
+    border-radius: 13px;
+}
+
+.feed-seg-active {
+    color: #ffffff;
+    background-color: #ec4141;
+    font-weight: bold;
+}
+
 .feed-badge {
     margin-right: 10px;
     padding-left: 8px;
@@ -120,6 +147,15 @@
     height: 40px;
     color: #e6e6e6;
     max-lines: 2;
+    text-overflow: ellipsis;
+}
+
+/* Second line under a card title (playlist track count, FM artist). */
+.card-sub {
+    font-size: 13px;
+    line-height: 16px;
+    color: #8c8c8c;
+    max-lines: 1;
     text-overflow: ellipsis;
 }
 

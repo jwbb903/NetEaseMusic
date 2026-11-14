@@ -27,6 +27,11 @@ import {
     loginAnonymously,
     logoutNetease,
     getUserPlaylists,
+    getRecommendPlaylists,
+    getRecommendSongs,
+    getFallbackSongs,
+    getFallbackPlaylists,
+    getPersonalFmSongs,
     NeteaseSession,
     PlaylistSummary,
     searchMusic,
@@ -56,12 +61,27 @@ const TAB_TITLES: Record<HubTab, string> = {
     mine: '我的'
 };
 
+/** Feeds offered by the switcher in the home top bar. All three are backed by
+ *  endpoints that are already routed, so switching never needs a new request
+ *  path: 每日推荐 = `/recommend/songs`, 推荐歌单 = `/personalized`,
+ *  私人FM = `/personal_fm`. */
+type FeedMode = 'songs' | 'playlists' | 'fm';
+
+const FEED_MODES: Array<{ mode: FeedMode; label: string }> = [
+    { mode: 'songs', label: '每日推荐' },
+    { mode: 'playlists', label: '推荐歌单' },
+    { mode: 'fm', label: '私人FM' }
+];
+
 export default defineComponent({
     data() {
         return {
             $page: {} as FalconPage<{ tab?: HubTab }>,
             activeTab: 'daily' as HubTab,
             hubTabs: HUB_TABS,
+            feedMode: 'songs' as FeedMode,
+            feedModes: FEED_MODES,
+            fmSongs: [] as Song[],
             searchKeyword: '',
             searchHistory: [] as string[],
             searchSongs: [] as Song[],
@@ -146,6 +166,10 @@ export default defineComponent({
         },
         tabTitle() {
             return TAB_TITLES[this.activeTab] || '推荐';
+        },
+        /** Playlists shown by the 推荐歌单 feed (personalised when logged in). */
+        feedPlaylists(): PlaylistSummary[] {
+            return this.recommendPlaylists;
         },
         activeDownloadCount() {
             return this.downloadTasks.filter((task: DownloadTask) => task.status === 'downloading').length;
@@ -395,7 +419,56 @@ export default defineComponent({
             });
         },
         refreshFeed() {
+            // Reload the feed that is actually on screen; the other two keep
+            // their cache until the user switches back to them.
+            if (this.feedMode === 'fm') {
+                this.fmSongs = [];
+                void this.ensureFeedMode('fm');
+                return;
+            }
+            if (this.feedMode === 'playlists') {
+                this.recommendPlaylists = [];
+                void this.refreshOverview().then(() => this.ensureFeedMode('playlists'));
+                return;
+            }
             this.refreshOverview();
+        },
+        feedModeClass(mode: FeedMode) {
+            return this.feedMode === mode ? 'feed-seg feed-seg-active' : 'feed-seg';
+        },
+        setFeedMode(mode: FeedMode) {
+            if (this.feedMode === mode) {
+                return;
+            }
+            this.feedMode = mode;
+            void this.ensureFeedMode(mode);
+        },
+        /** Fetch the feed the user just switched to, once. */
+        async ensureFeedMode(mode: FeedMode) {
+            try {
+                if (mode === 'songs' && this.recommendSongs.length === 0) {
+                    const session = this.session;
+                    const loggedIn = !!session?.profile?.userId && !session.isAnonymous;
+                    this.recommendSongs = loggedIn
+                        ? await getRecommendSongs(30)
+                        : await getFallbackSongs(30);
+                } else if (mode === 'playlists' && this.recommendPlaylists.length === 0) {
+                    const session = this.session;
+                    const loggedIn = !!session?.profile?.userId && !session.isAnonymous;
+                    this.recommendPlaylists = loggedIn
+                        ? await getRecommendPlaylists(12)
+                        : await getFallbackPlaylists(12);
+                } else if (mode === 'fm' && this.fmSongs.length === 0) {
+                    this.fmSongs = await getPersonalFmSongs(12);
+                }
+            } catch (error) {
+                console.warn('[onlineMusic] ensureFeedMode error:', String(error));
+                this.statusText = '加载失败';
+            }
+        },
+        /** FM rows are songs, so they open the song page like any other row. */
+        openFmSong(song: Song) {
+            this.openSongPage(song);
         },
         /** [NetEaseMusic] the round button in the bottom-left corner. */
         openFullscreenPlayer() {
