@@ -131,6 +131,18 @@ function canUseWordMode(line: ParsedLyricLine, active: boolean): boolean {
  * `startTime`/`endTime` still span the whole group so `getWordClass`/
  * `getWordStyle` keep working whether they are called on the group or a char.
  */
+/**
+ * [FIX] Characters that never own a timeline of their own.
+ *
+ * In yrc output punctuation is frequently emitted either with a zero-length
+ * span (`startTime == endTime`) or with no span at all. `getWordStyle()` needs
+ * `duration > 0` to compute progress, so such an item could never receive the
+ * lift offset and stayed flat while both its neighbours rose — the "symbol left
+ * behind" jitter. Punctuation is therefore folded into the preceding animated
+ * unit so it always rises together with the character it belongs to.
+ */
+const LYRIC_SYMBOL_ONLY = /^[\s,，、。．.·!！?？;；:：'"“”‘’()（）\[\]【】{}《》〈〉<>—–\-~～…_+=*/\\|&%￥$#@^`]+$/;
+
 function groupWordTimings(timings: any[]): any[] {
     const groups: any[] = [];
     let current: any[] | null = null;
@@ -146,8 +158,41 @@ function groupWordTimings(timings: any[]): any[] {
         });
         current = null;
     };
-    timings.forEach((timing: any) => {
-        const text = String(timing?.text ?? '');
+    timings.forEach((source: any) => {
+        // Work on a copy: the merge below rewrites `text`/`endTime`, and
+        // buildDisplayLyrics() re-runs on every state sync, so mutating the
+        // parsed lyric would append the same punctuation again each time.
+        const timing = { ...source, text: String(source?.text ?? '') };
+        const text = timing.text;
+
+        if (text && LYRIC_SYMBOL_ONLY.test(text)) {
+            const host = current && current.length
+                ? current[current.length - 1]
+                : (groups.length ? groups[groups.length - 1].chars.slice(-1)[0] : null);
+            if (host) {
+                host.text = String(host.text ?? '') + text;
+                const hostEnd = Number(host.endTime) || 0;
+                const symbolEnd = Number(timing.endTime) || 0;
+                if (symbolEnd > hostEnd) {
+                    host.endTime = timing.endTime;
+                }
+                const owner = groups.length ? groups[groups.length - 1] : null;
+                if (owner && owner.chars.indexOf(host) >= 0) {
+                    owner.text = owner.chars.map((item: any) => String(item?.text ?? '')).join('');
+                    if (symbolEnd > (Number(owner.endTime) || 0)) {
+                        owner.endTime = timing.endTime;
+                    }
+                }
+                return;
+            }
+            // Nothing to attach to (line starts with punctuation): give it a
+            // minimal span of its own so it can still animate.
+            const loneStart = Number(timing.startTime) || 0;
+            if (!(Number(timing.endTime) > loneStart)) {
+                timing.endTime = loneStart + 0.016;
+            }
+        }
+
         const isLatinRun = /^[A-Za-z0-9'\u2019\u002d]$/.test(text);
         if (!isLatinRun) {
             flush();
@@ -786,8 +831,15 @@ export default defineComponent({
             const threshold = currentTime + LYRIC_TIME_OFFSET;
             const duration = word.endTime - word.startTime;
             let progress = 0;
-            if (duration > 0 && threshold >= word.startTime) {
-                progress = Math.min(1, (threshold - word.startTime) / duration);
+            if (threshold >= word.startTime) {
+                // [FIX] A zero-length span would otherwise divide by zero and pin the
+                // character at progress 0 forever, which left stray symbols (and the
+                // last character of a line) sitting flat while everything around it
+                // lifted. Treat it as already finished, matching getWordClass()'s
+                // `threshold >= endTime` rule.
+                progress = duration > 0
+                    ? Math.min(1, (threshold - word.startTime) / duration)
+                    : 1;
             }
             // [PERF] Quantise to whole pixels / 1% opacity and reuse one object per
             // step. Falcon downgrades `translateY` to a `position:relative` offset,
