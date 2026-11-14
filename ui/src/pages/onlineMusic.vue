@@ -1,15 +1,21 @@
 <template>
     <div class="container">
         <div class="feed-bar" v-if="activeTab !== 'search'">
-            <text class="feed-title">{{ tabTitle }}</text>
+            <!-- [NetEaseMusic] The home top bar is a feed switcher instead of a
+                 static title: 每日推荐 / 推荐歌单 / 私人FM all render in the same
+                 158px card band, so switching costs no extra chrome. -->
+            <div class="feed-switch" v-if="activeTab === 'daily'">
+                <text v-for="opt in feedModes" :key="opt.mode" :class="feedModeClass(opt.mode)" @click="setFeedMode(opt.mode)">{{ opt.label }}</text>
+            </div>
+            <text class="feed-title" v-else>{{ tabTitle }}</text>
             <text class="feed-badge" v-if="activeDownloadCount > 0">{{ activeDownloadCount }} 项下载</text>
             <image class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
             <image class="feed-icon" :src="require('../images/icons/refresh.png')" resize="contain" @click="refreshFeed" />
         </div>
 
         <div :class="feedBodyClass()">
-            <!-- 推荐 -->
-            <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily'">
+            <!-- 推荐：每日推荐歌曲 -->
+            <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
                 <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
                     <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
                     <div v-else class="card-cover-empty">
@@ -18,6 +24,32 @@
                     <text class="card-title">{{ song.name }}</text>
                 </div>
                 <text class="feed-empty" v-if="recommendSongs.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌曲' }}</text>
+            </scroller>
+
+            <!-- 推荐：个性化推荐歌单 -->
+            <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'playlists'">
+                <div class="card" v-for="playlist in feedPlaylists" :key="'fp' + playlist.id" @click="openPlaylistPage(playlist)">
+                    <image v-if="playlist.coverImgUrl" class="card-cover" :src="playlist.coverImgUrl" resize="cover" />
+                    <div v-else class="card-cover-empty">
+                        <image class="card-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                    </div>
+                    <text class="card-title">{{ playlist.name }}</text>
+                    <text class="card-sub">{{ playlist.trackCount }} 首</text>
+                </div>
+                <text class="feed-empty" v-if="feedPlaylists.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌单' }}</text>
+            </scroller>
+
+            <!-- 推荐：私人 FM -->
+            <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
+                <div class="card" v-for="song in fmSongs" :key="'fm' + song.mid" @click="openFmSong(song)">
+                    <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
+                    <div v-else class="card-cover-empty">
+                        <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                    </div>
+                    <text class="card-title">{{ song.name }}</text>
+                    <text class="card-sub">{{ song.singer }}</text>
+                </div>
+                <text class="feed-empty" v-if="fmSongs.length === 0">正在加载私人 FM...</text>
             </scroller>
 
             <!-- 歌单：我的歌单 + 推荐歌单，都在本页 -->
