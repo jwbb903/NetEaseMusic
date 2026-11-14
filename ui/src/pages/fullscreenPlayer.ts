@@ -72,6 +72,10 @@ import '../utils/paths';
 import '../utils/musicService';
 
 type DisplayLyricLine = {
+    /** Index inside the FULL parsed lyric array. Rows are windowed for
+     *  rendering, so this is what keeps Vue's diff stable while the window
+     *  slides (a positional key would reuse nodes with different text). */
+    absIndex: number;
     text: string;
     translation?: string;
     active: boolean;
@@ -94,6 +98,15 @@ type WordTiming = {
 
 /** [RECOVERED] literal 456 — the wrapping width used by buildLineMetrics. */
 const LYRIC_LINE_WIDTH = 456;
+
+/**
+ * [PERF] How many lyric rows to keep rendered on each side of the active one.
+ *
+ * The recovered page rendered every line of the song, so a karaoke tick (a few
+ * per second) rebuilt hundreds of vnodes even though only the active row can
+ * change; the strip is only 234 px tall, so at most ~9 rows are ever visible.
+ */
+const LYRIC_WINDOW_RADIUS = 6;
 
 /**
  * [RECOVERED] `f` — canUseWordMode(line, active).
@@ -747,13 +760,23 @@ export default defineComponent({
             activeIndex: number,
             emptyText: string
         ): { lyricLines: DisplayLyricLine[]; lyricOffset: number } {
-            const displayLines: DisplayLyricLine[] = lines.map((line, index) => {
-                const active = index === activeIndex;
+            const total = lines.length;
+            const resolvedIndex = activeIndex < 0 ? 0 : Math.min(activeIndex, total - 1);
+            // [PERF] Only the rows around the active line are materialised. The
+            // scroll offset is summed from the window's own rows, so the visual
+            // position is identical to summing every row above the active one.
+            const windowStart = Math.max(0, resolvedIndex - LYRIC_WINDOW_RADIUS);
+            const windowEnd = Math.min(total, resolvedIndex + LYRIC_WINDOW_RADIUS + 1);
+            const displayLines: DisplayLyricLine[] = [];
+            for (let index = windowStart; index < windowEnd; index += 1) {
+                const line = lines[index];
+                const active = activeIndex >= 0 && index === activeIndex;
                 const distance = activeIndex < 0 ? 0 : Math.abs(index - activeIndex);
                 const wordMode = canUseWordMode(line, active);
                 const segments = splitLyricText(line.text);
                 const metrics = buildLineMetrics(line, active, segments);
-                return {
+                displayLines.push({
+                    absIndex: index,
                     text: line.text,
                     translation: getShowTranslation() ? line.translation : undefined,
                     active,
@@ -771,12 +794,13 @@ export default defineComponent({
                     translationClass: active
                         ? 'lyric-translation lyric-translation-active'
                         : 'lyric-translation'
-                };
-            });
+                });
+            }
             if (!displayLines.length) {
                 const metrics = buildLineMetrics({ time: 0, text: emptyText } as any, true, [emptyText]);
                 return {
                     lyricLines: [{
+                        absIndex: 0,
                         text: emptyText,
                         active: true,
                         displayLines: [emptyText],
@@ -792,12 +816,12 @@ export default defineComponent({
                     lyricOffset: 0
                 };
             }
-            const resolvedIndex = activeIndex < 0 ? 0 : Math.min(activeIndex, displayLines.length - 1);
+            const activeRow = resolvedIndex - windowStart;
             let offset = 0;
-            for (let index = 0; index < resolvedIndex; index += 1) {
+            for (let index = 0; index < activeRow; index += 1) {
                 offset -= this.lyricRowHeight(displayLines[index]);
             }
-            offset -= Math.floor(this.lyricRowHeight(displayLines[resolvedIndex]) / 2);
+            offset -= Math.floor(this.lyricRowHeight(displayLines[activeRow]) / 2);
             return {
                 lyricLines: displayLines,
                 lyricOffset: offset

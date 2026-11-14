@@ -28,7 +28,7 @@
 /* ---------- top bar (48px) ---------- */
 
 .feed-bar {
-    height: 40px;
+    height: 38px;
     padding-left: 16px;
     padding-right: 16px;
     display: flex;
@@ -64,14 +64,14 @@
 /* ---------- content (118px) ---------- */
 
 .feed-body {
-    height: 150px;
+    height: 152px;
 }
 
 /* 推荐: horizontal rail of 76px covers + one 22px title line */
 
 .card-scroller {
     width: 840px;
-    height: 150px;
+    height: 152px;
     padding-left: 16px;
     padding-top: 2px;
     display: flex;
@@ -79,20 +79,20 @@
 }
 
 .card {
-    width: 112px;
+    width: 124px;
     margin-right: 12px;
 }
 
 .card-cover {
-    width: 104px;
-    height: 104px;
+    width: 92px;
+    height: 92px;
     border-radius: 8px;
     background-color: #242424;
 }
 
 .card-cover-empty {
-    width: 104px;
-    height: 104px;
+    width: 92px;
+    height: 92px;
     border-radius: 8px;
     background-color: #242424;
     display: flex;
@@ -102,8 +102,8 @@
 }
 
 .card-cover-icon {
-    width: 40px;
-    height: 40px;
+    width: 34px;
+    height: 34px;
     opacity: 0.5;
 }
 
@@ -119,7 +119,7 @@
 
 .feed-empty {
     padding-top: 40px;
-    font-size: 16px;
+    font-size: 15px;
     color: #7a7a7a;
 }
 
@@ -134,7 +134,7 @@
     padding-left: 16px;
     padding-top: 6px;
     padding-bottom: 4px;
-    font-size: 16px;
+    font-size: 15px;
     color: #7a7a7a;
 }
 
@@ -177,7 +177,7 @@
 }
 
 .row-title {
-    font-size: 18px;
+    font-size: 20px;
     color: #f2f2f2;
     height: 22px;
     max-lines: 1;
@@ -185,7 +185,7 @@
 }
 
 .row-desc {
-    font-size: 14px;
+    font-size: 13px;
     color: #7a7a7a;
     height: 18px;
 }
@@ -216,7 +216,7 @@
     line-height: 34px;
     padding-left: 14px;
     padding-right: 14px;
-    font-size: 18px;
+    font-size: 15px;
     color: #f2f2f2;
     background-color: #242424;
     border-radius: 17px;
@@ -233,54 +233,115 @@
     height: 106px;
 }
 
-/* 我的 */
+/* 我的: identity column + local library column */
 
 .mine-panel {
-    height: 150px;
-    padding-left: 20px;
-    padding-top: 8px;
+    height: 152px;
     display: flex;
     flex-direction: row;
-    align-items: flex-start;
+}
+
+.mine-identity {
+    width: 300px;
+    padding-left: 20px;
+    padding-top: 10px;
 }
 
 .mine-avatar {
-    width: 60px;
-    height: 60px;
-    border-radius: 30px;
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
     background-color: #242424;
-    padding: 14px;
-}
-
-.mine-meta {
-    flex: 1;
-    margin-left: 18px;
 }
 
 .mine-name {
+    margin-top: 6px;
     font-size: 20px;
     color: #f2f2f2;
     font-weight: bold;
-    height: 30px;
+    height: 24px;
+    max-lines: 1;
+    text-overflow: ellipsis;
 }
 
 .mine-desc {
-    font-size: 14px;
+    font-size: 13px;
     color: #7a7a7a;
-    height: 22px;
+    height: 18px;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.mine-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 8px;
 }
 
 .mine-action {
     margin-right: 10px;
-    margin-top: 48px;
-    height: 32px;
-    line-height: 32px;
-    padding-left: 16px;
-    padding-right: 16px;
+    height: 30px;
+    line-height: 30px;
+    padding-left: 14px;
+    padding-right: 14px;
     font-size: 15px;
     color: #f2f2f2;
     background-color: #242424;
-    border-radius: 19px;
+    border-radius: 15px;
+}
+
+.mine-local {
+    flex: 1;
+    padding-right: 16px;
+    padding-top: 6px;
+}
+
+.mine-local-head {
+    height: 30px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mine-local-title {
+    flex: 1;
+    font-size: 17px;
+    color: #f2f2f2;
+    font-weight: bold;
+}
+
+.mine-local-list {
+    height: 116px;
+}
+
+.local-row {
+    height: 46px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.local-name {
+    font-size: 15px;
+    color: #f2f2f2;
+    height: 20px;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.local-meta {
+    font-size: 13px;
+    color: #7a7a7a;
+    height: 16px;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.local-empty {
+    padding-top: 16px;
+    font-size: 13px;
+    color: #7a7a7a;
 }
 
 /* ---------- floating player button ---------- */
@@ -329,11 +390,19 @@
 }
 
 .tab-label {
-    font-size: 16px;
+    font-size: 17px;
     color: #b3b3b3;
 }
 
 .tab-label-active {
     color: #ec4141;
     font-weight: bold;
+}
+
+/* 我的 tab: identity on the left, actions as a right-hand cluster. */
+.mine-actions {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 10px;
 }

@@ -66,15 +66,29 @@
 
             <!-- 我的 -->
             <div class="mine-panel" v-else>
-                <image class="mine-avatar" :src="require('../images/icons/music.png')" resize="contain" />
-                <div class="mine-meta">
+                <div class="mine-identity">
+                    <image class="mine-avatar" :src="avatarUrl || require('../images/icons/account_circle.png')" resize="cover" />
                     <text class="mine-name">{{ userDisplayName }}</text>
-                    <text class="mine-desc">{{ isLoggedIn ? '已登录 · 歌单可同步' : '登录后可同步歌单与收藏' }}</text>
+                    <text class="mine-desc">{{ accountMeta }}</text>
+                    <div class="mine-actions">
+                        <text class="mine-action" @click="openSettingsPage">设置</text>
+                        <text class="mine-action" v-if="isLoggedIn" @click="logoutCurrent">退出</text>
+                        <text class="mine-action" v-else @click="loginGuest">游客</text>
+                    </div>
                 </div>
-                <text class="mine-action" v-if="!isLoggedIn" @click="loginGuest">游客登录</text>
-                <text class="mine-action" v-if="!isLoggedIn" @click="openLoginPage">扫码登录</text>
-                <text class="mine-action" v-if="isLoggedIn" @click="logoutCurrent">退出登录</text>
-                <text class="mine-action" @click="openSettingsPage">设置</text>
+                <div class="mine-local">
+                    <div class="mine-local-head">
+                        <text class="mine-local-title">本地音乐 {{ localSongs.length }}</text>
+                        <text class="mine-desc">{{ libraryStats }}</text>
+                    </div>
+                    <scroller class="mine-local-list" scroll-direction="vertical">
+                        <div class="local-row" v-for="track in localSongs" :key="track.path" @click="playLocal(track)">
+                            <text class="local-name">{{ track.title }}</text>
+                            <text class="local-meta">{{ track.artist }} · {{ formatSize(track.size) }}</text>
+                        </div>
+                        <text class="local-empty" v-if="localSongs.length === 0">{{ loadingLocal ? '正在扫描本地音乐...' : '暂无本地音乐，下载后可在此播放' }}</text>
+                    </scroller>
+                </div>
             </div>
         </div>
 

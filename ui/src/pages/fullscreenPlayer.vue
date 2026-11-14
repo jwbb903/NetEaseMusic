@@ -134,8 +134,8 @@
                     <div v-else class="lyrics-center-shell">
                         <div class="lyrics-wrapper" :style="{ transform: 'translateY(' + playerState.lyricOffset + 'px)' }">
                             <div
-                                v-for="(line, index) in playerState.lyricLines"
-                                :key="index"
+                                v-for="line in playerState.lyricLines"
+                                :key="line.absIndex"
                                 :class="(line.motionClass || 'lyric-item') + (lyricAlignLeft ? ' ly-item-left' : '') + (lyricWordLift && line.active ? ' lyric-item-lift' : '')"
                                 :style="{ height: lyricRowHeight(line) + 'px' }"
                             >
