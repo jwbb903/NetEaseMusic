@@ -490,3 +490,64 @@
     background-color: #242424;
     border-radius: 15px;
 }
+
+/* ── Home-feed style song grid ───────────────────────────────────────────────
+   The search results used single-column 62px rows, which wasted the wide band.
+   Songs are now laid out like the home feed: big covers in rows of six, with the
+   page scrolling vertically (Falcon has no display:grid / flex-wrap, so the rows
+   are explicit — see utils/listLayout.ts chunkRows()). */
+.song-row {
+    display: flex;
+    flex-direction: row;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 14px;
+}
+
+.song-cell {
+    width: 124px;
+    margin-right: 12px;
+}
+
+.song-cell-cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
+    background-color: #242424;
+}
+
+.song-cell-cover-empty {
+    width: 92px;
+    height: 92px;
+    border-radius: 8px;
+    background-color: #242424;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.song-cell-cover-icon {
+    width: 34px;
+    height: 34px;
+    opacity: 0.5;
+}
+
+.song-cell-title {
+    margin-top: 4px;
+    font-size: 16px;
+    line-height: 20px;
+    height: 20px;
+    color: #e6e6e6;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.song-cell-sub {
+    font-size: 13px;
+    line-height: 18px;
+    height: 18px;
+    color: #8f8f8f;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}

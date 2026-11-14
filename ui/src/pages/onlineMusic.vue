@@ -55,25 +55,26 @@
             <!-- 歌单：我的歌单 + 推荐歌单，都在本页 -->
             <scroller class="feed-scroller" scroll-direction="vertical" v-else-if="activeTab === 'playlists'">
                 <text class="section-label" v-if="userPlaylists.length > 0">我的歌单</text>
-                <div class="row-item" v-for="playlist in userPlaylists" :key="playlist.id" @click="openPlaylistPage(playlist)">
-                    <image v-if="playlist.coverImgUrl" class="row-cover" :src="playlist.coverImgUrl" resize="cover" />
-                    <div v-else class="row-cover-empty">
-                        <image class="row-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
-                    </div>
-                    <div class="row-meta">
-                        <text class="row-title">{{ playlist.name }}</text>
-                        <text class="row-desc">{{ playlist.trackCount }} 首</text>
+                <!-- Same card grid as the song lists, so every catalog page looks alike. -->
+                <div class="song-row" v-for="(row, rowIndex) in userPlaylistRows()" :key="'upr' + rowIndex">
+                    <div class="song-cell" v-for="playlist in row" :key="playlist.id" @click="openPlaylistPage(playlist)">
+                        <image v-if="playlist.coverImgUrl" class="song-cell-cover" :src="playlist.coverImgUrl" resize="cover" />
+                        <div v-else class="song-cell-cover-empty">
+                            <image class="song-cell-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                        </div>
+                        <text class="song-cell-title">{{ playlist.name }}</text>
+                        <text class="song-cell-sub">{{ playlist.trackCount }} 首</text>
                     </div>
                 </div>
                 <text class="section-label">推荐歌单</text>
-                <div class="row-item" v-for="playlist in recommendPlaylists" :key="'r' + playlist.id" @click="openPlaylistPage(playlist)">
-                    <image v-if="playlist.coverImgUrl" class="row-cover" :src="playlist.coverImgUrl" resize="cover" />
-                    <div v-else class="row-cover-empty">
-                        <image class="row-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
-                    </div>
-                    <div class="row-meta">
-                        <text class="row-title">{{ playlist.name }}</text>
-                        <text class="row-desc">{{ playlist.trackCount }} 首</text>
+                <div class="song-row" v-for="(row, rowIndex) in recommendPlaylistRows()" :key="'rpr' + rowIndex">
+                    <div class="song-cell" v-for="playlist in row" :key="'r' + playlist.id" @click="openPlaylistPage(playlist)">
+                        <image v-if="playlist.coverImgUrl" class="song-cell-cover" :src="playlist.coverImgUrl" resize="cover" />
+                        <div v-else class="song-cell-cover-empty">
+                            <image class="song-cell-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                        </div>
+                        <text class="song-cell-title">{{ playlist.name }}</text>
+                        <text class="song-cell-sub">{{ playlist.trackCount }} 首</text>
                     </div>
                 </div>
                 <div class="bottom-gap"></div>
@@ -91,15 +92,16 @@
                     <text :class="searchModeClass('artist')" @click="setSearchMode('artist')">歌手</text>
                     <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="exitSearch" />
                 </div>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" v-if="searchMode === 'song'">
-                    <div class="row-item" v-for="song in searchSongs" :key="'s' + song.mid" @click="openSongPage(song)">
-                        <image v-if="song.albumImg" class="row-cover" :src="song.albumImg" resize="cover" />
-                        <div v-else class="row-cover-empty">
-                            <image class="row-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
-                        </div>
-                        <div class="row-meta">
-                            <text class="row-title">{{ song.name }}</text>
-                            <text class="row-desc">{{ song.singer }}</text>
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
+                    <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
+                    <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
+                        <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="openSongPage(song)">
+                            <image v-if="song.albumImg" class="song-cell-cover" :src="song.albumImg" resize="cover" />
+                            <div v-else class="song-cell-cover-empty">
+                                <image class="song-cell-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                            </div>
+                            <text class="song-cell-title">{{ song.name }}</text>
+                            <text class="song-cell-sub">{{ song.singer }}</text>
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
@@ -110,7 +112,7 @@
                     </scroller>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" v-else>
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
                     <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
                         <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
                         <div v-else class="row-cover-empty row-cover-round">

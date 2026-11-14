@@ -1,6 +1,6 @@
 <template>
     <div class="container">
-        <scroller class="main-scroller" scroll-direction="vertical" @scroll="handleScroll">
+        <scroller class="main-scroller" scroll-direction="vertical" @scroll="handleScroll" @loadmore="onLoadMore">
             <div class="section-card">
                 <div class="playlist-head">
                     <image v-if="coverImage" class="playlist-cover-large" :src="coverImage" resize="cover" />
@@ -17,16 +17,15 @@
             </div>
 
             <div class="song-list" v-if="songs.length > 0">
-                <div class="song-card" v-for="song in songs" :key="song.mid" @click="openSongDetail(song)">
-                    <image v-if="song.albumImg" class="song-cover" :src="song.albumImg" resize="cover" />
-                    <div v-else class="song-cover-none"><text class="note-icon">♪</text></div>
-
-                    <div class="song-info">
-                        <div class="song-name-row">
-                            <text class="song-name">{{ song.name }}</text>
-                            <text class="song-tag vip-tag" v-if="song.fee === 1 || song.fee === 8">VIP</text>
+                <!-- Home-feed style grid: rows of six cards, page scrolls down. -->
+                <div class="grid-row" v-for="(row, rowIndex) in songRows()" :key="'gr-' + rowIndex">
+                    <div class="grid-cell" v-for="song in row" :key="song.mid" @click="openSongDetail(song)">
+                        <image v-if="song.albumImg" class="grid-cover" :src="song.albumImg" resize="cover" />
+                        <div v-else class="grid-cover-empty">
+                            <image class="grid-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
                         </div>
-                        <text class="song-artist">{{ song.singer }}</text>
+                        <text class="grid-title">{{ song.name }}</text>
+                        <text class="grid-sub">{{ song.singer }}</text>
                     </div>
                 </div>
                 <text class="load-more" v-if="hasMore" @click="loadMore()">继续下滑或点此加载更多</text>

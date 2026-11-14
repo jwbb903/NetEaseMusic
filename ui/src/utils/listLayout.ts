@@ -1,0 +1,56 @@
+/**
+ * [NetEaseMusic] Shared list layout helpers.
+ *
+ * Falcon's `<scroller>` has no `display:grid` and no `flex-wrap`, so a card grid
+ * has to be built as explicit rows. `chunkRows()` does the grouping and the
+ * templates render `v-for` rows of `v-for` cells — that keeps the home feed's
+ * card style (big cover + two title lines) while the page scrolls vertically.
+ */
+
+/** Cards per row. 6 * 124 + 5 * 12 + 2 * 16 padding = 836 <= 840 design px. */
+export const GRID_COLUMNS = 6;
+
+export function chunkRows<T>(items: T[], columns: number = GRID_COLUMNS): T[][] {
+    const rows: T[][] = [];
+    if (!Array.isArray(items) || items.length === 0) {
+        return rows;
+    }
+    const width = columns > 0 ? columns : GRID_COLUMNS;
+    for (let index = 0; index < items.length; index += width) {
+        rows.push(items.slice(index, index + width));
+    }
+    return rows;
+}
+
+/**
+ * "Has the user scrolled close enough to the bottom to load more?"
+ *
+ * The official Falcon docs (`docs/falcon/official/app/ui/scroller.md`) define the
+ * `scroll` event as carrying only `contentSize` and `contentOffset` — there is no
+ * `layoutMeasurement` and no `height`, so a distance-to-bottom test MUST be given
+ * the viewport height from the page layout instead of reading it off the event.
+ * Passing `0` for `viewportHeight` only makes the check stricter, which is why
+ * every caller supplies the real band height.
+ */
+export function reachedListEnd(
+    event: any,
+    viewportSize: number,
+    threshold: number = 160,
+    axis: 'y' | 'x' = 'y'
+): boolean {
+    const horizontal = axis === 'x';
+    const offset = horizontal
+        ? Number(event?.contentOffset?.x || event?.offsetX || 0)
+        : Number(event?.contentOffset?.y || event?.offsetY || 0);
+    const contentSize = horizontal
+        ? Number(event?.contentSize?.width || event?.contentWidth || 0)
+        : Number(event?.contentSize?.height || event?.contentHeight || 0);
+    const fromEvent = horizontal
+        ? Number(event?.layoutMeasurement?.width || event?.width || 0)
+        : Number(event?.layoutMeasurement?.height || event?.height || 0);
+    const view = fromEvent > 0 ? fromEvent : Number(viewportSize || 0);
+    if (!contentSize || !view) {
+        return false;
+    }
+    return contentSize - (offset + view) <= threshold;
+}

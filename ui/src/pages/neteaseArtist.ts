@@ -1,5 +1,9 @@
 import { defineComponent } from 'vue';
 import { ArtistSummary, Song, getArtistDetailPage, getArtistSongPage, formatDuration } from '../utils/musicApi';
+import { chunkRows, reachedListEnd } from '../utils/listLayout';
+
+/** 234px band minus the artist header; only used for the end-of-list test. */
+const LIST_VIEWPORT_HEIGHT = 180;
 
 export default defineComponent({
     data() {
@@ -78,13 +82,23 @@ export default defineComponent({
             }
         },
         shouldLoadMore(event?: any): boolean {
-            const offsetY = Number(event?.contentOffset?.y || event?.offsetY || 0);
-            const contentHeight = Number(event?.contentSize?.height || event?.contentHeight || 0);
-            const viewHeight = Number(event?.layoutMeasurement?.height || event?.height || 0);
-            if (!contentHeight || !viewHeight) {
-                return false;
-            }
-            return contentHeight - (offsetY + viewHeight) <= 120;
+            // Falcon's scroll event carries no viewport size (official scroller
+            // docs: contentSize + contentOffset only), so the band height is a
+            // layout constant — see utils/listLayout.ts.
+            return reachedListEnd(event, LIST_VIEWPORT_HEIGHT, 120);
+        },
+        /** Native end-of-list event: the reliable trigger when the scroll event
+         *  payload is incomplete. */
+        onLoadMore() {
+            if (!this.hasMore || this.isLoadingMore) return;
+            this.loadMoreSongs();
+        },
+        /** Home-feed style rows of six cards. */
+        hotRows(): Song[][] {
+            return chunkRows(this.hotSongs);
+        },
+        songRows(): Song[][] {
+            return chunkRows(this.songs);
         },
         handleScroll(event?: any) {
             if (!this.hasMore || this.isLoadingMore || this.autoLoadTimer) return;
