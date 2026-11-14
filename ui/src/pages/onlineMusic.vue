@@ -1,13 +1,13 @@
 <template>
     <div class="container">
-        <div class="feed-bar">
+        <div class="feed-bar" v-if="activeTab !== 'search'">
             <text class="feed-title">{{ tabTitle }}</text>
             <text class="feed-badge" v-if="activeDownloadCount > 0">{{ activeDownloadCount }} 项下载</text>
             <image class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
             <image class="feed-icon" :src="require('../images/icons/refresh.png')" resize="contain" @click="refreshFeed" />
         </div>
 
-        <div class="feed-body">
+        <div :class="feedBodyClass()">
             <!-- 推荐 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily'">
                 <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
@@ -57,9 +57,9 @@
                          content band is only ~118 px tall. -->
                     <text :class="searchModeClass('song')" @click="setSearchMode('song')">歌曲</text>
                     <text :class="searchModeClass('artist')" @click="setSearchMode('artist')">歌手</text>
-                    <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />
+                    <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="exitSearch" />
                 </div>
-                <scroller class="search-list" scroll-direction="vertical" v-if="searchMode === 'song'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" v-if="searchMode === 'song'">
                     <div class="row-item" v-for="song in searchSongs" :key="'s' + song.mid" @click="openSongPage(song)">
                         <image v-if="song.albumImg" class="row-cover" :src="song.albumImg" resize="cover" />
                         <div v-else class="row-cover-empty">
@@ -70,9 +70,11 @@
                             <text class="row-desc">{{ song.singer }}</text>
                         </div>
                     </div>
+                    <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌曲' }}</text>
+                    <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" v-else>
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" v-else>
                     <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
                         <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
                         <div v-else class="row-cover-empty row-cover-round">
@@ -83,7 +85,9 @@
                             <text class="row-desc">歌曲 {{ artist.musicSize }} · 专辑 {{ artist.albumSize }}</text>
                         </div>
                     </div>
+                    <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <text class="feed-empty" v-if="searchArtists.length === 0">{{ searchLoading ? '搜索中...' : '输入关键词开始搜索歌手' }}</text>
+                    <div class="bottom-gap"></div>
                 </scroller>
             </div>
 
@@ -119,7 +123,7 @@
             <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
         </div>
 
-        <div class="tab-bar">
+        <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
                 <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
