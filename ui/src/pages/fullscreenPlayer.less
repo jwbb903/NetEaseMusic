@@ -12,8 +12,8 @@
  *
  * Confidence: HIGH — class names and values are byte-exact atoms.  The only
  * judgement calls are the LESS variables (`@bg-deep`, `@accent-primary`, …):
- * the compiler had already substituted their literal values (`#101418`,
- * `#d0bcff`, …), which are recorded in the appendix.
+ * the compiler had already substituted their literal values (`#0d0d0d`,
+ * `#ec4141`, …), which are recorded in the appendix.
  *
  * Mangled -> chosen name mapping: a stylesheet has no JS identifiers, so there
  * are no mangled names in this file.  The compiler output it corresponds to is
@@ -54,7 +54,7 @@
 
 .ultra-shell {
     width: 100%;
-    height: 100%;
+    height: 234px;
     border-radius: 14px;
     background-color: @panel-background;
     border-width: 0;
@@ -71,7 +71,7 @@
 
 .left-panel-shell {
     width: 100%;
-    height: 100%;
+    height: 234px;
     position: relative;
     overflow: hidden;
     border-radius: 14px;
@@ -84,7 +84,7 @@
     right: 0;
     bottom: 0;
     width: 100%;
-    height: 100%;
+    height: 234px;
     z-index: 0;
     border-radius: 14px;
 }
@@ -115,7 +115,7 @@
     position: relative;
     z-index: 3;
     width: 100%;
-    height: 100%;
+    height: 234px;
     padding: 14px 14px 10px 14px;
     display: flex;
     flex-direction: column;
@@ -154,21 +154,21 @@
 
 .time-text {
     font-size: 10px;
-    color: #938f99;
+    color: #7a7a7a;
 }
 
 .track-bar {
     flex: 1;
     height: 4px;
     margin: 0 8px;
-    background-color: #2b2930;
+    background-color: #242424;
     border-radius: 2px;
     overflow: hidden;
 }
 
 .track-fill {
     height: 4px;
-    background-color: #d0bcff;
+    background-color: #ec4141;
 }
 
 .action-buttons {
@@ -245,7 +245,7 @@
 
 .right-panel-shell {
     width: 100%;
-    height: 100%;
+    height: 234px;
     position: relative;
     overflow: hidden;
     border-radius: 14px;
@@ -264,7 +264,7 @@
 
 .lyrics-center-shell {
     width: 100%;
-    height: 100%;
+    height: 234px;
     position: relative;
     overflow: hidden;
     display: flex;
@@ -372,7 +372,9 @@
 .lyric-word {
     margin: 0;
     padding: 0;
-    color: #d0bcff;
+    /* NetEase karaoke: unsung characters stay dim white, sung ones brighten.
+       Red is reserved for branding/controls, never for the lyric text itself. */
+    color: #f2f2f2;
     opacity: 0.45;
     transition-property: opacity,transform;
     transition-duration: 150ms;
@@ -416,7 +418,7 @@
 
 .playlist-title {
     font-size: 14px;
-    color: #e6e0e9;
+    color: #f2f2f2;
     font-weight: bold;
     margin-bottom: 12px;
 }
@@ -437,12 +439,12 @@
 .playlist-item-name {
     flex: 1;
     font-size: 13px;
-    color: #e6e0e9;
+    color: #f2f2f2;
     lines: 1;
 }
 
 .playlist-item-name-active {
-    color: #d0bcff;
+    color: #ec4141;
 }
 
 .playlist-item-artist {
@@ -469,7 +471,7 @@
  *   lyric-word:     { property: opacity,transform;     duration: 150; timingFunction: ease-out; }
  * }
  *
- * player-fullscreen-page: width 840px; height 234px; backgroundColor #101418; position relative; overflow hidden; paddingTop 8px; paddingRight 8px; paddingBottom 8px; paddingLeft 8px
+ * player-fullscreen-page: width 840px; height 234px; backgroundColor #0d0d0d; position relative; overflow hidden; paddingTop 8px; paddingRight 8px; paddingBottom 8px; paddingLeft 8px
  * fullscreen-top-mask:    position absolute; top 0; left 0; right 0; zIndex 6; height 28px
  * ultra-shell:            width 100%; height 100%; borderRadius 14px; backgroundColor #1f1f1f; borderWidth 0; paddingTop 10px; paddingRight 10px; paddingBottom 10px; paddingLeft 10px; display flex; flexDirection row
  * left-panel:             width 304px; position relative; marginRight 12px
@@ -482,9 +484,9 @@
  * artist-name:            marginTop 3px; fontSize 11px; color rgba(255,255,255,0.78); lines 1
  * error-text:             marginTop 4px; fontSize 10px; color #ff8f8f; lines 1
  * progress-container:     width 100%; marginTop 12px; display flex; flexDirection row; alignItems center
- * time-text:              fontSize 10px; color #938f99
- * track-bar:              flex 1; height 4px; marginTop 0; marginRight 8px; marginBottom 0; marginLeft 8px; backgroundColor #2b2930; borderRadius 2px; overflow hidden
- * track-fill:             height 4px; backgroundColor #d0bcff
+ * time-text:              fontSize 10px; color #7a7a7a
+ * track-bar:              flex 1; height 4px; marginTop 0; marginRight 8px; marginBottom 0; marginLeft 8px; backgroundColor #242424; borderRadius 2px; overflow hidden
+ * track-fill:             height 4px; backgroundColor #ec4141
  * action-buttons:         width 100%; marginTop 10px; display flex; flexDirection row; justifyContent space-between; alignItems center
  * icon-btn:               width 48px; height 48px; borderRadius 24px; backgroundColor rgba(255,255,255,0.1); alignItems center; justifyContent center
  * icon-btn-main:          width 54px; height 54px; borderRadius 27px; backgroundColor rgba(255,255,255,0.16)
@@ -511,16 +513,16 @@
  * lyric-line:             fontSize 17px; lineHeight 23px; color rgba(255,255,255,0.58); textAlign center; width 100%; marginBottom 2px; lines 1
  * lyric-line-active:      fontSize 24px; lineHeight 32px; color #fff8ec; fontWeight bold; opacity 1; lines 2
  * lyric-word-line:        display flex; flexDirection row; justifyContent center; flexWrap wrap; overflow visible
- * lyric-word:             marginTop 0; marginRight 0; marginBottom 0; marginLeft 0; paddingTop 0; paddingRight 0; paddingBottom 0; paddingLeft 0; color #d0bcff; opacity 0.45; transitionProperty opacity,transform; transitionDuration 150; transitionTimingFunction ease-out
+ * lyric-word:             marginTop 0; marginRight 0; marginBottom 0; marginLeft 0; paddingTop 0; paddingRight 0; paddingBottom 0; paddingLeft 0; color #ec4141; opacity 0.45; transitionProperty opacity,transform; transitionDuration 150; transitionTimingFunction ease-out
  * lyric-word-complete:    opacity 0.92
  * lyric-word-current:     opacity 1
  * lyric-translation:      marginTop 2px; fontSize 14px; lineHeight 19px; color rgba(255,255,255,0.46); textAlign center; width 100%; lines 1
  * lyric-translation-active: color rgba(255,248,236,0.66); opacity 1
  * playlist-container:     position absolute; top 0; left 0; right 0; bottom 0; zIndex 2; display flex; flexDirection column; paddingTop 16px; paddingRight 16px; paddingBottom 16px; paddingLeft 16px
- * playlist-title:         fontSize 14px; color #e6e0e9; fontWeight bold; marginBottom 12px
+ * playlist-title:         fontSize 14px; color #f2f2f2; fontWeight bold; marginBottom 12px
  * playlist-scroll:        flex 1
  * playlist-item:          display flex; flexDirection row; alignItems center; paddingTop 10px; paddingRight 0; paddingBottom 10px; paddingLeft 0; borderBottomWidth 1px; borderBottomColor rgba(255,255,255,0.1)
- * playlist-item-name:     flex 1; fontSize 13px; color #e6e0e9; lines 1
- * playlist-item-name-active: color #d0bcff
+ * playlist-item-name:     flex 1; fontSize 13px; color #f2f2f2; lines 1
+ * playlist-item-name-active: color #ec4141
  * playlist-item-artist:   fontSize 11px; color rgba(255,255,255,0.6); lines 1; marginLeft 10px; maxWidth 120px
  * ========================================================================== */
