@@ -85,6 +85,7 @@ import sixi from 'sixi';
 import {
     getSongUrlInfo,
     getLyric,
+    isCreditLine,
     NETEASE_QUALITY_OPTIONS,
     getNeteaseSession,
     getNeteaseSourceId,
@@ -316,7 +317,8 @@ function isMetaOrCredit(rawLine: string): boolean {
             .replace(LRC_TIME_RE, '')
             .replace(/<[^>]+>/, '')
     );
-    return /^(作词|作曲|编曲|制作人|出品|监制|混音|母带|录音|配唱|和声|吉他|贝斯|鼓|键盘|弦乐|统筹|企划|策划|发行|词|曲|OP|SP)\s*[:：]/.test(text);
+    // Shared with `mergeLyrics()` — see the note on `isCreditLine`.
+    return isCreditLine(text);
 }
 
 /** [RECOVERED] strips timestamp/tag noise from a plain lyric line. */

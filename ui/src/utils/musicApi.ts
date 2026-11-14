@@ -525,6 +525,22 @@ function getLyricTimestamp(line: string): number {
     return (60 * Number(parts[1]) + Number(parts[2])) * 1000 + Number(milliseconds || 0);
 }
 
+/** Credit / meta lines: `作词: …`, `作曲: …`, `OP: …` and friends.
+ *
+ *  Lives here (not only in the player) because `mergeLyrics()` has to know it
+ *  BEFORE it copies a translation onto a line. NetEase's yrc starts with
+ *  word-level JSON credit entries (`{"t":0,"c":[{"tx":"作词: "},…]}`), which
+ *  `normalizeNeteaseLyric()` turns into `[00:00.000]作词: Lin-Manuel Miranda`.
+ *  The player drops those lines, but the translation attached to them survived as
+ *  an orphan plain-text line pinned at 00:00 — a line with no word timings sitting
+ *  in the middle of an otherwise word-by-word lyric, i.e. the user-visible
+ *  "逐字歌词里混了几行逐行的". Measured on We Don't Talk About Bruno
+ *  (id 1896087128): 72 parsed lines, 2 of them orphaned credits at 0.00 s / 0.57 s;
+ *  70 lines, 0 orphaned after this check. */
+export function isCreditLine(text: string): boolean {
+    return /^(作词|作曲|编曲|制作人|出品|监制|混音|母带|录音|配唱|和声|吉他|贝斯|鼓|键盘|弦乐|统筹|企划|策划|发行|词|曲|OP|SP)\s*[:：]/.test(String(text || '').trim());
+}
+
 function mergeLyrics(lrc: string, translated: string): string {
     if (!lrc || !translated) {
         return lrc || translated || '';
@@ -568,6 +584,9 @@ function mergeLyrics(lrc: string, translated: string): string {
         merged.push(line);
         const time = getLyricTimestamp(line);
         if (time < 0) return;
+        // A credit line is dropped by the player anyway; attaching a translation to
+        // it left an orphan line with no word timings (see `isCreditLine`).
+        if (isCreditLine(splitLyricLine(line).text)) return;
         const translation = nearestTranslation(time);
         if (!translation) return;
         // [FIXED] A YRC/karaoke line `[startMs,dur](w,d,0)字(w,d,0)字` carries the
