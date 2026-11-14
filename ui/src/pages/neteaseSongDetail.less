@@ -102,6 +102,48 @@
     color: #ec4141;
 }
 
+/* Several artists: one tappable chip each. Kept on a single row — Falcon has no
+   flex-wrap, and a duet rarely exceeds three names. */
+.artist-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 2px;
+}
+
+.artist-row-label {
+    font-size: 13px;
+    color: #b3b3b3;
+}
+
+.artist-chip {
+    height: 26px;
+    line-height: 26px;
+    padding-left: 10px;
+    padding-right: 10px;
+    margin-right: 6px;
+    font-size: 13px;
+    color: #ec4141;
+    background-color: #2a2a2a;
+    border-radius: 13px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+/* Chip with a picture: tighten the left padding so the avatar sits flush. */
+.artist-chip-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    margin-right: 6px;
+}
+
+.artist-chip-name {
+    font-size: 13px;
+    color: #ec4141;
+}
+
 .action-row {
     display: flex;
     flex-direction: row;

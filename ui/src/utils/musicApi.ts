@@ -70,6 +70,13 @@ let neteaseLikeVersion = 0;
 
 const NETEASE_SESSION_KEY = 'netease_session';
 
+export interface SongArtist {
+    id: string;
+    name: string;
+    /** Filled when the payload already carries the artist picture. */
+    picUrl?: string;
+}
+
 export interface Song {
     mid: string;
     name: string;
@@ -80,6 +87,9 @@ export interface Song {
     fee?: number;
     subtitle?: string;
     artistIds?: string[];
+    /** [NetEaseMusic] id+name pairs, so a song with several artists can render
+     *  one clickable entry per artist instead of a single joined label. */
+    artists?: SongArtist[];
     artistPicUrl?: string;
     source?: 'netease';
     sourceId?: string;
@@ -324,18 +334,55 @@ function normalizeImageUrl(value: unknown): string {
     return url;
 }
 
+/** [NetEaseMusic] Some endpoints (`/api/v1/artist/songs`, `/api/v1/album/…`)
+ *  return `album`/`artist`/`singer` as OBJECTS while others (`/api/v3/song/detail`)
+ *  return plain strings. Picking the object straight out of the `||` chain made
+ *  the templates print `[object Object]`, so every text field goes through here. */
+function textField(value: unknown): string {
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number') return String(value);
+    if (value && typeof value === 'object') {
+        const nested = (value as any).name;
+        return typeof nested === 'string' ? nested : '';
+    }
+    return '';
+}
+
+/** Same object/string problem as `textField`, for image slots: some payloads
+ *  carry `{ url }` / `{ picUrl }` instead of a bare URL string. */
+function imageField(value: unknown): string {
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object') {
+        const nested = (value as any).url || (value as any).picUrl || (value as any).img1v1Url;
+        return typeof nested === 'string' ? nested : '';
+    }
+    return '';
+}
+
 function normalizeSong(item: any): Song {
     const rawArtists = Array.isArray(item?.ar)
         ? item.ar
         : (Array.isArray(item?.artists) ? item.artists : []);
     const artists = rawArtists.map((artist: any) => artist?.name).filter(Boolean);
     const artistIds = rawArtists.map((artist: any) => String(artist?.id || '')).filter(Boolean);
-    const singer = item?.singer
-        || item?.artist
+    // [NetEaseMusic] Keep the pairs: `/song/detail` only carries id+name per
+    // artist, which is exactly what the per-artist links need.
+    const artistPairs: SongArtist[] = rawArtists
+        .filter((artist: any) => artist && (artist.id || artist.name))
+        .map((artist: any) => ({
+            id: String(artist?.id || ''),
+            name: String(artist?.name || ''),
+            // Present on `/api/v1/artist/songs` (free avatar), absent on song detail.
+            picUrl: normalizeImageUrl(imageField(artist?.picUrl) || imageField(artist?.img1v1Url))
+        }));
+    const singer = textField(item?.singer)
+        || textField(item?.artist)
         || artists.join('/')
         || '未知歌手';
-    const albumName = item?.album || item?.al?.name || item?.album?.name || '';
-    const albumImg = normalizeImageUrl(item?.cover || item?.albumImg || item?.picUrl || item?.al?.picUrl || item?.album?.picUrl || '');
+    const albumName = textField(item?.album)
+        || textField(item?.al?.name)
+        || '';
+    const albumImg = normalizeImageUrl(imageField(item?.cover) || imageField(item?.albumImg) || imageField(item?.picUrl) || imageField(item?.al?.picUrl) || imageField(item?.album?.picUrl));
     const duration = Math.floor(Number(item?.dt || item?.duration || 0) / 1000);
     return {
         mid: String(item?.id || item?.mid || ''),
@@ -349,6 +396,7 @@ function normalizeSong(item: any): Song {
         sourceType: item?.sourceType === 'playlist' || item?.sourceType === 'album' ? item.sourceType : 'song',
         subtitle: item?.alia?.[0] || item?.reason || '',
         artistIds,
+        artists: artistPairs,
         source: 'netease'
     };
 }
@@ -1078,6 +1126,30 @@ export async function getArtistSongPage(id: string | number, limit: number = 50,
         limit: safeLimit,
         hasMore: !!result?.more || songs.length >= safeLimit
     };
+}
+
+/** Artist pictures for the song detail page.
+ *
+ * `/api/v3/song/detail` returns `ar: [{id, name}]` with no image at all, so the
+ * picture has to come from `/artists` (the only endpoint that actually carries
+ * `artist.img1v1Url`). Each response is ~100 KB, hence the module-level cache:
+ * the same artist is reopened constantly, and a duet would otherwise cost two
+ * downloads per song. Songs loaded from an artist page already carry the image
+ * inline (`normalizeSong` keeps `artists[].img1v1Url`), so this only runs for
+ * the search / playlist entry points. */
+const artistAvatarCache: Record<string, string> = {};
+
+export async function getArtistAvatar(id: string | number): Promise<string> {
+    const key = String(id || '').trim();
+    if (!key) return '';
+    if (artistAvatarCache[key] !== undefined) return artistAvatarCache[key];
+    const result = await requestJson('/artists', { params: { id: key }, timeout: 10 });
+    const artist = result?.artist || null;
+    const pic = artist
+        ? normalizeImageUrl(artist.picUrl || artist.img1v1Url || artist.avatar || '')
+        : '';
+    artistAvatarCache[key] = pic;
+    return pic;
 }
 
 export async function searchArtists(keyword: string, limit: number = 20, offset: number = 0): Promise<ArtistSummary[]> {
