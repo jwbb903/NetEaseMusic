@@ -445,6 +445,11 @@ export default defineComponent({
         musicPlayer.on('playlistPrefetched', (state: PlayerState) => {
             this.syncPlayerState(state);
         });
+        // Endless feeds (private FM) append to the queue while playing; keep the
+        // 播放列表 panel in sync instead of waiting for the next stateChanged.
+        musicPlayer.on('playlistExtended', (state: PlayerState) => {
+            this.syncPlayerState(state);
+        });
         this.startLyricTick();
     },
     onShow() {

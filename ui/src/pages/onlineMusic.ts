@@ -73,6 +73,19 @@ const FEED_MODES: Array<{ mode: FeedMode; label: string }> = [
     { mode: 'fm', label: '私人FM' }
 ];
 
+/** Song -> player queue entry. Shared by every feed so the queue panel shows
+ *  the same fields regardless of where playback started. */
+function toPlayableTrack(song: Song) {
+    return {
+        name: song.name,
+        path: `netease:${song.mid}`,
+        size: 0,
+        artist: song.singer,
+        cover: song.albumImg,
+        sourceType: 'stream' as const
+    };
+}
+
 export default defineComponent({
     data() {
         return {
@@ -82,6 +95,7 @@ export default defineComponent({
             feedMode: 'songs' as FeedMode,
             feedModes: FEED_MODES,
             fmSongs: [] as Song[],
+            fmLoadingMore: false,
             searchKeyword: '',
             searchHistory: [] as string[],
             searchSongs: [] as Song[],
@@ -466,9 +480,49 @@ export default defineComponent({
                 this.statusText = '加载失败';
             }
         },
-        /** FM rows are songs, so they open the song page like any other row. */
+        /** FM rows are songs, so they open the song page like any other row —
+         *  but with the FM list as the queue plus an endless-queue hook, which is
+         *  what makes the radio keep playing past the 12 fetched tracks. */
         openFmSong(song: Song) {
-            this.openSongPage(song);
+            const extender = async () => {
+                const more = await getPersonalFmSongs(6);
+                if (more.length) {
+                    this.fmSongs = this.fmSongs.concat(more);
+                }
+                return more.map(toPlayableTrack);
+            };
+            void this.openSongPage(song, this.fmSongs, extender);
+        },
+        /** Horizontal rail: fetch another FM batch when the tail is reached. */
+        async loadMoreFm() {
+            if (this.fmLoadingMore) {
+                return;
+            }
+            this.fmLoadingMore = true;
+            try {
+                const more = await getPersonalFmSongs(6);
+                if (more.length) {
+                    this.fmSongs = this.fmSongs.concat(more);
+                }
+            } catch (error) {
+                console.log('[onlineMusic] loadMoreFm error:', error);
+            } finally {
+                this.fmLoadingMore = false;
+            }
+        },
+        handleFmScroll(event?: any) {
+            if (this.fmLoadingMore) {
+                return;
+            }
+            const offset = Number(event?.contentOffset?.x || event?.contentOffset?.y || event?.offsetX || event?.offsetY || 0);
+            const content = Number(event?.contentSize?.width || event?.contentSize?.height || event?.contentWidth || event?.contentHeight || 0);
+            const view = Number(event?.layoutMeasurement?.width || event?.layoutMeasurement?.height || event?.width || 0);
+            if (!content || !view) {
+                return;
+            }
+            if (content - (offset + view) <= 200) {
+                void this.loadMoreFm();
+            }
         },
         /** [NetEaseMusic] the round button in the bottom-left corner. */
         openFullscreenPlayer() {
@@ -563,19 +617,18 @@ export default defineComponent({
                 name: playlist.name
             });
         },
-        async openSongPage(song: Song) {
-            const source = this.activeTab === 'search' ? this.searchSongs : this.recommendSongs;
+        async openSongPage(song: Song, queue?: Song[], extender?: (() => Promise<any[]>) | null) {
+            // [FIXED] The queue used to be hard-wired to `recommendSongs`, so a
+            // private-FM row queued the daily-recommend list instead of the FM
+            // list — playback stopped after one track and the queue panel showed
+            // the wrong songs. The feed the row came from now supplies the queue.
+            const source = queue || this.queueForCurrentFeed();
             if (source.length > 0) {
-                const playlist = source.map((s: Song) => ({
-                    name: s.name,
-                    path: `netease:${s.mid}`,
-                    size: 0,
-                    artist: s.singer,
-                    cover: s.albumImg,
-                    sourceType: 'stream' as const
-                }));
-                musicPlayer.setPlaylist(playlist, `netease:${song.mid}`);
+                musicPlayer.setPlaylist(source.map(toPlayableTrack), `netease:${song.mid}`);
             }
+            // Must come after setPlaylist(): that call deliberately clears any
+            // previous extender, so installing it earlier would be a no-op.
+            musicPlayer.setQueueExtender(extender || null);
             $falcon.navTo('neteaseSongDetail', {
                 id: song.mid,
                 name: song.name,
@@ -584,10 +637,20 @@ export default defineComponent({
                 cover: song.albumImg,
                 duration: song.duration,
                 fee: song.fee || 0,
-                contextType: 'homeRecommend',
-                contextName: '推荐歌曲',
+                contextType: this.feedMode === 'fm' ? 'personalFm' : 'homeRecommend',
+                contextName: this.feedMode === 'fm' ? '私人FM' : '推荐歌曲',
                 contextSongs: source
             });
-        }
+        },
+        /** Songs that make up the queue for the feed currently on screen. */
+        queueForCurrentFeed(): Song[] {
+            if (this.activeTab === 'search') {
+                return this.searchSongs;
+            }
+            if (this.activeTab === 'daily' && this.feedMode === 'fm') {
+                return this.fmSongs;
+            }
+            return this.recommendSongs;
+        },
     }
 });

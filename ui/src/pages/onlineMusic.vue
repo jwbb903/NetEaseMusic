@@ -40,7 +40,7 @@
             </scroller>
 
             <!-- 推荐：私人 FM -->
-            <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
+            <scroller class="card-scroller" scroll-direction="horizontal" @scroll="handleFmScroll" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
                 <div class="card" v-for="song in fmSongs" :key="'fm' + song.mid" @click="openFmSong(song)">
                     <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
                     <div v-else class="card-cover-empty">
