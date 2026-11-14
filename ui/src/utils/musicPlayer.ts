@@ -419,6 +419,15 @@ class MusicPlayerService {
     private lastSeekPosition: number | null = null;
     private lastSeekAt = 0;
     private isNextTrackPrefetching = false;
+
+    /** [NetEaseMusic] Private-FM support.
+     *
+     * FM is an endless radio: the queue must grow instead of stopping at the end
+     * of the 12 tracks that happened to be fetched. The page installs this hook
+     * when playback starts from the FM feed and `setPlaylist()` clears it, so a
+     * normal album/playlist queue can never be silently extended. */
+    private queueExtender: (() => Promise<PlayableTrack[]>) | null = null;
+    private isQueueExtending = false;
     private playbackReportTrackPath = '';
     private playbackReportSourceId = '';
     private playbackReportSentSeconds = 0;
@@ -890,6 +899,8 @@ class MusicPlayerService {
     }
 
     setPlaylist(tracks: PlayableTrack[], currentTrackPath?: string) {
+        // Any explicit queue replaces the previous one, including its extender.
+        this.queueExtender = null;
         const playlist = Array.isArray(tracks) ? tracks.slice() : [];
         let playlistIndex = -1;
         if (currentTrackPath) {
@@ -900,6 +911,50 @@ class MusicPlayerService {
         }
         this.updateState({ playlist, playlistIndex });
         this.savePlayerState();
+    }
+
+    /** Install (or clear) the endless-queue hook. See `queueExtender`. */
+    setQueueExtender(extender: (() => Promise<PlayableTrack[]>) | null) {
+        this.queueExtender = extender;
+    }
+
+    /** Append more tracks when the playhead reaches the tail of the queue.
+     *
+     * Called from `playNextModeAction()` (so `list_seq` does not stop) and from
+     * `prefetchNextTrack()` (so the next URL is resolved before it is needed). */
+    private async maybeExtendQueue(): Promise<void> {
+        if (!this.queueExtender || this.isQueueExtending) {
+            return;
+        }
+        const playlist = this.state.playlist;
+        if (playlist.length === 0) {
+            return;
+        }
+        if (this.state.playlistIndex < playlist.length - 2) {
+            return;
+        }
+        this.isQueueExtending = true;
+        try {
+            const extra = await this.queueExtender();
+            if (!extra || !extra.length) {
+                return;
+            }
+            const known: Record<string, boolean> = {};
+            for (const track of this.state.playlist) {
+                known[track.path] = true;
+            }
+            const fresh = extra.filter((track) => !known[track.path]);
+            if (!fresh.length) {
+                return;
+            }
+            this.updateState({ playlist: [...this.state.playlist, ...fresh] });
+            this.emit('playlistExtended', this.getState());
+            console.log('[MP] queue extended by', fresh.length, 'tracks');
+        } catch (error) {
+            console.log('[MP] queue extend error:', String(error));
+        } finally {
+            this.isQueueExtending = false;
+        }
     }
 
     setPlayMode(mode: PlayMode) {
@@ -959,6 +1014,8 @@ class MusicPlayerService {
         }
         this.skipAutoAdvanceUntil = now + 1500;
         this.lastAutoAdvanceAt = now;
+        // Endless feeds (private FM) top the queue up before the tail is hit.
+        await this.maybeExtendQueue();
         if (this.state.playMode === 'single') {
             if (this.state.currentTrack) {
                 await this.play(this.state.currentTrack);
@@ -1010,6 +1067,7 @@ class MusicPlayerService {
 
     private async prefetchNextTrack() {
         if (this.isNextTrackPrefetching) return;
+        await this.maybeExtendQueue();
         const nextIndex = this.resolveNextPlaylistIndex(1);
         if (nextIndex < 0 || nextIndex === this.state.playlistIndex) return;
 
