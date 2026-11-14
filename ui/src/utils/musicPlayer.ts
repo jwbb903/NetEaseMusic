@@ -898,9 +898,14 @@ class MusicPlayerService {
         return index;
     }
 
-    setPlaylist(tracks: PlayableTrack[], currentTrackPath?: string) {
+    setPlaylist(tracks: PlayableTrack[], currentTrackPath?: string, options?: { keepExtender?: boolean }) {
         // Any explicit queue replaces the previous one, including its extender.
-        this.queueExtender = null;
+        // Callers that are only re-mapping the queue they just built (song detail
+        // enriching entries with streamUrl) pass keepExtender so an endless feed
+        // does not lose its top-up hook halfway through.
+        if (!options || !options.keepExtender) {
+            this.queueExtender = null;
+        }
         const playlist = Array.isArray(tracks) ? tracks.slice() : [];
         let playlistIndex = -1;
         if (currentTrackPath) {
@@ -916,6 +921,10 @@ class MusicPlayerService {
     /** Install (or clear) the endless-queue hook. See `queueExtender`. */
     setQueueExtender(extender: (() => Promise<PlayableTrack[]>) | null) {
         this.queueExtender = extender;
+    }
+
+    getQueueExtender(): (() => Promise<PlayableTrack[]>) | null {
+        return this.queueExtender;
     }
 
     /** Append more tracks when the playhead reaches the tail of the queue.

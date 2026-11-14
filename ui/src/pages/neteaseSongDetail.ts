@@ -86,6 +86,15 @@ export default defineComponent({
                 id,
                 name: (song.singer || '').split('/')[index] || song.singer || ''
             }));
+        },
+        /** Chips rendered in the artist row. A compilation can credit a dozen
+         *  artists; the row is a single line, so anything past three overflows the
+         *  card (and, on the pen's 234px band, runs into the bottom strip). */
+        visibleArtists(): SongArtist[] {
+            return this.songArtists.slice(0, 3);
+        },
+        hiddenArtistCount(): number {
+            return Math.max(0, this.songArtists.length - 3);
         }
     },
     methods: {
@@ -315,21 +324,29 @@ export default defineComponent({
                 // [RECOVERED per bytecode disasm/neteaseSongDetail playSong offsets
                 // 165-486] Build the playback path FIRST, then choose between two
                 // queue strategies:
-                //   (a) contextType==='homeRecommend' && existing playlist has >1
-                //       entry && it already contains this song  -> MAP the existing
-                //       player playlist (closure at disasm:2296 enriches each entry
-                //       with streamUrl/streamFallbackUrls/forceStandardStream/
-                //       lyricText/sourceId/duration), find the current entry, and
+                //   (a) the player already holds a queue with >1 entry that
+                //       contains this song -> MAP that queue (closure at
+                //       disasm:2296 enriches each entry with streamUrl/
+                //       streamFallbackUrls/forceStandardStream/lyricText/
+                //       sourceId/duration), find the current entry, and
                 //       setPlaylist(mapped, entry.path). The queue is PRESERVED so
                 //       next/prev keep working.
                 //   (b) otherwise -> rebuild the queue from contextSongs.
+                //
+                // [FIXED] (a) used to require `contextType === 'homeRecommend'`,
+                // so starting playback from any other source (private FM, artist,
+                // playlist, search) fell through to (b) and rebuilt the queue from
+                // `contextSongs` — a value carried across a page push, which the
+                // runtime does not reliably keep for long arrays. The visible
+                // symptom was "FM 没有加入播放队列": the queue collapsed to the
+                // single song. Queue preservation is source-agnostic now; only the
+                // queue's CONTENT matters.
                 const path = `netease:${this.songId}`;
                 const song = this.song; // non-null: guarded at the top of playSong
                 const playerState = musicPlayer.getState();
                 const existingPlaylist = playerState.playlist;
                 if (
-                    this.contextType === 'homeRecommend'
-                    && existingPlaylist.length > 1
+                    existingPlaylist.length > 1
                     && existingPlaylist.some((entry: any) => entry && entry.path === path)
                 ) {
                     const mapped = existingPlaylist.map((entry: any) => {
@@ -348,7 +365,9 @@ export default defineComponent({
                     });
                     const currentTrack = mapped.find((entry: any) => entry.path === path)
                         || buildStreamTrack(this.song, resolved.info.url, lyric, this.song.sourceId, resolved.info.fallbackUrls);
-                    musicPlayer.setPlaylist(mapped, currentTrack.path);
+                    // keepExtender: an endless feed (private FM) must keep topping
+                    // the queue up after this re-map.
+                    musicPlayer.setPlaylist(mapped, currentTrack.path, { keepExtender: true });
                     const ok = await musicPlayer.play(currentTrack);
                     if (ok) {
                         $falcon.navTo('fullscreenPlayer', { sourcePage: 'neteaseSongDetail' });
