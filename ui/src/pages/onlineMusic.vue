@@ -18,7 +18,7 @@
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
                 <!-- Editorial lead card: the day's count, then the covers. -->
                 <div class="hero" @click="playAllRecommended()">
-                    <text class="hero-kicker">每日推荐</text>
+                    <text class="hero-kicker">TODAY</text>
                     <text class="hero-number">{{ recommendSongs.length }}</text>
                     <text class="hero-sub">首为你挑选</text>
                     <div class="hero-cta">
@@ -171,10 +171,6 @@
             </div>
         </div>
 
-        <div class="fab" @click="openFullscreenPlayer">
-            <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
-        </div>
-
         <div class="tab-scrim" v-if="activeTab !== 'search'"></div>
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
@@ -185,6 +181,12 @@
                 <image v-else class="tab-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
                 <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
+        </div>
+
+        <!-- [UI] Last in the tree: it sits inside the tab bar's row, and anything
+             painted before the bar would be covered by the bar's own background. -->
+        <div class="fab" @click="openFullscreenPlayer">
+            <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
         </div>
     </div>
 </template>

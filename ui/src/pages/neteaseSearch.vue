@@ -61,6 +61,13 @@
                 <text class="status-text">{{ isLoading ? '正在搜索...' : statusText }}</text>
             </div>
 
+            <!-- [UI] Idle state: without this the page was a blank black sheet on
+                 first open, which reads as "broken" rather than "empty". -->
+            <div class="search-idle" v-if="!isLoading && !statusText && !songs.length && !artists.length && !history.length">
+                <text class="search-idle-title">搜点什么</text>
+                <text class="search-idle-sub">点上方输入框，用键盘输入歌名或歌手</text>
+            </div>
+
             <!-- [RECOVERED] exact — v-if _vm.artists.length > 0 -->
             <div class="artist-list" v-if="artists.length > 0">
                 <text class="section-list-title">歌手</text>
