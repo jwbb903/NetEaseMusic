@@ -174,7 +174,11 @@
         <div class="tab-scrim" v-if="activeTab !== 'search'"></div>
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
-                <div class="tab-dot" v-if="activeTab === tab.tab"></div>
+                <!-- Always rendered so the icon never shifts when the tab
+                     becomes active; only the colour changes. `left: 50%` is not
+                     available here (percentages in absolute offsets are not
+                     resolved), so the dot is centred by the flex container. -->
+                <div class="tab-dot" :class="activeTab === tab.tab ? 'tab-dot-on' : ''"></div>
                 <image v-if="tab.tab === 'daily'" class="tab-icon" :src="require('../images/icons/music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'playlists'" class="tab-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'search'" class="tab-icon" :src="require('../images/icons/search.png')" resize="contain" />

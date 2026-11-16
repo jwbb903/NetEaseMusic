@@ -204,7 +204,7 @@
 
 .card-sub {
     font-size: 11px;
-    color: @text-2;
+    color: #8a8c94;
     margin-top: 2px;
     lines: 1;
     text-overflow: ellipsis;
@@ -585,14 +585,18 @@
     margin-bottom: 2px;
 }
 
+/* Active marker: a 4px pill above the icon. In normal flow (not absolute) so
+ * the flex container centres it — percentage offsets are not resolved by the
+ * renderer, and `left: 50%` collapsed the dot to x=-2. */
 .tab-dot {
-    position: absolute;
-    top: 3px;
-    left: 50%;
-    margin-left: -2px;
     width: 4px;
     height: 3px;
     border-radius: @r-chip;
+    background-color: transparent;
+    margin-bottom: 3px;
+}
+
+.tab-dot-on {
     background-color: @accent;
 }
 
