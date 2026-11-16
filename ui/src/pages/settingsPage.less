@@ -13,6 +13,10 @@
  */
 @import '../styles/common.less';
 
+/* [UI] Settings reads as a stack of grouped cards: the page title is plain
+ * white (not tinted) so the cyan rows below are the only thing that draws the
+ * eye, and every row is a full-width 44px line separated by a hairline rather
+ * than a nested pill — on a 234px canvas nested pills wasted ~30% of the width. */
 .container {
     width: @screen-width;
     height: @screen-height;
@@ -23,34 +27,31 @@
 
 .header {
     min-height: @header-height;
-    background-color: @bg-primary;
-    border-bottom-width: 1px;
-    border-bottom-color: @border-color;
+    background-color: @bg-deep;
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 0 @spacing-lg;
+    padding: 0 16px;
 }
 
 .header-title {
-    font-size: @font-lg;
-    color: @accent-primary;
+    font-size: @font-xl;
+    color: @text-primary;
     font-weight: bold;
 }
 
 .main-scroller {
     flex: 1;
-    padding: @spacing-sm;
+    padding: 0 16px;
 }
 
 .section-card {
-    background-color: @bg-card;
+    background-color: @bg-secondary;
     border-width: 1px;
-    border-style: solid;
     border-color: @border-light;
     border-radius: @radius-xl;
-    padding: @spacing-md;
-    margin-bottom: @spacing-sm;
+    padding: 4px 12px;
+    margin-bottom: 8px;
 }
 
 .section-toggle {
@@ -61,9 +62,10 @@
 }
 
 .section-title {
-    font-size: 14px;
+    font-size: 13px;
     color: @accent-primary;
-    margin-bottom: @spacing-sm;
+    margin-top: 8px;
+    margin-bottom: 2px;
     font-weight: bold;
 }
 
@@ -123,11 +125,10 @@
 }
 
 .setting-row {
-    height: 52px;
-    border-radius: @radius-lg;
-    background-color: @bg-tertiary;
-    margin-bottom: @spacing-sm;
-    padding: 0 14px;
+    min-height: 44px;
+    padding: 6px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-light;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -151,7 +152,7 @@
 }
 
 .setting-label {
-    font-size: @font-sm;
+    font-size: 14px;
     color: @text-primary;
 }
 
@@ -165,19 +166,23 @@
 }
 
 .setting-hint {
-    font-size: 12px;
+    font-size: 11px;
     color: @text-muted;
-    margin-top: 2px;
+    margin-top: 1px;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
 .setting-check {
     font-size: 12px;
-    color: @accent-success;
+    color: @accent-primary;
 }
 
 .setting-value {
     font-size: 12px;
     color: @accent-primary;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
 /* ---- NEW in v1.6.56: playback-quality chip picker ---- */
@@ -194,13 +199,13 @@
 
 .quality-chip {
     margin: 3px;
-    padding: 6px 14px;
+    padding: 6px 13px;
     border-radius: @radius-pill;
     background-color: @bg-tertiary;
 }
 
 .quality-chip-on {
-    background-color: @accent-primary-soft;
+    background-color: @accent-primary;
 }
 
 .quality-chip-text {
@@ -209,7 +214,8 @@
 }
 
 .quality-chip-text-on {
-    color: @accent-primary;
+    color: @accent-ink;
+    font-weight: bold;
 }
 
 .setting-icon {
@@ -226,7 +232,9 @@
 .info-text {
     font-size: 12px;
     color: @text-secondary;
-    margin-bottom: 3px;
+    margin-bottom: 2px;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
 .bottom-gap {

@@ -175,6 +175,7 @@
             <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
         </div>
 
+        <div class="tab-scrim" v-if="activeTab !== 'search'"></div>
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
                 <div class="tab-dot" v-if="activeTab === tab.tab"></div>
