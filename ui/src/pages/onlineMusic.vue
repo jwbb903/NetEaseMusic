@@ -31,6 +31,7 @@
                         <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
                     </div>
                     <text class="card-title">{{ song.name }}</text>
+                    <text class="card-sub">{{ song.singer }}</text>
                 </div>
                 <text class="feed-empty" v-if="recommendSongs.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌曲' }}</text>
             </scroller>
@@ -177,6 +178,10 @@
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
                 <div class="tab-dot" v-if="activeTab === tab.tab"></div>
+                <image v-if="tab.tab === 'daily'" class="tab-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                <image v-else-if="tab.tab === 'playlists'" class="tab-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                <image v-else-if="tab.tab === 'search'" class="tab-icon" :src="require('../images/icons/search.png')" resize="contain" />
+                <image v-else class="tab-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
                 <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
         </div>
