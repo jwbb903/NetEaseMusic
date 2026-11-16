@@ -63,19 +63,20 @@
 
 /* Artwork is the anchor of the page — big, rounded, no border. */
 .detail-cover {
-    width: 148px;
-    height: 148px;
+    width: 120px;
+    height: 120px;
     border-radius: 18px;
     background-color: @card;
 }
 
 .detail-lines {
     flex: 1;
-    margin-left: 18px;
+    margin-left: 16px;
+    margin-right: 14px;
 }
 
 .detail-name {
-    font-size: 22px;
+    font-size: 20px;
     font-weight: bold;
     color: @text;
     lines: 2;
@@ -162,19 +163,46 @@
     margin-top: 4px;
 }
 
+/* Facts as one wrapped chip row. Six stacked label/value lines used to run past
+ * the 234px canvas, pushing the action buttons off-screen. */
+.meta-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 8px;
+}
+
+.meta-item {
+    font-size: 11px;
+    color: @text-2;
+    background-color: @card;
+    border-radius: @r-chip;
+    padding: 5px 10px;
+    margin-right: 6px;
+    margin-top: 6px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
 /* --------------------------------------------------------------- actions */
+/* Vertical stack on the right edge, so the primary action sits inside the
+ * first screenful instead of below two more cards. */
+.action-col {
+    width: 84px;
+    flex-direction: column;
+}
+
+.action-btn {
+    font-size: 12px;
+    text-align: center;
+    border-radius: @r-chip;
+    padding: 7px 0;
+    margin-bottom: 6px;
+}
+
 .action-row {
     flex-direction: row;
     flex-wrap: wrap;
     margin-top: 10px;
-}
-
-.action-btn {
-    font-size: 13px;
-    border-radius: @r-chip;
-    padding: 9px 20px;
-    margin-right: 10px;
-    margin-top: 4px;
 }
 
 .action-primary {

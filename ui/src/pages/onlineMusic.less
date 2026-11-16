@@ -110,8 +110,7 @@
     right: 0;
     bottom: 0;
     padding-left: 16px;
-    /* Gutter so the floating play button never parks on top of a card title. */
-    padding-right: 74px;
+    padding-right: 16px;
 }
 
 /* ------------------------------------------------------------------ hero */
@@ -525,12 +524,15 @@
 }
 
 /* ------------------------------------------------------------- play FAB */
+/* Docked into the tab bar instead of floating above the feed: as an overlay it
+ * sat on top of the last cover card and hid its title. `bottom: 5px` puts it
+ * inside the 48px bar; the bar reserves `padding-right` for it. */
 .fab {
     position: absolute;
-    right: 16px;
-    bottom: 62px;
-    width: 46px;
-    height: 46px;
+    right: 14px;
+    bottom: 5px;
+    width: 38px;
+    height: 38px;
     border-radius: @r-chip;
     background-color: @brand;
     align-items: center;
@@ -538,8 +540,8 @@
 }
 
 .fab-icon {
-    width: 22px;
-    height: 22px;
+    width: 18px;
+    height: 18px;
 }
 
 /* -------------------------------------------------------------- tab bar */
@@ -565,6 +567,8 @@
     background-color: @surface;
     border-top-width: 1px;
     border-top-color: @line;
+    /* Room for the play button docked at the right end. */
+    padding-right: 60px;
 }
 
 .tab-item {
