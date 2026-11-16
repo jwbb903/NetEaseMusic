@@ -118,7 +118,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(8, 8, 10, 0.3);
+    background-color: rgba(8, 8, 10, 0.44);
     z-index: 1;
     border-radius: 16px;
 }
@@ -131,7 +131,9 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-image: linear-gradient(180deg, rgba(4, 5, 8, 0.04) 0%, rgba(4, 5, 8, 0.32) 52%, rgba(4, 5, 8, 0.82) 100%);
+    /* The song title sits at the TOP of the panel, where a 0.04 stop left it
+     * unreadable over a bright cover. Darken the top instead of the bottom. */
+    background-image: linear-gradient(180deg, rgba(4, 5, 8, 0.52) 0%, rgba(4, 5, 8, 0.42) 46%, rgba(4, 5, 8, 0.86) 100%);
     z-index: 1;
     border-radius: 16px;
 }
