@@ -7,8 +7,13 @@
  * card style (big cover + two title lines) while the page scrolls vertically.
  */
 
-/** Cards per row. 6 * 124 + 5 * 12 + 2 * 16 padding = 836 <= 840 design px. */
-export const GRID_COLUMNS = 6;
+/** Cards per row. 8 * 84 + 7 * 12 + 2 * 16 padding = 788 <= 840 design px.
+ *
+ * Six 124px cards were 836px wide, which forced a 122px cover: with the 38px
+ * title bar and a 48px tab bar only ~186px of height is left, so a row of
+ * 122px covers pushed the title and play-count completely under the tab bar.
+ * 84px covers fit a full row (cover + title + count = 124px) in that band. */
+export const GRID_COLUMNS = 8;
 
 export function chunkRows<T>(items: T[], columns: number = GRID_COLUMNS): T[][] {
     const rows: T[][] = [];
