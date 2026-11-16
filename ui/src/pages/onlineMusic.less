@@ -110,7 +110,8 @@
     right: 0;
     bottom: 0;
     padding-left: 16px;
-    padding-right: 16px;
+    /* Gutter so the floating play button never parks on top of a card title. */
+    padding-right: 74px;
 }
 
 /* ------------------------------------------------------------------ hero */
@@ -124,6 +125,8 @@
     border-radius: @r-hero;
     background-image: linear-gradient(135deg, #0b5f7d 0%, #1f9ab8 55%, #4fd3ef 100%);
     padding: 14px 16px;
+    /* Anchors .hero-cta to the card rather than the scroller. */
+    position: relative;
 }
 
 .hero-kicker {
@@ -152,7 +155,9 @@
     width: 30px;
     height: 30px;
     border-radius: @r-chip;
-    background-color: rgba(255, 255, 255, 0.22);
+    /* Dark scrim, not a white wash: the icon inside is a white PNG, so a light
+     * circle swallowed it. */
+    background-color: rgba(6, 35, 44, 0.42);
     align-items: center;
     justify-content: center;
 }
@@ -556,6 +561,7 @@
     height: 48px;
     align-items: center;
     justify-content: center;
+    position: relative;
 }
 
 .tab-icon {
@@ -566,9 +572,11 @@
 
 .tab-dot {
     position: absolute;
-    top: 4px;
+    top: 3px;
+    left: 50%;
+    margin-left: -2px;
     width: 4px;
-    height: 4px;
+    height: 3px;
     border-radius: @r-chip;
     background-color: @accent;
 }
