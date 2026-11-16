@@ -33,6 +33,13 @@ import { Shell } from 'sixi';
 import { md5Hex, aes128EcbHex } from './neteaseCrypto';
 
 export const EAPI_DOMAIN = 'https://interfacepc.music.163.com';
+
+/** Plain (unencrypted) gateway — only the legacy endpoints need it. */
+export const LEGACY_DOMAIN = 'https://music.163.com';
+
+/** Desktop UA; the legacy endpoints reject the mobile one with `code: -460`. */
+export const LEGACY_USER_AGENT =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
 const EAPI_KEY = 'e82ckenh8dichen8';
 
 /** Android client UA — the eapi gateway rejects the desktop/browser UA. */
@@ -224,6 +231,72 @@ export async function eapiRequest(
         }
     } catch (error) {
         console.warn('[eapi] error:', uri, `after ${Date.now() - startedAt}ms`, String(error));
+        return null;
+    }
+}
+
+/**
+ * POST one **legacy** `music.163.com/api/...` call (no eapi encryption).
+ *
+ * QR login cannot use the eapi gateway: `POST /eapi/login/qrcode/unikey` answers
+ * `{"code":400,"msg":"参数错误"}` for every payload/cookie combination we tried
+ * (type 1 and 3, pc/android/desktop cookies), while the plain legacy endpoint
+ * returns a `unikey` immediately. The response is also where `MUSIC_U` arrives —
+ * as a `Set-Cookie` header on the 803 confirmation — so headers are always
+ * requested here and stashed for `takeResponseCookie()`.
+ */
+export async function legacyRequest(
+    path: string,
+    form: Record<string, string | number | undefined> = {},
+    options: EapiRequestOptions = {}
+): Promise<any> {
+    const startedAt = Date.now();
+    const shellInstance = (Shell as any);
+    if (!shellInstance || typeof shellInstance.httpRequest !== 'function') {
+        console.log('[legacy] Shell.httpRequest unavailable');
+        return null;
+    }
+    const sessionCookie = String(options.cookie || '');
+    const pairs: string[] = [];
+    Object.keys(form).forEach((key) => {
+        const value = form[key];
+        if (value === undefined || value === null) return;
+        pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+    });
+    const url = `${LEGACY_DOMAIN}/api/${path.replace(/^\/api\//, '')}`;
+    console.warn('[legacy] >', path);
+    try {
+        const response = await Promise.race([
+            shellInstance.httpRequest({
+                method: 'POST',
+                url,
+                body: pairs.join('&'),
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    Cookie: sessionCookie || 'os=pc; appver=2.9.7',
+                    'User-Agent': LEGACY_USER_AGENT,
+                    Referer: 'https://music.163.com/'
+                },
+                timeout: options.timeout || 10,
+                connectTimeout: 8,
+                followLocation: true,
+                acceptEncoding: true,
+                includeResponseHeaders: true
+            }),
+            new Promise((_resolve, reject) => {
+                setTimeout(() => reject(new Error('watchdog')), ((options.timeout || 10) * 1000) + 5000);
+            })
+        ]) as any;
+        const body = response && response.body ? String(response.body) : '';
+        const setCookie = normalizeSetCookie(response);
+        if (setCookie) {
+            pendingResponseCookie = mergeCookieStrings(sessionCookie, setCookie);
+        }
+        console.warn('[legacy] <', path, `${Date.now() - startedAt}ms`);
+        if (!body) return null;
+        return JSON.parse(body);
+    } catch (error) {
+        console.warn('[legacy] error:', path, String(error));
         return null;
     }
 }

@@ -139,6 +139,7 @@
                     <text class="mine-name">{{ userDisplayName }}</text>
                     <text class="mine-desc">{{ accountMeta }}</text>
                     <div class="mine-actions">
+                        <text class="mine-action mine-action-primary" @click="openLoginPage">{{ isLoggedIn ? '账号' : '扫码登录' }}</text>
                         <text class="mine-action" @click="openSettingsPage">设置</text>
                         <text class="mine-action" v-if="isLoggedIn" @click="logoutCurrent">退出</text>
                         <text class="mine-action" v-else @click="loginGuest">游客</text>

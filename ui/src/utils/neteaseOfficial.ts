@@ -38,7 +38,7 @@
  *   /login/qr/check        → /api/login/qrcode/client/login
  */
 
-import { eapiRequest, readCookieValue, takeResponseCookie } from './neteaseEapi';
+import { eapiRequest, legacyRequest, readCookieValue, takeResponseCookie } from './neteaseEapi';
 
 export interface OfficialRequestOptions {
     method?: 'GET' | 'POST';
@@ -306,9 +306,14 @@ export async function officialRequest(
 
         // ------------------------------------------------------------ qr login
         case '/login/qr/key': {
-            const result = await call('/api/login/qrcode/unikey', { type: 1 });
-            if (!result || !result.unikey) return null;
-            return { code: 200, data: { code: 200, unikey: String(result.unikey) } };
+            // [NetEaseMusic] Legacy endpoint on purpose: the eapi gateway answers
+            // `code:400 参数错误` for `/eapi/login/qrcode/unikey` (verified with
+            // type 1/3 and pc/android/desktop cookies), while the plain endpoint
+            // hands out a `unikey` right away.
+            const result = await legacyRequest('/api/login/qrcode/unikey', { type: 1 }, { cookie });
+            const unikey = result && (result.unikey || result.data?.unikey);
+            if (!unikey) return null;
+            return { code: 200, data: { code: 200, unikey: String(unikey) } };
         }
         case '/login/qr/create':
             // The QR *image* is rendered locally by utils/qrCode.ts; this keeps the
@@ -321,10 +326,11 @@ export async function officialRequest(
                 }
             };
         case '/login/qr/check': {
-            const result = await call('/api/login/qrcode/client/login', {
-                key: String(params.key || ''),
-                type: 1
-            });
+            const result = await legacyRequest(
+                '/api/login/qrcode/client/login',
+                { key: String(params.key || ''), type: 1 },
+                { cookie }
+            );
             // The 803 confirmation returns MUSIC_U as a `Set-Cookie` header; the
             // transport stashes it for exactly this branch.
             const freshCookie = takeResponseCookie();
