@@ -2,7 +2,7 @@
   "name": "NetEaseMusic",
   "appName": "网易云音乐",
   "appid": "8001749691786668",
-  "version": "1.0.28",
+  "version": "1.0.29",
   "description": "网易云音乐独立版 miniapp",
   "icon": "app_icon.png",
   "quickjs": {

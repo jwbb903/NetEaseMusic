@@ -14,7 +14,7 @@
                              single label that always opened the FIRST artist. The
                              avatar comes from `/artists` and arrives a beat later. -->
                         <div class="artist-row" v-if="songArtists.length">
-                            <text class="artist-row-label">歌手：</text>
+                            <text class="artist-row-label">歌手</text>
                             <div class="artist-chip" v-for="item in visibleArtists" :key="'ar' + item.id" @click="openArtistById(item)">
                                 <image v-if="artistAvatars[item.id]" class="artist-chip-avatar" :src="artistAvatars[item.id]" resize="cover" />
                                 <text class="artist-chip-name">{{ item.name }}</text>
@@ -22,32 +22,24 @@
                             <text class="artist-chip-more" v-if="hiddenArtistCount > 0">+{{ hiddenArtistCount }}</text>
                         </div>
                         <text class="detail-line artist-link" v-else @click="openArtist()">歌手：{{ song.singer }}</text>
-                        <text class="detail-line">专辑：{{ song.album || '未知' }}</text>
-                        <text class="detail-line">时长：{{ formatDuration(song.duration) || '未知' }}</text>
-                        <text class="detail-line">权限：{{ song.vipLabel || '免费' }}</text>
-                        <text class="detail-line" v-if="song.maxQuality">最高音质：{{ song.maxQuality }}</text>
-                        <text class="detail-line" v-if="song.publishTime">发行时间：{{ song.publishTime }}</text>
-                        <text class="detail-line" v-if="song.alias && song.alias.length">别名：{{ song.alias.join(' / ') }}</text>
+                        <!-- [UI] Facts are chips on one wrapped row instead of six
+                             stacked lines: the stacked form pushed the actions
+                             below the 234px fold, so 播放 needed a scroll. -->
+                        <div class="meta-row">
+                            <text class="meta-item">{{ song.album || '未知专辑' }}</text>
+                            <text class="meta-item">{{ formatDuration(song.duration) || '未知' }}</text>
+                            <text class="meta-item">{{ song.vipLabel || '免费' }}</text>
+                            <text class="meta-item" v-if="song.maxQuality">{{ song.maxQuality }}</text>
+                            <text class="meta-item">评论 {{ song.commentCount || 0 }}</text>
+                            <text class="meta-item">{{ song.liked ? '已收藏' : '未收藏' }}</text>
+                        </div>
                     </div>
-                </div>
-            </div>
-
-            <div class="section-card" v-if="song">
-                <text class="section-title">互动</text>
-                <div class="stat-row">
-                    <text class="stat-item">评论 {{ song.commentCount || 0 }}</text>
-                    <text class="stat-item">{{ song.liked ? '已收藏' : '未收藏' }}</text>
-                    <text class="stat-item">{{ song.maxQuality || '标准音质' }}</text>
-                </div>
-            </div>
-
-            <div class="section-card" v-if="song">
-                <text class="section-title">操作</text>
-                <div class="action-row">
-                    <text class="action-btn action-primary" @click="playSong()">播放</text>
-                    <text class="action-btn action-secondary" @click="showQuality()">下载</text>
-                    <text class="action-btn action-third" @click="toggleLike()">{{ song.liked ? '取消收藏' : '收藏歌曲' }}</text>
-                    <text class="action-btn action-third" @click="openFullscreenPlayer">歌词</text>
+                    <div class="action-col">
+                        <text class="action-btn action-primary" @click="playSong()">播放</text>
+                        <text class="action-btn action-secondary" @click="showQuality()">下载</text>
+                        <text class="action-btn action-third" @click="toggleLike()">{{ song.liked ? '取消收藏' : '收藏' }}</text>
+                        <text class="action-btn action-third" @click="openFullscreenPlayer">歌词</text>
+                    </div>
                 </div>
             </div>
 
