@@ -171,7 +171,6 @@
             </div>
         </div>
 
-        <div class="tab-scrim" v-if="activeTab !== 'search'"></div>
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
                 <!-- Always rendered so the icon never shifts when the tab
