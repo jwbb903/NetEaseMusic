@@ -502,6 +502,16 @@ export default defineComponent({
                 this.statusText = '加载失败';
             }
         },
+        /** Hero card: start the daily mix from the top with the whole list queued,
+         *  so "每日推荐" behaves like a station instead of a single song. */
+        playAllRecommended() {
+            const first = this.recommendSongs[0];
+            if (!first) {
+                this.showStatus('暂无推荐歌曲');
+                return;
+            }
+            void this.openSongPage(first, this.recommendSongs);
+        },
         /** FM rows are songs, so they open the song page like any other row —
          *  but with the FM list as the queue plus an endless-queue hook, which is
          *  what makes the radio keep playing past the 12 fetched tracks. */

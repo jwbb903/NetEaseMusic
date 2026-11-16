@@ -16,6 +16,15 @@
         <div :class="feedBodyClass()">
             <!-- 推荐：每日推荐歌曲 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
+                <!-- Editorial lead card: the day's count, then the covers. -->
+                <div class="hero" @click="playAllRecommended()">
+                    <text class="hero-kicker">每日推荐</text>
+                    <text class="hero-number">{{ recommendSongs.length }}</text>
+                    <text class="hero-sub">首为你挑选</text>
+                    <div class="hero-cta">
+                        <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
+                    </div>
+                </div>
                 <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
                     <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
                     <div v-else class="card-cover-empty">
@@ -167,6 +176,7 @@
 
         <div class="tab-bar" v-if="activeTab !== 'search'">
             <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
+                <div class="tab-dot" v-if="activeTab === tab.tab"></div>
                 <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
         </div>

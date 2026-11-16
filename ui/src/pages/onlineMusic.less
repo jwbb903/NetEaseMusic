@@ -1,135 +1,186 @@
 /**
- * [NetEaseMusic] Hub styles.
+ * onlineMusic.less — home / search / mine.
  *
- * Scale source of truth: `喜马拉雅（js debug版）.amr` (appid 8080292001695606,
- * 网易 5.0.01) ships as plain JS, so its style objects are readable. Its
- * layout canvas is the raw 960x266 device surface and its dominant body size
- * is `fontSize: 28px` (3078 occurrences; 26px/24px for secondary, 20px/18px
- * for captions), row height `80px`, icon `40px`.
- *
- * This app runs on a 840x234 canvas (app.js `setViewPort(840)`), which is the
- * same surface at 840/960 = 0.875 scale, so every reference token is multiplied
- * by 0.875: 28->24, 26->22, 24->21, 20->18, 80->70, 40->35.
- *
- * Layout budget: 234 = 40 (top bar) + 150 (content) + 44 (transparent tab bar).
- *
- * Falcon CSS subset: single class selectors only, no flex `gap`, no
- * box-shadow/filter/grid, `border-radius` takes the minimum of a multi-value,
- * and a `height:100%` child of an unresolved-height flex parent collapses to 0
- * (which blacks the page out) — hence the fixed pixel budget above.
+ * Design language (from the reference video): near-black canvas, one cyan
+ * accent doing all the talking, big rounded surfaces, NetEase red reserved for
+ * the play action only. Every colour lives here once so a retune is a single
+ * edit per page.
  */
 
+// ---------------------------------------------------------------- palette
+@bg: #0a0a0c;          // canvas
+@surface: #131316;     // panels
+@card: #1a1a1e;        // cards
+@card-hi: #242429;     // pressed / active card
+@line: rgba(255, 255, 255, 0.07);
+@text: #f2f3f5;
+@text-2: #9ea0a8;
+@text-3: #6e7078;
+@accent: #38c6e4;      // cyan — the accent of the whole app
+@accent-deep: #0e6e8c;
+@brand: #ec4141;       // NetEase red: play FAB + live markers only
+
+// ---------------------------------------------------------------- geometry
+@r-hero: 22px;
+@r-card: 16px;
+@r-chip: 999px;
+
 .container {
-    width: 840px;
-    height: 234px;
-    background-color: #121212;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: @bg;
 }
 
-/* ---------- top bar (48px) ---------- */
-
+/* ------------------------------------------------------------ header bar */
 .feed-bar {
-    height: 36px;
-    padding-left: 16px;
-    padding-right: 16px;
-    display: flex;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    height: 44px;
     flex-direction: row;
     align-items: center;
+    padding-left: 16px;
+    padding-right: 14px;
 }
 
 .feed-title {
-    flex: 1;
-    font-size: 20px;
-    color: #f2f2f2;
+    font-size: 19px;
     font-weight: bold;
+    color: @text;
+    letter-spacing: 0.5px;
 }
 
-/* Feed switcher in the home top bar (每日推荐 / 推荐歌单 / 私人FM). Takes the
-   title's flex slot so the search + refresh icons stay pinned right. */
+/* Segmented switch: pills, active one lifts out of the row. */
 .feed-switch {
-    flex: 1;
-    display: flex;
     flex-direction: row;
     align-items: center;
 }
 
 .feed-seg {
-    height: 26px;
-    line-height: 26px;
-    padding-left: 12px;
-    padding-right: 12px;
+    font-size: 13px;
+    color: @text-2;
+    padding: 6px 14px;
     margin-right: 8px;
-    font-size: 15px;
-    color: #b3b3b3;
-    background-color: #242424;
-    border-radius: 13px;
+    border-radius: @r-chip;
+    background-color: @card;
 }
 
 .feed-seg-active {
-    color: #ffffff;
-    background-color: #ec4141;
+    color: #06232c;
+    background-color: @accent;
     font-weight: bold;
 }
 
 .feed-badge {
-    margin-right: 10px;
-    padding-left: 8px;
-    padding-right: 8px;
-    height: 22px;
-    line-height: 22px;
-    font-size: 13px;
-    color: #f2f2f2;
-    background-color: #242424;
-    border-radius: 13px;
+    font-size: 11px;
+    color: #06232c;
+    background-color: @accent;
+    border-radius: @r-chip;
+    padding: 3px 9px;
+    margin-left: 8px;
 }
 
 .feed-icon {
-    width: 26px;
-    height: 26px;
-    margin-left: 18px;
+    width: 22px;
+    height: 22px;
+    margin-left: 14px;
 }
 
-/* ---------- content (118px) ---------- */
-
+/* ------------------------------------------------------------ body band */
 .feed-body {
-    height: 158px;
+    position: absolute;
+    left: 0;
+    top: 44px;
+    right: 0;
+    bottom: 48px;
 }
 
-/* search tab hides both the top bar and the bottom navigation, so the whole
-   234px band goes to results. */
 .feed-body-full {
-    height: 234px;
+    bottom: 0;
 }
-
-/* 推荐: horizontal rail of 76px covers + one 22px title line */
 
 .card-scroller {
-    width: 840px;
-    height: 158px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
     padding-left: 16px;
-    padding-top: 2px;
-    display: flex;
-    flex-direction: row;
+    padding-right: 16px;
 }
 
+/* ------------------------------------------------------------------ hero */
+/* The "wow" slot: a gradient card that leads the feed and carries the day's
+ * number, so the row reads like an editorial cover instead of a file grid. */
+.hero {
+    width: 204px;
+    height: 122px;
+    margin-right: 16px;
+    margin-top: 11px;
+    border-radius: @r-hero;
+    background-image: linear-gradient(135deg, #0b5f7d 0%, #1f9ab8 55%, #4fd3ef 100%);
+    padding: 14px 16px;
+}
+
+.hero-kicker {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.72);
+    letter-spacing: 1px;
+}
+
+.hero-number {
+    font-size: 34px;
+    font-weight: bold;
+    color: #ffffff;
+    margin-top: 2px;
+}
+
+.hero-sub {
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.78);
+    margin-top: 1px;
+}
+
+.hero-cta {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: @r-chip;
+    background-color: rgba(255, 255, 255, 0.22);
+    align-items: center;
+    justify-content: center;
+}
+
+.hero-cta-icon {
+    width: 16px;
+    height: 16px;
+}
+
+/* ------------------------------------------------------------ cover cards */
 .card {
-    width: 124px;
-    margin-right: 12px;
+    width: 106px;
+    margin-top: 11px;
+    margin-right: 14px;
 }
 
 .card-cover {
-    width: 92px;
-    height: 92px;
-    border-radius: 8px;
-    background-color: #242424;
+    width: 106px;
+    height: 106px;
+    border-radius: @r-card;
+    background-color: @card;
 }
 
 .card-cover-empty {
-    width: 92px;
-    height: 92px;
-    border-radius: 8px;
-    background-color: #242424;
-    display: flex;
-    flex-direction: row;
+    width: 106px;
+    height: 106px;
+    border-radius: @r-card;
+    background-color: @card;
     align-items: center;
     justify-content: center;
 }
@@ -137,424 +188,391 @@
 .card-cover-icon {
     width: 34px;
     height: 34px;
-    opacity: 0.5;
 }
 
 .card-title {
-    margin-top: 4px;
-    font-size: 16px;
-    line-height: 20px;
-    height: 40px;
-    color: #e6e6e6;
-    max-lines: 2;
+    font-size: 12px;
+    color: @text;
+    margin-top: 8px;
+    lines: 1;
     text-overflow: ellipsis;
 }
 
-/* Second line under a card title (playlist track count, FM artist). */
 .card-sub {
-    font-size: 13px;
-    line-height: 16px;
-    color: #8c8c8c;
-    max-lines: 1;
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 2px;
+    lines: 1;
     text-overflow: ellipsis;
 }
 
 .feed-empty {
-    padding-top: 40px;
-    font-size: 15px;
-    color: #7a7a7a;
+    font-size: 13px;
+    color: @text-3;
+    margin-top: 24px;
+    margin-left: 4px;
 }
 
-/* 歌单: 70px rows (reference 80px x 0.875) */
-
+/* ------------------------------------------------------- vertical feed */
 .feed-scroller {
-    width: 840px;
-    height: 150px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
 }
 
 .section-label {
-    padding-left: 16px;
-    padding-top: 6px;
-    padding-bottom: 4px;
-    font-size: 15px;
-    color: #7a7a7a;
-}
-
-.row-item {
-    height: 62px;
-    padding-left: 16px;
-    padding-right: 16px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.row-cover {
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    background-color: #242424;
-}
-
-.row-cover-empty {
-    width: 48px;
-    height: 48px;
-    border-radius: 8px;
-    background-color: #242424;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-}
-
-.row-cover-icon {
-    width: 20px;
-    height: 20px;
-    opacity: 0.5;
-}
-
-.row-cover-round {
-    border-radius: 24px;
-}
-
-.row-meta {
-    flex: 1;
-    margin-left: 14px;
-}
-
-.row-title {
-    font-size: 20px;
-    color: #f2f2f2;
-    height: 22px;
-    max-lines: 1;
-    text-overflow: ellipsis;
-}
-
-.row-desc {
-    font-size: 13px;
-    color: #7a7a7a;
-    height: 18px;
-}
-
-.bottom-gap {
-    height: 44px;
-}
-
-/* 搜索: inline panel */
-
-.search-panel {
-    width: 840px;
-    height: 234px;
-}
-
-.search-head {
-    height: 38px;
-    padding-left: 16px;
-    padding-right: 16px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.search-input {
-    flex: 1;
-    height: 30px;
-    line-height: 30px;
-    padding-left: 14px;
-    padding-right: 14px;
-    font-size: 15px;
-    color: #f2f2f2;
-    background-color: #242424;
-    border-radius: 15px;
-}
-
-.search-icon {
-    width: 22px;
-    height: 22px;
-    margin-left: 16px;
-}
-
-.search-list {
-    width: 840px;
-    height: 196px;
-}
-
-/* mode pills live inside the search head row (the content band is only ~118 px) */.search-mode {
-    height: 26px;
-    line-height: 26px;
-    padding-left: 12px;
-    padding-right: 12px;
-    margin-left: 8px;
-    font-size: 15px;
-    color: #b3b3b3;
-    background-color: #1f1f1f;
-    border-radius: 13px;
-}
-
-.search-mode-active {
-    color: #ffffff;
-    background-color: #ec4141;
-}
-
-/* 我的: identity column + local library column */
-
-.mine-panel {
-    height: 152px;
-    display: flex;
-    flex-direction: row;
-}
-
-.mine-identity {
-    width: 300px;
-    padding-left: 20px;
-    padding-top: 10px;
-}
-
-.mine-avatar {
-    width: 52px;
-    height: 52px;
-    border-radius: 26px;
-    background-color: #242424;
-}
-
-.mine-name {
-    margin-top: 6px;
-    font-size: 20px;
-    color: #f2f2f2;
-    font-weight: bold;
-    height: 24px;
-    max-lines: 1;
-    text-overflow: ellipsis;
-}
-
-.mine-desc {
-    font-size: 13px;
-    color: #7a7a7a;
-    height: 18px;
-    max-lines: 1;
-    text-overflow: ellipsis;
-}
-
-.mine-actions {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    margin-top: 8px;
-}
-
-.mine-action {
-    margin-right: 10px;
-    height: 30px;
-    line-height: 30px;
-    padding-left: 14px;
-    padding-right: 14px;
-    font-size: 15px;
-    color: #f2f2f2;
-    background-color: #242424;
-    border-radius: 15px;
-}
-
-/* Primary action in the "mine" panel: the only way into the QR login page, so
-   it has to read as a button rather than another grey chip. */
-.mine-action-primary {
-    color: #ffffff;
-    background-color: #ec4141;
-}
-
-.mine-local {
-    flex: 1;
-    padding-right: 16px;
-    padding-top: 6px;
-}
-
-.mine-local-head {
-    height: 30px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.mine-local-title {
-    flex: 1;
-    font-size: 17px;
-    color: #f2f2f2;
-    font-weight: bold;
-}
-
-.mine-local-list {
-    height: 116px;
-}
-
-.local-row {
-    height: 46px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-}
-
-.local-name {
-    font-size: 15px;
-    color: #f2f2f2;
-    height: 20px;
-    max-lines: 1;
-    text-overflow: ellipsis;
-}
-
-.local-meta {
-    font-size: 13px;
-    color: #7a7a7a;
-    height: 16px;
-    max-lines: 1;
-    text-overflow: ellipsis;
-}
-
-.local-empty {
-    padding-top: 16px;
-    font-size: 13px;
-    color: #7a7a7a;
-}
-
-/* ---------- floating player button ---------- */
-
-.fab {
-    position: absolute;
-    right: 12px;
-    bottom: 5px;
-    width: 34px;
-    height: 34px;
-    border-radius: 17px;
-    background-color: #ec4141;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-}
-
-.fab-icon {
-    width: 16px;
-    height: 16px;
-}
-
-/* ---------- bottom navigation (68px) ---------- */
-
-/* Transparent: the card rail scrolls underneath, so the bar costs no visual
-   weight. The right 50px is reserved for the floating play button. */
-.tab-bar {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    width: 790px;
-    height: 40px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-.tab-item {
-    flex: 1;
-    height: 40px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-}
-
-.tab-label {
-    font-size: 15px;
-    color: #b3b3b3;
-}
-
-.tab-label-active {
-    color: #ec4141;
-    font-weight: bold;
-}
-
-/* 我的 tab: identity on the left, actions as a right-hand cluster. */
-.mine-actions {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    margin-top: 10px;
-}
-
-/* ---------- search history chips ---------- */
-
-/* Shown in the empty result area, so a repeat search never needs the keyboard. */
-.history-scroller {
-    width: 840px;
-    height: 40px;
-    padding-left: 16px;
-}
-
-.history-chip {
-    height: 30px;
-    line-height: 30px;
-    padding-left: 14px;
-    padding-right: 14px;
-    margin-right: 10px;
     font-size: 14px;
-    color: #d9d9d9;
-    background-color: #242424;
-    border-radius: 15px;
+    font-weight: bold;
+    color: @text;
+    margin-top: 16px;
+    margin-bottom: 10px;
 }
 
-/* ── Home-feed style song grid ───────────────────────────────────────────────
-   The search results used single-column 62px rows, which wasted the wide band.
-   Songs are now laid out like the home feed: big covers in rows of six, with the
-   page scrolling vertically (Falcon has no display:grid / flex-wrap, so the rows
-   are explicit — see utils/listLayout.ts chunkRows()). */
+/* Grid rows: 6 cells across the 840px canvas. */
 .song-row {
-    display: flex;
     flex-direction: row;
-    padding-left: 16px;
-    padding-right: 16px;
-    margin-bottom: 14px;
+    margin-bottom: 6px;
 }
 
 .song-cell {
-    width: 124px;
+    width: 122px;
     margin-right: 12px;
 }
 
 .song-cell-cover {
-    width: 92px;
-    height: 92px;
-    border-radius: 8px;
-    background-color: #242424;
+    width: 122px;
+    height: 122px;
+    border-radius: @r-card;
+    background-color: @card;
 }
 
 .song-cell-cover-empty {
-    width: 92px;
-    height: 92px;
-    border-radius: 8px;
-    background-color: #242424;
-    display: flex;
-    flex-direction: row;
+    width: 122px;
+    height: 122px;
+    border-radius: @r-card;
+    background-color: @card;
     align-items: center;
     justify-content: center;
 }
 
 .song-cell-cover-icon {
-    width: 34px;
-    height: 34px;
-    opacity: 0.5;
+    width: 36px;
+    height: 36px;
 }
 
 .song-cell-title {
-    margin-top: 4px;
-    font-size: 16px;
-    line-height: 20px;
-    height: 20px;
-    color: #e6e6e6;
-    max-lines: 1;
+    font-size: 12px;
+    color: @text;
+    margin-top: 7px;
+    lines: 1;
     text-overflow: ellipsis;
 }
 
 .song-cell-sub {
-    font-size: 13px;
-    line-height: 18px;
-    height: 18px;
-    color: #8f8f8f;
-    max-lines: 1;
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 2px;
+    lines: 1;
     text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------------- search */
+.search-panel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.search-head {
+    height: 46px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.search-input {
+    flex: 1;
+    height: 34px;
+    line-height: 34px;
+    border-radius: @r-chip;
+    background-color: @card;
+    color: @text-3;
+    font-size: 13px;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.search-mode {
+    font-size: 13px;
+    color: @text-2;
+    padding: 6px 13px;
+    margin-left: 8px;
+    border-radius: @r-chip;
+    background-color: @card;
+}
+
+.search-mode-active {
+    color: #06232c;
+    background-color: @accent;
+    font-weight: bold;
+}
+
+.search-icon {
+    width: 22px;
+    height: 22px;
+    margin-left: 12px;
+}
+
+.search-list {
+    position: absolute;
+    left: 0;
+    top: 46px;
+    right: 0;
+    bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+/* Artist results: avatar row with a hairline divider. */
+.row-item {
+    flex-direction: row;
+    align-items: center;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.row-cover {
+    width: 52px;
+    height: 52px;
+    border-radius: @r-card;
+    background-color: @card;
+}
+
+.row-cover-round {
+    border-radius: @r-chip;
+}
+
+.row-cover-empty {
+    align-items: center;
+    justify-content: center;
+    background-color: @card;
+}
+
+.row-cover-icon {
+    width: 24px;
+    height: 24px;
+}
+
+.row-meta {
+    margin-left: 14px;
+}
+
+.row-title {
+    font-size: 15px;
+    color: @text;
+}
+
+.row-desc {
+    font-size: 12px;
+    color: @text-3;
+    margin-top: 3px;
+}
+
+.history-scroller {
+    margin-top: 14px;
+    flex-direction: row;
+}
+
+.history-chip {
+    font-size: 12px;
+    color: @text-2;
+    background-color: @card;
+    border-radius: @r-chip;
+    padding: 7px 14px;
+    margin-right: 8px;
+}
+
+/* ------------------------------------------------------------------ mine */
+.mine-panel {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.mine-identity {
+    margin-top: 12px;
+    border-radius: @r-hero;
+    background-color: @surface;
+    border-width: 1px;
+    border-color: @line;
+    flex-direction: row;
+    align-items: center;
+    padding: 14px 16px;
+}
+
+.mine-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: @r-chip;
+    background-color: @card;
+}
+
+.mine-name {
+    font-size: 16px;
+    font-weight: bold;
+    color: @text;
+    margin-left: 14px;
+}
+
+.mine-desc {
+    font-size: 12px;
+    color: @text-3;
+    margin-left: 10px;
+}
+
+.mine-actions {
+    position: absolute;
+    right: 14px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.mine-action {
+    font-size: 12px;
+    color: @text-2;
+    background-color: @card;
+    border-radius: @r-chip;
+    padding: 7px 13px;
+    margin-left: 8px;
+}
+
+.mine-action-primary {
+    color: #06232c;
+    background-color: @accent;
+    font-weight: bold;
+}
+
+.mine-local {
+    margin-top: 14px;
+    flex: 1;
+}
+
+.mine-local-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.mine-local-title {
+    font-size: 14px;
+    font-weight: bold;
+    color: @text;
+}
+
+.mine-local-list {
+    flex: 1;
+}
+
+.local-row {
+    height: 44px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.local-name {
+    font-size: 13px;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.local-meta {
+    font-size: 11px;
+    color: @text-3;
+    margin-left: 12px;
+}
+
+.local-empty {
+    font-size: 12px;
+    color: @text-3;
+    margin-top: 18px;
+}
+
+.bottom-gap {
+    height: 56px;
+}
+
+/* ------------------------------------------------------------- play FAB */
+.fab {
+    position: absolute;
+    right: 16px;
+    bottom: 62px;
+    width: 46px;
+    height: 46px;
+    border-radius: @r-chip;
+    background-color: @brand;
+    align-items: center;
+    justify-content: center;
+}
+
+.fab-icon {
+    width: 22px;
+    height: 22px;
+}
+
+/* -------------------------------------------------------------- tab bar */
+.tab-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 48px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(10, 10, 12, 0.94);
+    border-top-width: 1px;
+    border-top-color: @line;
+}
+
+.tab-item {
+    flex: 1;
+    height: 48px;
+    align-items: center;
+    justify-content: center;
+}
+
+.tab-dot {
+    position: absolute;
+    top: 7px;
+    width: 4px;
+    height: 4px;
+    border-radius: @r-chip;
+    background-color: @accent;
+}
+
+.tab-label {
+    font-size: 14px;
+    color: @text-2;
+}
+
+.tab-label-active {
+    color: @text;
+    font-weight: bold;
 }
