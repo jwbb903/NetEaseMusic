@@ -10,48 +10,66 @@
  */
 @import '../styles/common.less';
 
+
+
+/* [UI] Same design language as the home page: near-black canvas, 16px cards
+ * with a hairline border, cyan for anything you can press. Type scale drops
+ * one step (the old sheet ran 15–20px, which crowded the 234px canvas). */
+@bg: #0a0a0c;
+@surface: #131316;
+@card: #1a1a1e;
+@line: rgba(255, 255, 255, 0.07);
+@text: #f2f3f5;
+@text-2: #9ea0a8;
+@text-3: #6e7078;
+@accent: #38c6e4;
+@accent-ink: #06232c;
+@brand: #ec4141;
+@pill: 999px;
+
 .container {
     width: 840px;
     height: 234px;
-    background-color: #0d0d0d;
+    background-color: @bg;
     display: flex;
     flex-direction: column;
     position: relative;
 }
 
 .toolbar {
-    height: 58px;
-    padding: 0 10px;
+    height: 46px;
+    padding: 0 16px;
     display: flex;
     flex-direction: row;
     align-items: center;
-    background-color: #1a1a1a;
+    background-color: @bg;
 }
 
 .input-wrap {
     flex: 1;
-    height: 42px;
-    background-color: #242424;
-    border-radius: 999px;
+    height: 34px;
+    background-color: @card;
+    border-radius: @pill;
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 0 10px;
+    padding: 0 14px;
 }
 
 .input-placeholder {
-    font-size: 15px;
-    color: #7a7a7a;
+    font-size: 13px;
+    color: @text-3;
     lines: 1;
 }
 
 .search-confirm {
-    margin-left: 10px;
-    padding: 16px 28px;
-    background-color: #ec4141;
-    color: #ffffff;
-    font-size: 15px;
-    border-radius: 999px;
+    margin-left: 8px;
+    padding: 8px 16px;
+    background-color: @accent;
+    color: @accent-ink;
+    font-size: 13px;
+    font-weight: bold;
+    border-radius: @pill;
 }
 
 .main-scroller {
@@ -59,19 +77,19 @@
 }
 
 .section-card {
-    margin: 7px 10px 0;
-    padding: 10px;
-    background-color: #1a1a1a;
-    border-radius: 15px;
+    margin: 10px 16px 0 16px;
+    padding: 12px;
+    background-color: @surface;
+    border-radius: 18px;
     border-width: 1px;
-    border-color: rgba(202,196,208,0.1);
+    border-color: @line;
 }
 
 .section-title {
-    font-size: 20px;
-    color: #f2f2f2;
+    font-size: 13px;
+    color: @text;
     font-weight: bold;
-    margin-bottom: 7px;
+    margin-bottom: 8px;
 }
 
 .history-tags {
@@ -81,23 +99,23 @@
 }
 
 .history-tag {
-    margin-right: 7px;
-    margin-bottom: 7px;
-    padding: 10px 16px;
-    background-color: #242424;
-    color: #b3b3b3;
-    font-size: 15px;
-    border-radius: 8px;
+    margin-right: 8px;
+    margin-bottom: 8px;
+    padding: 6px 12px;
+    background-color: @card;
+    color: @text-2;
+    font-size: 12px;
+    border-radius: @pill;
 }
 
 .history-clear {
-    padding: 10px 16px;
-    color: #ec4141;
-    font-size: 15px;
+    padding: 6px 12px;
+    color: @text-3;
+    font-size: 12px;
 }
 
 .status-box {
-    padding: 20px;
+    padding: 16px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -105,31 +123,31 @@
 
 .status-text,
 .song-artist {
-    font-size: 15px;
-    color: #b3b3b3;
+    font-size: 12px;
+    color: @text-2;
 }
 
 .song-list,
 .artist-list {
-    padding: 7px 10px 0;
+    padding: 10px 16px 0 16px;
 }
 
 .section-list-title {
-    margin-bottom: 4px;
-    font-size: 20px;
-    color: #f2f2f2;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: @text;
     font-weight: bold;
 }
 
 .song-card,
 .artist-card {
-    min-height: 74px;
-    margin-bottom: 4px;
-    padding: 12px;
-    background-color: #1a1a1a;
-    border-radius: 11px;
+    min-height: 64px;
+    margin-bottom: 6px;
+    padding: 10px;
+    background-color: @surface;
+    border-radius: 16px;
     border-width: 1px;
-    border-color: rgba(202,196,208,0.1);
+    border-color: @line;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -139,15 +157,15 @@
 .song-cover-none,
 .artist-cover,
 .artist-cover-none {
-    width: 52px;
-    height: 52px;
-    border-radius: 8px;
-    background-color: #242424;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background-color: @card;
 }
 
 .artist-cover,
 .artist-cover-none {
-    border-radius: 26px;
+    border-radius: @pill;
 }
 
 .song-cover-none,
@@ -158,13 +176,13 @@
 }
 
 .note-icon {
-    font-size: 15px;
-    color: #7a7a7a;
+    font-size: 12px;
+    color: @text-3;
 }
 
 .song-info {
     flex: 1;
-    margin-left: 10px;
+    margin-left: 12px;
     display: flex;
     flex-direction: column;
 }
@@ -176,21 +194,22 @@
 }
 
 .song-name {
-    font-size: 20px;
-    color: #f2f2f2;
+    font-size: 15px;
+    color: @text;
     lines: 1;
+    text-overflow: ellipsis;
 }
 
 .song-tag {
     margin-left: 6px;
     padding: 2px 6px;
-    font-size: 15px;
-    border-radius: 999px;
+    font-size: 10px;
+    border-radius: @pill;
 }
 
 .vip-tag {
-    background-color: rgba(255,187,51,0.2);
-    color: #ec4141;
+    background-color: rgba(255, 183, 77, 0.18);
+    color: #ffb74d;
 }
 
 .song-ops {
@@ -202,35 +221,38 @@
 .btn-play,
 .btn-dl {
     margin-right: 8px;
-    padding: 9px 16px;
-    border-radius: 999px;
-    font-size: 15px;
-    color: #f2f2f2;
+    padding: 7px 14px;
+    border-radius: @pill;
+    font-size: 12px;
 }
 
+/* Cyan for "play" (the constructive action), a quiet surface for "download". */
 .btn-play {
-    background-color: #ec4141;
+    background-color: @accent;
+    color: @accent-ink;
+    font-weight: bold;
 }
 
 .btn-dl {
-    background-color: #ec4141;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: @text-2;
 }
 
 .artist-open {
-    padding: 8px 12px;
-    border-radius: 999px;
-    background-color: #242424;
-    color: #ec4141;
-    font-size: 15px;
+    padding: 6px 12px;
+    border-radius: @pill;
+    background-color: @card;
+    color: @accent;
+    font-size: 12px;
 }
 
 .load-more {
-    margin-top: 7px;
+    margin-top: 8px;
     text-align: center;
-    font-size: 13px;
-    color: #ec4141;
+    font-size: 12px;
+    color: @accent;
 }
 
 .bottom-gap {
-    height: 44px;
+    height: 56px;
 }
