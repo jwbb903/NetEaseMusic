@@ -1,388 +1,344 @@
-@import '../styles/common.less';
+/**
+ * neteaseSongDetail.less — song page: artwork + facts, actions, comments.
+ *
+ * Same visual language as the home page: near-black canvas, `@surface` cards
+ * with a 20px radius and a hairline border, cyan for anything interactive,
+ * NetEase red only on the single primary action.
+ */
+
+@bg: #0a0a0c;
+@surface: #131316;
+@card: #1a1a1e;
+@line: rgba(255, 255, 255, 0.07);
+@text: #f2f3f5;
+@text-2: #9ea0a8;
+@text-3: #6e7078;
+@accent: #38c6e4;
+@accent-ink: #06232c;
+@brand: #ec4141;
+
+@r-card: 20px;
+@r-chip: 999px;
 
 .container {
-    width: 840px;
-    height: 234px;
-    background-color: #0d0d0d;
-    display: flex;
-    flex-direction: column;
-}
-
-.main-scroller {
-    flex: 1;
-}
-
-.status-box {
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.bottom-gap {
-    height: 44px;
-}
-
-.comment-header {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.comment-body {
-    /* Same reason as .detail-lines: explicit width, not flex: 1. */
-    width: 660px;
-    display: flex;
-    flex-direction: column;
-}
-
-.action-row {
-    display: flex;
-    flex-direction: row;
-}
-
-.song-head {
-    display: flex;
-    flex-direction: row;
-}
-
-.main-scroller {
-    flex: 1;
-}
-
-.section-card {
-    margin: 7px 10px 0;
-    padding: 10px;
-    background-color: #1a1a1a;
-    border-radius: 15px;
-    border-width: 1px;
-    border-color: rgba(202,196,208,0.1);
-}
-
-.section-title {
-    font-size: 20px;
-    color: #f2f2f2;
-    font-weight: bold;
-    margin-bottom: 7px;
-}
-
-.song-head {
-    display: flex;
-    flex-direction: row;
-}
-
-.detail-cover {
-    width: 108px;
-    height: 108px;
-    border-radius: 8px;
-    background-color: #242424;
-}
-
-/* [FIXED] `flex: 1` inside a row does NOT distribute the free space on this
- * runtime: the column measured 0 px wide, so the song name rendered as a single
- * character and the artist/album lines were invisible (device capture: only a
- * 21x23 px glyph next to the 123 px cover). Row children need an explicit width;
- * 840 - 2*10 (card margin) - 2*10 (card padding) - 108 (cover) - 10 (gap) = 682. */
-.detail-lines {
-    width: 682px;
-    margin-left: 10px;
-    display: flex;
-    flex-direction: column;
-}
-
-.detail-name {
-    font-size: 20px;
-    color: #f2f2f2;
-    font-weight: bold;
-}
-
-.detail-line,
-.status-text {
-    margin-top: 4px;
-    font-size: 15px;
-    color: #b3b3b3;
-}
-
-.artist-link {
-    color: #ec4141;
-}
-
-/* Several artists: one tappable chip each. Kept on a single row — Falcon has no
-   flex-wrap, and a duet rarely exceeds three names. */
-.artist-row {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    margin-top: 2px;
-}
-
-.artist-row-label {
-    font-size: 13px;
-    color: #b3b3b3;
-}
-
-.artist-chip {
-    height: 26px;
-    line-height: 26px;
-    padding-left: 10px;
-    padding-right: 10px;
-    margin-right: 6px;
-    font-size: 13px;
-    color: #ec4141;
-    background-color: #2a2a2a;
-    border-radius: 13px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-}
-
-/* Chip with a picture: tighten the left padding so the avatar sits flush. */
-.artist-chip-avatar {
-    width: 20px;
-    height: 20px;
-    border-radius: 10px;
-    margin-right: 6px;
-}
-
-.artist-chip-name {
-    font-size: 13px;
-    color: #ec4141;
-}
-
-.action-row {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    padding-top: 4px;
-    padding-bottom: 4px;
-}
-
-.action-btn {
-    height: 34px;
-    line-height: 34px;
-    padding-left: 18px;
-    padding-right: 18px;
-    margin-right: 14px;
-    border-radius: 17px;
-    font-size: 15px;
-    color: #ffffff;
-}
-
-.action-primary {
-    background-color: #ec4141;
-}
-
-/* Falcon has no flex `gap`, and collapsing every accent onto one hue made
-   this control red-on-red (invisible label). Primary stays red; the rest are
-   neutral pills so the row reads as one action + three alternatives. */
-.action-secondary {
-    color: #f2f2f2;
-    background-color: #242424;
-}
-
-.action-third {
-    color: #f2f2f2;
-    background-color: #242424;
-}
-
-.status-box {
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-.bottom-gap {
-    height: 44px;
-}
-
-.modal-mask {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(16,20,24,0.72);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    background-color: @bg;
 }
 
-.modal-card {
-    width: 300px;
-    background-color: #1a1a1a;
-    border-radius: 12px;
-    padding: 8px;
+.main-scroller {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 12px 16px 0 16px;
+}
+
+.status-box {
+    padding: 10px 0;
+}
+
+.status-text {
+    font-size: 12px;
+    color: @text-3;
+}
+
+/* ------------------------------------------------------------------ card */
+.section-card {
+    background-color: @surface;
+    border-radius: @r-card;
     border-width: 1px;
-    border-style: solid;
-    border-color: rgba(202,196,208,0.1);
-    borderStyle: solid;
+    border-color: @line;
+    padding: 16px;
+    margin-bottom: 12px;
 }
 
-.modal-title {
-    font-size: 17px;
-    color: #f2f2f2;
-    text-align: center;
-    margin-bottom: 6px;
+.song-head {
+    flex-direction: row;
 }
 
-.quality-scroll {
-    max-height: 96px;
-    maxHeight: 96px;
+/* Artwork is the anchor of the page — big, rounded, no border. */
+.detail-cover {
+    width: 148px;
+    height: 148px;
+    border-radius: 18px;
+    background-color: @card;
 }
 
-.quality-item {
-    height: 32px;
-    margin-bottom: 3px;
-    background-color: #242424;
-    border-radius: 8px;
-    display: flex;
+.detail-lines {
+    flex: 1;
+    margin-left: 18px;
+}
+
+.detail-name {
+    font-size: 22px;
+    font-weight: bold;
+    color: @text;
+    lines: 2;
+    text-overflow: ellipsis;
+}
+
+.detail-line {
+    font-size: 12px;
+    color: @text-3;
+    margin-top: 5px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.artist-link {
+    color: @accent;
+}
+
+/* --------------------------------------------------------------- artists */
+.artist-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.artist-row-label {
+    font-size: 12px;
+    color: @text-3;
+    margin-right: 6px;
+}
+
+.artist-chip {
     flex-direction: row;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 10px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-radius: @r-chip;
+    padding: 4px 11px 4px 4px;
+    margin-right: 8px;
+    margin-top: 4px;
 }
 
-.quality-label {
-    font-size: 15px;
-    color: #f2f2f2;
+.artist-chip-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: @r-chip;
+    background-color: @card;
+    margin-right: 6px;
 }
 
-.quality-size {
-    font-size: 15px;
-    color: #9c9c9c;
+.artist-chip-name {
+    font-size: 12px;
+    color: @text-2;
 }
 
-.modal-close {
+.artist-chip-more {
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 4px;
+}
+
+/* --------------------------------------------------------------- section */
+.section-title {
+    font-size: 13px;
+    font-weight: bold;
+    color: @text;
+    letter-spacing: 0.5px;
+}
+
+/* Stats as pills instead of a text sentence. */
+.stat-row {
+    flex-direction: row;
+    flex-wrap: wrap;
     margin-top: 10px;
-    text-align: center;
-    font-size: 15px;
-    color: #9c9c9c;
-    padding: 8px;
 }
 
+.stat-item {
+    font-size: 12px;
+    color: @text-2;
+    background-color: @card;
+    border-radius: @r-chip;
+    padding: 6px 12px;
+    margin-right: 8px;
+    margin-top: 4px;
+}
+
+/* --------------------------------------------------------------- actions */
+.action-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.action-btn {
+    font-size: 13px;
+    border-radius: @r-chip;
+    padding: 9px 20px;
+    margin-right: 10px;
+    margin-top: 4px;
+}
+
+.action-primary {
+    color: #ffffff;
+    background-color: @brand;
+    font-weight: bold;
+}
+
+.action-secondary {
+    color: @accent-ink;
+    background-color: @accent;
+    font-weight: bold;
+}
+
+.action-third {
+    color: @text-2;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* -------------------------------------------------------------- comments */
 .comment-header {
-    display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
 }
 
 .comment-total {
-    font-size: 13px;
-    color: #9c9c9c;
+    font-size: 12px;
+    color: @text-3;
 }
 
 .comment-item {
-    padding: 7px 0;
-    border-bottom-width: 1px;
-    border-bottom-color: rgba(255,255,255,0.12);
-    display: flex;
     flex-direction: row;
+    padding: 12px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
 }
 
 .comment-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
-    margin-right: 10px;
-    background-color: #242424;
+    width: 36px;
+    height: 36px;
+    border-radius: @r-chip;
+    background-color: @card;
 }
 
 .comment-body {
     flex: 1;
-    display: flex;
-    flex-direction: column;
+    margin-left: 12px;
 }
 
 .comment-top {
-    display: flex;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
 }
 
 .comment-user {
-    font-size: 15px;
-    color: #ec4141;
-    font-weight: bold;
+    font-size: 13px;
+    color: @text;
 }
 
-.comment-like,
-.comment-time {
-    font-size: 13px;
-    color: #9c9c9c;
+.comment-like {
+    font-size: 11px;
+    color: @text-3;
 }
 
 .comment-like-active {
-    color: #ec4141;
-}
-
-.comment-actions {
-    margin-top: 4px;
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.comment-floor {
-    padding: 4px 8px;
-    border-radius: 999px;
-    background-color: #242424;
-    color: #ec4141;
-    font-size: 13px;
+    color: @accent;
 }
 
 .comment-content {
-    font-size: 15px;
-    color: #f2f2f2;
-    line-height: 20px;
-    lineHeight: 20px;
+    font-size: 13px;
+    color: @text-2;
+    line-height: 19px;
+    margin-top: 4px;
+    lines: 3;
+    text-overflow: ellipsis;
+}
+
+.comment-actions {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.comment-time {
+    font-size: 11px;
+    color: @text-3;
+    margin-right: 12px;
+}
+
+.comment-floor {
+    font-size: 11px;
+    color: @text-3;
 }
 
 .load-more-row {
-    height: 44px;
-    margin-top: 7px;
-    border-radius: 999px;
-    background-color: #242424;
-    display: flex;
+    align-items: center;
+    padding: 14px 0 6px 0;
+}
+
+.load-more-text {
+    font-size: 12px;
+    color: @accent;
+}
+
+.bottom-gap {
+    height: 56px;
+}
+
+/* ----------------------------------------------------------------- modal */
+.modal-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.68);
     align-items: center;
     justify-content: center;
 }
 
-.load-more-text {
-    font-size: 13px;
-    color: #ec4141;
-    font-weight: bold;
+.modal-card {
+    width: 320px;
+    background-color: #17171b;
+    border-radius: @r-card;
+    border-width: 1px;
+    border-color: @line;
+    padding: 18px;
 }
 
-/* Compact interaction strip: the v1 song detail payload has no share/like
-   counters, so showing them as 0 read as broken. Only real values are kept. */
-.stat-row {
-    display: flex;
+.modal-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+    margin-bottom: 10px;
+}
+
+.quality-scroll {
+    max-height: 150px;
+}
+
+.quality-item {
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-top: 4px;
-    padding-bottom: 6px;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
 }
 
-.stat-item {
-    margin-right: 18px;
-    font-size: 15px;
-    color: #b3b3b3;
-}
-
-/* Overflow marker for songs credited to more than three artists (see
-   `visibleArtists`). Plain text, no chip background, so the row keeps its height. */
-.artist-chip-more {
-    height: 26px;
-    line-height: 26px;
-    padding-left: 4px;
-    padding-right: 4px;
+.quality-label {
     font-size: 13px;
-    color: #b3b3b3;
+    color: @text;
+}
+
+.quality-size {
+    font-size: 11px;
+    color: @text-3;
+}
+
+.modal-close {
+    font-size: 13px;
+    color: @text-2;
+    text-align: center;
+    margin-top: 12px;
 }
