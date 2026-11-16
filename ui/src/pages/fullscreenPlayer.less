@@ -32,15 +32,36 @@
 
 @import '../styles/common.less';
 
-@panel-background: #1f1f1f;
+/* ==========================================================================
+ * [UI] Design layer — 2024 refresh
+ *
+ * Same class names and the same 840x234 geometry budget as the recovered
+ * stylesheet (the appendix at the bottom still records the original values),
+ * but a new visual language: near-black surfaces, one cyan accent carrying
+ * progress/active states, NetEase red reserved for the single primary action.
+ *
+ * Height budget (Falcon ignores box-sizing, so it is subtracted by hand):
+ *   234 - 6*2 (page padding)  = 222  -> .ultra-shell
+ *   222 - 6*2 (shell padding) = 210  -> panels
+ * ========================================================================== */
+
+@bg: #0a0a0c;
+@surface: #131316;
+@panel: #101014;
+@line: rgba(255, 255, 255, 0.08);
+@text: #f2f3f5;
+@text-2: rgba(255, 255, 255, 0.72);
+@accent: #38c6e4;
+@accent-hi: #6ee8f3;
+@brand: #ec4141;
 
 .player-fullscreen-page {
-    width: @screen-width;
-    height: @screen-height;
-    background-color: @bg-deep;
+    width: 840px;
+    height: 234px;
+    background-color: @bg;
     position: relative;
     overflow: hidden;
-    padding: 8px;
+    padding: 6px 8px;
 }
 
 .fullscreen-top-mask {
@@ -48,33 +69,35 @@
     top: 0;
     left: 0;
     right: 0;
+    height: 24px;
     z-index: 6;
-    height: 28px;
 }
 
 .ultra-shell {
     width: 100%;
-    height: 234px;
-    border-radius: 14px;
-    background-color: @panel-background;
+    height: 222px;
+    border-radius: 20px;
+    background-color: @surface;
     border-width: 0;
-    padding: 10px 10px 10px 10px;
+    padding: 6px;
     display: flex;
     flex-direction: row;
+    overflow: hidden;
 }
 
+/* ------------------------------------------------------------ left panel */
 .left-panel {
-    width: 304px;
+    width: 300px;
     position: relative;
-    margin-right: 12px;
+    margin-right: 10px;
 }
 
 .left-panel-shell {
     width: 100%;
-    height: 234px;
+    height: 210px;
     position: relative;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .left-panel-cover {
@@ -84,9 +107,9 @@
     right: 0;
     bottom: 0;
     width: 100%;
-    height: 234px;
+    height: 210px;
     z-index: 0;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .left-panel-overlay {
@@ -95,58 +118,63 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(11,14,24,0.4);
+    background-color: rgba(8, 8, 10, 0.3);
     z-index: 1;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
+/* Bottom-weighted scrim: keeps the artwork legible while guaranteeing contrast
+ * for the title/controls that sit on top of it. */
 .left-panel-contrast-mask {
     position: absolute;
     top: 0;
     left: 0;
     right: 0;
     bottom: 0;
-    background-image: linear-gradient(180deg, rgba(6, 8, 14, 0.1), rgba(6, 8, 14, 0.6));
+    background-image: linear-gradient(180deg, rgba(4, 5, 8, 0.04) 0%, rgba(4, 5, 8, 0.32) 52%, rgba(4, 5, 8, 0.82) 100%);
     z-index: 1;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .left-panel-content {
     position: relative;
     z-index: 3;
     width: 100%;
-    height: 234px;
-    padding: 14px 14px 10px 14px;
+    height: 210px;
+    padding: 12px 14px 10px 14px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .song-title {
     margin-top: 0;
-    font-size: 15px;
+    font-size: 16px;
+    font-weight: bold;
     color: #ffffff;
     lines: 1;
+    text-overflow: ellipsis;
 }
 
 .artist-name {
     margin-top: 3px;
     font-size: 11px;
-    color: rgba(255,255,255,0.78);
+    color: @text-2;
     lines: 1;
+    text-overflow: ellipsis;
 }
 
 .error-text {
     margin-top: 4px;
     font-size: 10px;
-    color: #ec4141;
+    color: @brand;
     lines: 1;
 }
 
 .progress-container {
     width: 100%;
-    margin-top: 12px;
+    margin-top: 10px;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -154,26 +182,27 @@
 
 .time-text {
     font-size: 10px;
-    color: #7a7a7a;
+    color: rgba(255, 255, 255, 0.55);
 }
 
 .track-bar {
     flex: 1;
-    height: 4px;
-    margin: 0 8px;
-    background-color: #242424;
+    height: 3px;
+    margin: 0 8px 0 8px;
+    background-color: rgba(255, 255, 255, 0.16);
     border-radius: 2px;
     overflow: hidden;
 }
 
 .track-fill {
-    height: 4px;
-    background-color: #ec4141;
+    height: 3px;
+    border-radius: 2px;
+    background-image: linear-gradient(90deg, @accent 0%, @accent-hi 100%);
 }
 
 .action-buttons {
     width: 100%;
-    margin-top: 10px;
+    margin-top: 8px;
     display: flex;
     flex-direction: row;
     justify-content: space-between;
@@ -181,23 +210,24 @@
 }
 
 .icon-btn {
-    width: 48px;
-    height: 48px;
-    border-radius: 24px;
-    background-color: rgba(255,255,255,0.1);
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background-color: rgba(255, 255, 255, 0.1);
     align-items: center;
     justify-content: center;
 }
 
+/* The one saturated surface on the screen. */
 .icon-btn-main {
-    width: 54px;
-    height: 54px;
-    border-radius: 27px;
-    background-color: rgba(255,255,255,0.16);
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background-color: @brand;
 }
 
 .mode-actions {
-    margin-top: 8px;
+    margin-top: 6px;
     width: 100%;
     display: flex;
     flex-direction: row;
@@ -206,49 +236,47 @@
 }
 
 .mode-inline {
-    margin: 0 8px;
-    width: 34px;
-    height: 34px;
-    border-radius: 17px;
-    background-color: rgba(255,255,255,0.1);
+    margin: 0 6px 0 6px;
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background-color: rgba(255, 255, 255, 0.08);
     align-items: center;
     justify-content: center;
 }
 
 .mode-inline-active {
-    background-color: rgba(255,100,60,0.3);
+    background-color: rgba(56, 198, 228, 0.26);
 }
 
 .control-icon {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
 }
 
 .control-icon-main {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
 }
 
 .control-icon-small {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
 }
 
+/* ----------------------------------------------------------- right panel */
 .right-panel {
     flex: 1;
     position: relative;
-    border-left-width: 1px;
-    border-left-style: solid;
-    border-left-color: rgba(255,255,255,0.08);
-    padding-left: 16px;
+    padding-left: 10px;
 }
 
 .right-panel-shell {
     width: 100%;
-    height: 234px;
+    height: 210px;
     position: relative;
     overflow: hidden;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .right-panel-overlay {
@@ -257,20 +285,20 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(11,14,24,0.82);
-    border-radius: 14px;
+    background-color: @panel;
+    border-radius: 16px;
     z-index: 0;
 }
 
 .lyrics-center-shell {
     width: 100%;
-    height: 234px;
+    height: 210px;
     position: relative;
     overflow: hidden;
     display: flex;
     align-items: center;
     z-index: 1;
-    border-radius: 14px;
+    border-radius: 16px;
 }
 
 .lyrics-wrapper {
@@ -280,13 +308,13 @@
     width: 100%;
     transition-property: transform;
     transition-duration: 480ms;
-    transition-timing-function: cubic-bezier(0.25,1.18,0.4,1);
+    transition-timing-function: cubic-bezier(0.25, 1.18, 0.4, 1);
 }
 
 .lyric-item {
     width: 100%;
-    min-height: 68px;
-    padding: 5px 14px 5px 14px;
+    min-height: 62px;
+    padding: 4px 16px 4px 16px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -294,14 +322,17 @@
     overflow: hidden;
     opacity: 0.16;
     transform: scale(0.96);
-    transition-property: opacity,transform;
+    transition-property: opacity, transform;
     transition-duration: 280ms;
     transition-timing-function: ease-out;
 }
 
+/* Soft accent band behind the line being sung — reads as a highlight without
+ * needing box-shadow (which Falcon drops). */
 .lyric-item-active {
     opacity: 1;
     transform: scale(1);
+    background-image: linear-gradient(90deg, rgba(56, 198, 228, 0) 0%, rgba(56, 198, 228, 0.1) 50%, rgba(56, 198, 228, 0) 100%);
 }
 
 .lyric-item-lift {
@@ -335,7 +366,7 @@
 .lyric-line {
     font-size: 17px;
     line-height: 23px;
-    color: rgba(255,255,255,0.58);
+    color: rgba(255, 255, 255, 0.52);
     text-align: center;
     width: 100%;
     margin-bottom: 2px;
@@ -345,7 +376,7 @@
 .lyric-line-active {
     font-size: 24px;
     line-height: 32px;
-    color: #f2f2f2;
+    color: #ffffff;
     font-weight: bold;
     opacity: 1;
     lines: 2;
@@ -359,51 +390,43 @@
     overflow: visible;
 }
 
-/* [FIXED] A nowrap run of Latin characters. Each character inside keeps its own
- * per-character timing (the original animation), but the run may not break in
- * the middle of a word because Falcon has no `word-break`/`white-space`. */
-.lyric-word-group {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow: visible;
-}
-
+/* Karaoke sweep: dim white -> white -> accent on the syllable being sung.
+ * `opacity` is written inline by getWordStyle(), so colour is all this sets. */
 .lyric-word {
     margin: 0;
     padding: 0;
-    /* NetEase karaoke: unsung characters stay dim white, sung ones brighten.
-       Red is reserved for branding/controls, never for the lyric text itself. */
-    color: #f2f2f2;
-    opacity: 0.45;
-    transition-property: opacity,transform;
+    color: #ffffff;
+    transition-property: opacity, transform;
     transition-duration: 150ms;
     transition-timing-function: ease-out;
 }
 
 .lyric-word-complete {
+    color: #ffffff;
     opacity: 0.92;
 }
 
 .lyric-word-current {
+    color: @accent-hi;
     opacity: 1;
 }
 
 .lyric-translation {
     margin-top: 2px;
-    font-size: 14px;
-    line-height: 19px;
-    color: rgba(255,255,255,0.46);
+    font-size: 13px;
+    line-height: 18px;
+    color: rgba(255, 255, 255, 0.42);
     text-align: center;
     width: 100%;
     lines: 1;
 }
 
 .lyric-translation-active {
-    color: rgba(255,248,236,0.66);
+    color: rgba(255, 255, 255, 0.62);
     opacity: 1;
 }
 
+/* -------------------------------------------------------------- playlist */
 .playlist-container {
     position: absolute;
     top: 0;
@@ -413,14 +436,16 @@
     z-index: 2;
     display: flex;
     flex-direction: column;
-    padding: 16px;
+    height: 210px;
+    padding: 14px 16px 14px 16px;
+    overflow: hidden;
 }
 
 .playlist-title {
     font-size: 14px;
-    color: #f2f2f2;
+    color: @text;
     font-weight: bold;
-    margin-bottom: 12px;
+    margin-bottom: 10px;
 }
 
 .playlist-scroll {
@@ -431,25 +456,26 @@
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 10px 0;
+    padding: 9px 0 9px 0;
     border-bottom-width: 1px;
-    border-bottom-color: rgba(255,255,255,0.1);
+    border-bottom-color: @line;
 }
 
 .playlist-item-name {
     flex: 1;
     font-size: 13px;
-    color: #f2f2f2;
+    color: @text;
     lines: 1;
 }
 
 .playlist-item-name-active {
-    color: #ec4141;
+    color: @accent;
+    font-weight: bold;
 }
 
 .playlist-item-artist {
     font-size: 11px;
-    color: rgba(255,255,255,0.6);
+    color: rgba(255, 255, 255, 0.5);
     lines: 1;
     margin-left: 10px;
     max-width: 120px;
@@ -526,53 +552,3 @@
  * playlist-item-name-active: color #ec4141
  * playlist-item-artist:   fontSize 11px; color rgba(255,255,255,0.6); lines 1; marginLeft 10px; maxWidth 120px
  * ========================================================================== */
-/* ============================================================
-   [UI] Fit the player inside the 840 x 234 strip.
-
-   The recovered layout pinned `.ultra-shell` and `.left-panel-shell`
-   to `height: 234px`, but the page itself is 234px tall and already
-   spends 8px of padding top and bottom. The result was a 16px
-   overflow that clipped the bottom rounded corners and pushed the
-   mode row off-screen.
-
-   Height budget: 234 - 6*2 (page padding) = 222  ->  shell 222
-                  222 - 6*2 (shell padding) = 210  ->  panels 210
-   Falcon does not honour box-sizing, so the padding has to be
-   subtracted by hand.
-   ============================================================ */
-
-.player-fullscreen-page {
-    padding: 6px 8px;
-}
-
-.ultra-shell {
-    height: 222px;
-    padding: 6px;
-    border-radius: 16px;
-    overflow: hidden;
-}
-
-.left-panel {
-    width: 300px;
-    margin-right: 10px;
-}
-
-.left-panel-shell {
-    height: 210px;
-    border-radius: 14px;
-}
-
-.right-panel-shell {
-    height: 210px;
-    border-radius: 14px;
-}
-
-.lyrics-center-shell {
-    height: 210px;
-    overflow: hidden;
-}
-
-.playlist-container {
-    height: 210px;
-    overflow: hidden;
-}
