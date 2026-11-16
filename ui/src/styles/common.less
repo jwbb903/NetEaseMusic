@@ -21,20 +21,31 @@
 @text-tertiary:  #8a8c94;
 @text-muted:     #6e7078;
 
-/* 强调色 */
-@accent-primary:      #ec4141;
-@accent-primary-soft: rgba(236, 65, 65, 0.18);
-@accent-primary-glow: rgba(236, 65, 65, 0.30);
-@accent-success:      #ec4141;
+/* 强调色
+ *
+ * One accent does the talking: cyan marks everything interactive (links, active
+ * tabs, primary buttons, the karaoke sweep). NetEase red is demoted to a brand
+ * token used only for the play action, so a screen never has two "primary"
+ * colours fighting for attention.
+ */
+@accent-primary:      #38c6e4;
+@accent-ink:          #06232c;   /* text drawn on top of the accent */
+@accent-primary-soft: rgba(56, 198, 228, 0.16);
+@accent-primary-glow: rgba(56, 198, 228, 0.30);
+@accent-success:      #4fd3ef;
 @accent-danger:       #ec4141;
 @accent-warning:      #ffb74d;
-@accent-info:         #5ba8ff;
-@accent-lyric:        #ec4141;
+@accent-info:         #38c6e4;
+@accent-lyric:        #4fd3ef;
+
+/* 品牌色（仅播放动作/品牌标记） */
+@brand-red:      #ec4141;
+@brand-red-soft: rgba(236, 65, 65, 0.18);
 
 /* 边框 */
 @border-color: rgba(255, 255, 255, 0.08);
-@border-light: rgba(255, 255, 255, 0.08);
-@border-glow:  #ec4141;
+@border-light: rgba(255, 255, 255, 0.06);
+@border-glow:  #38c6e4;
 
 /* 尺寸 & 间距 */
 @header-height: 39px;
