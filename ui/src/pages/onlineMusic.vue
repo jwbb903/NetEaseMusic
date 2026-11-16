@@ -115,7 +115,12 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <text class="feed-empty" v-if="searchSongs.length === 0">{{ searchLoading ? '搜索中...' : (searchKeyword ? '没有找到歌曲' : '点上方输入框开始搜索') }}</text>
+                    <!-- [UI] Card-style empty state: a bare grey line on black read
+                         as a broken page. The hint lives in a surface card. -->
+                    <div class="search-hint" v-if="searchSongs.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌曲' : '搜点什么') }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试，或点下方历史记录' : '点上方输入框，用键盘输入歌名或歌手' }}</text>
+                    </div>
                     <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
@@ -134,7 +139,10 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <text class="feed-empty" v-if="searchArtists.length === 0">{{ searchLoading ? '搜索中...' : (searchKeyword ? '没有找到歌手' : '点上方输入框开始搜索') }}</text>
+                    <div class="search-hint" v-if="searchArtists.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌手' : '搜点什么') }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试' : '点上方输入框，用键盘输入歌手名' }}</text>
+                    </div>
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
                     </scroller>
