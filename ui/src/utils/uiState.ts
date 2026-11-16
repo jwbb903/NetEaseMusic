@@ -23,11 +23,13 @@ export function takePendingTab(): HubTab | null {
 }
 
 /** Bottom-bar destinations, shared by every page that renders the bar. */
-export const HUB_TABS: Array<{ tab: HubTab; label: string }> = [
-    { tab: 'daily', label: '推荐' },
-    { tab: 'playlists', label: '歌单' },
-    { tab: 'search', label: '搜索' },
-    { tab: 'mine', label: '我的' }
+/** `icon` is resolved in the page (Falcon only rewrites `require()` calls that
+ *  sit in a .vue template, so the mapping lives there and this stays plain data). */
+export const HUB_TABS: Array<{ tab: HubTab; label: string; icon: string }> = [
+    { tab: 'daily', label: '推荐', icon: 'music' },
+    { tab: 'playlists', label: '歌单', icon: 'queue_music' },
+    { tab: 'search', label: '搜索', icon: 'search' },
+    { tab: 'mine', label: '我的', icon: 'account_circle' }
 ];
 
 export function goHub(tab: HubTab) {
