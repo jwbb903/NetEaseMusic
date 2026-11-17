@@ -789,6 +789,10 @@ class MusicPlayerService {
             if (this.state.isPlaying) {
                 this.startProgressTimer();
                 this.reconcileBackgroundAdvance();
+                // The native next-track queue belongs to the previous JS
+                // context, so rebuild it — otherwise auto-advance stalls at the
+                // end of the current track after a restore.
+                void this.refreshBackgroundQueue();
             }
             mpLog('[MP] restore', JSON.stringify({
                 track: String(track.name || '').substring(0, 24),
