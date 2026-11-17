@@ -613,18 +613,21 @@ export default defineComponent({
                     this.recommendSongs = loggedIn
                         ? await getRecommendSongs(30)
                         : await getFallbackSongs(30);
-                } else if (mode === 'playlists' && this.recommendPlaylists.length === 0) {
+                } else if (mode === 'playlists') {
                     // One source for every page so the offset stays meaningful.
-                    // `/personalized` is the public feed (works logged out) and
-                    // supports `offset`; `/recommend/resource` is a fixed block
-                    // and cannot be paged, which is why the tab used to stop at
-                    // a dozen cards.
-                    this.playlistOffset = 0;
-                    this.playlistHasMore = true;
-                    const first = await getPlaylistSquarePage(0, PLAYLIST_PAGE_SIZE);
-                    this.recommendPlaylists = first.items;
-                    this.playlistOffset = first.items.length;
-                    this.playlistHasMore = first.items.length >= PLAYLIST_PAGE_SIZE;
+                    // `mounted()` already filled the list from the personalised
+                    // home block, so adopt that as page 0 instead of fetching a
+                    // second, unrelated first page (which made the offset and the
+                    // rendered length disagree).
+                    if (this.recommendPlaylists.length === 0) {
+                        const first = await getPlaylistSquarePage(0, PLAYLIST_PAGE_SIZE);
+                        this.recommendPlaylists = first.items;
+                        this.playlistOffset = first.items.length;
+                        this.playlistHasMore = first.items.length >= PLAYLIST_PAGE_SIZE;
+                    } else if (this.playlistOffset === 0) {
+                        this.playlistOffset = this.recommendPlaylists.length;
+                        this.playlistHasMore = true;
+                    }
                 } else if (mode === 'fm' && this.fmSongs.length === 0) {
                     this.fmSongs = await getPersonalFmSongs(12);
                 }
