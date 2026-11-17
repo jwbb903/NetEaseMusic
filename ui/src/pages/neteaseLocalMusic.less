@@ -1,5 +1,18 @@
 @import '../styles/common.less';
 
+// Local aliases so the page reads like the rest of the redesigned screens
+// (onlineMusic.less declares the same names). `common.less` uses the long
+// `@bg-*` / `@text-*` spellings.
+@surface: @bg-secondary;
+@card:    @bg-card;
+@line:    @border-color;
+@text:    @text-primary;
+@text-2:  @text-secondary;
+@text-3:  @text-tertiary;
+@accent:  @accent-primary;
+@r-chip:  @radius-pill;
+@r-card:  @radius-md;
+
 .container {
     width: @screen-width;
     height: @screen-height;
