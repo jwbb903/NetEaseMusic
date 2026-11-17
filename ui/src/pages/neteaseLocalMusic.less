@@ -1,0 +1,135 @@
+@import '../styles/common.less';
+
+.container {
+    width: @screen-width;
+    height: @screen-height;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------------------------------------------------------------- top bar */
+/* One 34px row: the 234px band cannot afford a title block plus a tab bar. */
+.page-bar {
+    height: 34px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.page-back {
+    font-size: 13px;
+    color: @accent;
+    padding-right: 12px;
+}
+
+.page-title {
+    flex: 1;
+    font-size: 16px;
+    font-weight: bold;
+    color: @text;
+}
+
+.page-count {
+    font-size: 11px;
+    color: @text-2;
+    padding-right: 12px;
+}
+
+.page-refresh {
+    font-size: 12px;
+    color: @accent;
+    background-color: @surface;
+    border-radius: @r-chip;
+    padding: 5px 12px;
+}
+
+/* ---------------------------------------------------------------- content */
+.main-scroller {
+    flex: 1;
+    padding-left: 16px;
+    padding-right: 16px;
+}
+
+.status-box {
+    padding: 18px 0;
+    align-items: center;
+}
+
+.status-text {
+    font-size: 13px;
+    color: @text-2;
+}
+
+.grid-row {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding-top: 10px;
+}
+
+.grid-cell {
+    width: 128px;
+    margin-right: 8px;
+    margin-bottom: 10px;
+}
+
+.grid-cover-empty {
+    width: 128px;
+    height: 92px;
+    border-radius: @r-card;
+    background-color: @card;
+    align-items: center;
+    justify-content: center;
+}
+
+.grid-cover-icon {
+    width: 26px;
+    height: 26px;
+    opacity: 0.5;
+}
+
+.grid-title {
+    font-size: 12px;
+    color: @text;
+    margin-top: 5px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.grid-sub {
+    font-size: 11px;
+    color: #8a8c94;
+    margin-top: 1px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.empty-card {
+    margin-top: 24px;
+    padding: 20px 16px;
+    background-color: @surface;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: @line;
+    align-items: center;
+}
+
+.empty-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+}
+
+.empty-sub {
+    margin-top: 6px;
+    font-size: 12px;
+    color: @text-2;
+    text-align: center;
+}
+
+.bottom-gap {
+    height: 20px;
+}

@@ -497,7 +497,6 @@
 
 .mine-local {
     margin-top: 14px;
-    flex: 1;
 }
 
 .mine-local-head {
@@ -513,36 +512,46 @@
     color: @text;
 }
 
-.mine-local-list {
+/* Full-width entry row into the dedicated 本地音乐 page. The old inline
+ * scroller was ~40px tall between this card and the tab bar, so exactly one
+ * row fitted and it was clipped. */
+.mine-entry {
+    height: 52px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 16px;
+    background-color: @surface;
+    border-width: 1px;
+    border-color: @line;
+}
+
+.mine-entry-icon {
+    width: 22px;
+    height: 22px;
+    margin-right: 10px;
+    opacity: 0.75;
+}
+
+.mine-entry-meta {
     flex: 1;
 }
 
-.local-row {
-    height: 44px;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    border-bottom-width: 1px;
-    border-bottom-color: @line;
-}
-
-.local-name {
+.mine-entry-title {
     font-size: 13px;
     color: @text;
-    lines: 1;
-    text-overflow: ellipsis;
 }
 
-.local-meta {
+.mine-entry-sub {
     font-size: 11px;
     color: @text-3;
-    margin-left: 12px;
+    margin-top: 2px;
 }
 
-.local-empty {
-    font-size: 12px;
-    color: @text-3;
-    margin-top: 18px;
+.mine-entry-go {
+    font-size: 11px;
+    color: @accent;
 }
 
 .bottom-gap {

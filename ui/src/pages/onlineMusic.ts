@@ -27,10 +27,9 @@ import {
     loginAnonymously,
     logoutNetease,
     getUserPlaylists,
-    getRecommendPlaylists,
+    getRecommendPlaylistsPage,
     getRecommendSongs,
     getFallbackSongs,
-    getFallbackPlaylists,
     getPersonalFmSongs,
     NeteaseSession,
     PlaylistSummary,
@@ -40,6 +39,7 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
+import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
@@ -50,6 +50,10 @@ import { chunkRows, reachedListEnd } from '../utils/listLayout';
  *  Over-estimating only makes the next page load slightly earlier. */
 const SEARCH_VIEWPORT_HEIGHT = 200;
 const FM_VIEWPORT_WIDTH = 840;
+/** 推荐歌单 is a card grid inside `.feed-scroller`, which owns the whole band
+ *  under the 38px feed bar. */
+const PLAYLIST_VIEWPORT_HEIGHT = 190;
+const PLAYLIST_PAGE_SIZE = 20;
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
 
@@ -118,6 +122,13 @@ export default defineComponent({
             searchEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
             recommendSongs: [] as Song[],
             recommendPlaylists: [] as PlaylistSummary[],
+            /** Offset into the public 推荐歌单 feed. `/recommend/resource` is a
+             *  fixed block, so paging goes through `/personalized` instead. */
+            playlistOffset: 0,
+            playlistHasMore: true,
+            playlistLoadingMore: false,
+            playlistLoadTimer: 0 as any,
+            lastPlaylistLoadAt: 0,
             userPlaylists: [] as PlaylistSummary[],
             session: null as NeteaseSession | null,
             isLoading: false,
@@ -125,6 +136,13 @@ export default defineComponent({
             downloadTasks: [] as DownloadTask[],
             localSongs: [] as LocalTrack[],
             loadingLocal: false,
+            /** Opacity of the content band, animated on tab switch. */
+            panelFade: 1,
+            panelFadeCancel: null as null | (() => void),
+            /** Opacity of the play button, pulsed while audio runs. */
+            fabPulse: 1,
+            fabPulseCancel: null as null | (() => void),
+            playerPulseHandler: null as any,
             removeDownloadListener: null as (() => void) | null
         };
     },
@@ -144,8 +162,21 @@ export default defineComponent({
             // Deliberately no openSearchKeyboard() here — see selectTab().
             void this.loadSearchHistory();
         }
+        this.bindPlayerPulse();
     },
     beforeDestroy() {
+        if (this.fabPulseCancel) {
+            this.fabPulseCancel();
+            this.fabPulseCancel = null;
+        }
+        if (this.panelFadeCancel) {
+            this.panelFadeCancel();
+            this.panelFadeCancel = null;
+        }
+        if (this.playerPulseHandler) {
+            musicPlayer.off('stateChanged', this.playerPulseHandler);
+            this.playerPulseHandler = null;
+        }
         const gm = getGlobalModule();
         if (gm.closeTextEdit && this.searchInputUuid) {
             gm.closeTextEdit(this.searchInputUuid);
@@ -197,11 +228,52 @@ export default defineComponent({
         }
     },
     methods: {
+        /** Pulse the play button while audio runs.
+         *
+         *  Only `opacity` changes, so the renderer patches a single node instead
+         *  of laying anything out — the earlier lyric work showed how expensive
+         *  per-frame layout is on this device. */
+        bindPlayerPulse() {
+            const apply = (playing: boolean) => {
+                if (playing && !this.fabPulseCancel) {
+                    this.fabPulseCancel = pulse((value: number) => {
+                        this.fabPulse = value;
+                    });
+                } else if (!playing && this.fabPulseCancel) {
+                    this.fabPulseCancel();
+                    this.fabPulseCancel = null;
+                    this.fabPulse = 1;
+                }
+            };
+            const handler = (state: any) => {
+                apply(!!(state && state.isPlaying));
+            };
+            this.playerPulseHandler = handler;
+            musicPlayer.on('stateChanged', handler);
+            apply(!!musicPlayer.getState().isPlaying);
+        },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';
         },
         selectTab(tab: HubTab) {
+            const changed = this.activeTab !== tab;
             this.activeTab = tab;
+            if (changed) {
+                // Content fade-in. One node, opacity only: the renderer patches it
+                // in place, so this costs nothing on the pen's weak GPU path.
+                this.panelFade = 0.3;
+                if (this.panelFadeCancel) {
+                    this.panelFadeCancel();
+                }
+                this.panelFadeCancel = tween({
+                    from: 0.3,
+                    to: 1,
+                    ms: 190,
+                    onFrame: (value: number) => {
+                        this.panelFade = value;
+                    }
+                });
+            }
             // [NetEaseMusic] Switching to the search tab must NOT raise the
             // keyboard: the mode switch (歌曲 / 歌手) and the history chips live on
             // this page, and the keyboard covered them the instant the tab was
@@ -256,6 +328,9 @@ export default defineComponent({
                 return (kb / 1024).toFixed(1) + 'MB';
             }
             return Math.max(1, Math.round(kb)) + 'KB';
+        },
+        openLocalMusicPage() {
+            $falcon.navTo('neteaseLocalMusic', { sourcePage: 'onlineMusic' });
         },
         async playLocal(track: LocalTrack) {
             const ok = await musicPlayer.play({
@@ -420,6 +495,54 @@ export default defineComponent({
         recommendPlaylistRows(): PlaylistSummary[][] {
             return chunkRows(this.recommendPlaylists);
         },
+        /** Append the next page of 推荐歌单.
+         *
+         *  `/personalized` shuffles, so consecutive offsets overlap; duplicates
+         *  are dropped by id. Paging stops once a page brings nothing new (the
+         *  server is repeating itself) or comes back short. */
+        async loadMorePlaylists() {
+            if (this.playlistLoadingMore || !this.playlistHasMore) {
+                return;
+            }
+            this.playlistLoadingMore = true;
+            try {
+                const page = await getRecommendPlaylistsPage(PLAYLIST_PAGE_SIZE, this.playlistOffset);
+                const seen: Record<string, boolean> = {};
+                this.recommendPlaylists.forEach((item) => {
+                    seen[String(item.id)] = true;
+                });
+                const fresh = page.filter((item) => !seen[String(item.id)]);
+                if (fresh.length) {
+                    this.recommendPlaylists = this.recommendPlaylists.concat(fresh);
+                }
+                this.playlistOffset += page.length;
+                this.playlistHasMore = page.length >= PLAYLIST_PAGE_SIZE && fresh.length > 0;
+            } catch (error) {
+                console.warn('[onlineMusic] loadMorePlaylists error:', String(error));
+            } finally {
+                this.playlistLoadingMore = false;
+            }
+        },
+        onPlaylistLoadMore() {
+            if (!this.playlistHasMore || this.playlistLoadingMore) {
+                return;
+            }
+            void this.loadMorePlaylists();
+        },
+        handlePlaylistScroll(event?: any) {
+            if (!this.playlistHasMore || this.playlistLoadingMore || this.playlistLoadTimer) {
+                return;
+            }
+            const now = Date.now();
+            if (now - this.lastPlaylistLoadAt < 700 || !reachedListEnd(event, PLAYLIST_VIEWPORT_HEIGHT)) {
+                return;
+            }
+            this.playlistLoadTimer = setTimeout(() => {
+                this.playlistLoadTimer = 0;
+                this.lastPlaylistLoadAt = Date.now();
+                void this.loadMorePlaylists();
+            }, 120);
+        },
         handleSearchScroll(event?: any) {
             if (!this.searchHasMore || this.searchLoadingMore || this.searchLoadTimer) {
                 return;
@@ -489,11 +612,15 @@ export default defineComponent({
                         ? await getRecommendSongs(30)
                         : await getFallbackSongs(30);
                 } else if (mode === 'playlists' && this.recommendPlaylists.length === 0) {
-                    const session = this.session;
-                    const loggedIn = !!session?.profile?.userId && !session.isAnonymous;
-                    this.recommendPlaylists = loggedIn
-                        ? await getRecommendPlaylists(12)
-                        : await getFallbackPlaylists(12);
+                    // One source for every page so the offset stays meaningful.
+                    // `/personalized` is the public feed (works logged out) and
+                    // supports `offset`; `/recommend/resource` is a fixed block
+                    // and cannot be paged, which is why the tab used to stop at
+                    // a dozen cards.
+                    this.playlistOffset = 0;
+                    this.playlistHasMore = true;
+                    this.recommendPlaylists = await getRecommendPlaylistsPage(PLAYLIST_PAGE_SIZE, 0);
+                    this.playlistOffset = this.recommendPlaylists.length;
                 } else if (mode === 'fm' && this.fmSongs.length === 0) {
                     this.fmSongs = await getPersonalFmSongs(12);
                 }

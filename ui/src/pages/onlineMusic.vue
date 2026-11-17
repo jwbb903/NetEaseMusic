@@ -13,7 +13,9 @@
             <image class="feed-icon" :src="require('../images/icons/refresh.png')" resize="contain" @click="refreshFeed" />
         </div>
 
-        <div :class="feedBodyClass()">
+        <!-- Content band fades in on tab switch (`panelFade`); one node, opacity
+             only, so no layout work happens per frame. -->
+        <div :class="feedBodyClass()" :style="{ opacity: panelFade }">
             <!-- 推荐：每日推荐歌曲 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
                 <!-- Editorial lead card: the day's count, then the covers. -->
@@ -63,7 +65,7 @@
             </scroller>
 
             <!-- 歌单：我的歌单 + 推荐歌单，都在本页 -->
-            <scroller class="feed-scroller" scroll-direction="vertical" v-else-if="activeTab === 'playlists'">
+            <scroller class="feed-scroller" scroll-direction="vertical" @scroll="handlePlaylistScroll" @loadmore="onPlaylistLoadMore" v-else-if="activeTab === 'playlists'">
                 <text class="section-label" v-if="userPlaylists.length > 0">我的歌单</text>
                 <!-- Same card grid as the song lists, so every catalog page looks alike. -->
                 <div class="song-row" v-for="(row, rowIndex) in userPlaylistRows()" :key="'upr' + rowIndex">
@@ -87,6 +89,9 @@
                         <text class="song-cell-sub">{{ playlist.trackCount }} 首</text>
                     </div>
                 </div>
+                <!-- Paging footer: `/personalized` keeps serving new blocks as the
+                     list is scrolled, so the tab no longer dead-ends at a dozen cards. -->
+                <text class="feed-empty" v-if="playlistLoadingMore">正在加载更多歌单...</text>
                 <div class="bottom-gap"></div>
             </scroller>
 
@@ -103,6 +108,17 @@
                     <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="exitSearch" />
                 </div>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
+                    <!-- [UI] Hint and history come FIRST. They used to sit after the
+                         result rows, i.e. past the fold on an empty search, so the
+                         page opened on a blank sheet with no visible way forward. -->
+                    <div class="search-hint" v-if="searchSongs.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌曲' : '搜点什么') }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试，或点下方历史记录' : '点上方输入框，用键盘输入歌名或歌手' }}</text>
+                    </div>
+                    <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
+                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
+                        <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                    </scroller>
                     <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
                     <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
                         <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="openSongPage(song)">
@@ -115,19 +131,16 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <!-- [UI] Card-style empty state: a bare grey line on black read
-                         as a broken page. The hint lives in a surface card. -->
-                    <div class="search-hint" v-if="searchSongs.length === 0">
-                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌曲' : '搜点什么') }}</text>
-                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试，或点下方历史记录' : '点上方输入框，用键盘输入歌名或歌手' }}</text>
-                    </div>
-                    <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
-                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
-                        <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                    </scroller>
                     <div class="bottom-gap"></div>
                 </scroller>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
+                    <div class="search-hint" v-if="searchArtists.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌手' : '搜点什么') }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试' : '点上方输入框，用键盘输入歌手名' }}</text>
+                    </div>
+                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
+                        <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                    </scroller>
                     <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
                         <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
                         <div v-else class="row-cover-empty row-cover-round">
@@ -139,13 +152,6 @@
                         </div>
                     </div>
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
-                    <div class="search-hint" v-if="searchArtists.length === 0">
-                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌手' : '搜点什么') }}</text>
-                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试' : '点上方输入框，用键盘输入歌手名' }}</text>
-                    </div>
-                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
-                        <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                    </scroller>
                     <div class="bottom-gap"></div>
                 </scroller>
             </div>
@@ -165,16 +171,22 @@
                 </div>
                 <div class="mine-local">
                     <div class="mine-local-head">
-                        <text class="mine-local-title">本地音乐 {{ localSongs.length }}</text>
+                        <text class="mine-local-title">本地音乐</text>
                         <text class="mine-desc">{{ libraryStats }}</text>
                     </div>
-                    <scroller class="mine-local-list" scroll-direction="vertical">
-                        <div class="local-row" v-for="track in localSongs" :key="track.path" @click="playLocal(track)">
-                            <text class="local-name">{{ track.title }}</text>
-                            <text class="local-meta">{{ track.artist }} · {{ formatSize(track.size) }}</text>
+                    <!-- [UI] One full-width entry instead of an inline list.
+                         The old inline scroller was a few dozen pixels tall
+                         between the identity card and the tab bar, so a single
+                         row was clipped in half. The list now lives on its own
+                         page (`neteaseLocalMusic`), same as every other catalog. -->
+                    <div class="mine-entry" @click="openLocalMusicPage">
+                        <image class="mine-entry-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                        <div class="mine-entry-meta">
+                            <text class="mine-entry-title">本地音乐</text>
+                            <text class="mine-entry-sub">{{ localSongs.length }} 首 · 已下载的歌曲</text>
                         </div>
-                        <text class="local-empty" v-if="localSongs.length === 0">{{ loadingLocal ? '正在扫描本地音乐...' : '暂无本地音乐，下载后可在此播放' }}</text>
-                    </scroller>
+                        <text class="mine-entry-go">查看全部</text>
+                    </div>
                 </div>
             </div>
         </div>
@@ -196,7 +208,7 @@
 
         <!-- [UI] Last in the tree: it sits inside the tab bar's row, and anything
              painted before the bar would be covered by the bar's own background. -->
-        <div class="fab" @click="openFullscreenPlayer">
+        <div class="fab" :style="{ opacity: fabPulse }" @click="openFullscreenPlayer">
             <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
         </div>
     </div>

@@ -735,6 +735,20 @@ export async function getRecommendPlaylists(limit: number = 10): Promise<Playlis
     return list.slice(0, limit).map(normalizePlaylist);
 }
 
+/** One page of the public 推荐歌单 feed.
+ *
+ *  `/recommend/resource` is a fixed personalised block (no paging), so the
+ *  infinite scroll on the 推荐歌单 tab pages through `/personalized` instead.
+ *  The server shuffles, so callers must de-duplicate by id — see
+ *  `loadMorePlaylists()` in `pages/onlineMusic.ts`. */
+export async function getRecommendPlaylistsPage(limit: number = 20, offset: number = 0): Promise<PlaylistSummary[]> {
+    const result = await requestJson('/personalized', {
+        params: { limit, offset }
+    });
+    const list = Array.isArray(result?.result) ? result.result : [];
+    return list.map(normalizePlaylist).filter((item: PlaylistSummary) => !!item.id);
+}
+
 export async function getFallbackPlaylists(limit: number = 10): Promise<PlaylistSummary[]> {
     const result = await requestJson('/personalized', {
         params: { limit }
@@ -1047,6 +1061,77 @@ export async function getLyric(mid: string, source: 'tencent' | 'netease' = 'net
         }
     }
     return mergeLyrics(lyric, extractLyric(result?.ytlrc, result?.tlyric));
+}
+
+/** Strip the per-word spans of a karaoke line, keeping a standard LRC line.
+ *
+ *  Input forms handled:
+ *    `[120,340](120,80,0)He(200,140,0)llo`   karaoke (ms start, ms duration)
+ *    `[00:12.00]Hello`                      plain LRC, left untouched
+ */
+export function toPlainLrc(lyric: string): string {
+    const out: string[] = [];
+    let lastTime = -1;
+    for (const raw of String(lyric || '').split('\n')) {
+        const line = raw.trim();
+        if (!line) continue;
+        let time = -1;
+        let body = '';
+        const karaoke = line.match(/^\[(\d+),(\d+)\](.*)$/);
+        if (karaoke) {
+            time = Number(karaoke[1]);
+            body = karaoke[3].replace(/\(\d+,\d+,\d+\)/g, '');
+        } else {
+            const plain = line.match(/^\[(\d+):(\d+)\.(\d+)\](.*)$/);
+            if (!plain) continue;
+            time = Number(plain[1]) * 60000 + Number(plain[2]) * 1000 + Number(plain[3]);
+            body = plain[4].replace(/\(\d+,\d+,\d+\)/g, '');
+        }
+        body = body.trim();
+        if (!body) continue;
+        // Translations are merged in as a second line carrying the same stamp;
+        // a player would then show every line twice.
+        if (time === lastTime) continue;
+        lastTime = time;
+        const mm = String(Math.floor(time / 60000)).padStart(2, '0');
+        const ss = String(Math.floor((time % 60000) / 1000)).padStart(2, '0');
+        const xx = String(Math.floor((time % 1000) / 10)).padStart(2, '0');
+        out.push(`[${mm}:${ss}.${xx}]${body}`);
+    }
+    return out.join('\n');
+}
+
+/** Both lyric flavours for one song.
+ *
+ *  The pen's system player only understands a plain line-level `.lrc`, while this
+ *  app needs the karaoke timeline (per-character word timings) plus translations.
+ *  One file cannot serve both, so downloads write two:
+ *
+ *    `<base>.lrc`    plain LRC  — system player / any third-party player
+ *    `<base>.nelrc`  rich LRC   — this app (word timings + translations)
+ */
+export async function getLyricBundle(
+    mid: string,
+    source: 'tencent' | 'netease' = 'netease'
+): Promise<{ rich: string; plain: string }> {
+    if (source !== 'netease') return { rich: '', plain: '' };
+    let result = await requestJson('/lyric/new', { params: { id: mid } });
+    let lyric = extractLyric(result?.yrc, result?.klyric, result?.lrc);
+    if (!lyric) {
+        try {
+            const fallback = await requestJson('/lyric', { params: { id: mid } });
+            lyric = extractLyric(fallback?.yrc, fallback?.klyric, fallback?.lrc) || lyric;
+            if (fallback) result = fallback;
+        } catch {
+            // keep what we already have
+        }
+    }
+    const rich = mergeLyrics(lyric, extractLyric(result?.ytlrc, result?.tlyric));
+    // `/lyric/new` ships a line-level track next to the karaoke one; that is the
+    // authoritative plain version (original text only, no translations).
+    const served = extractLyric(result?.lrc);
+    const plain = served && !/^\[\d+,\d+\]/.test(served) ? served : toPlainLrc(rich);
+    return { rich, plain };
 }
 
 export async function getSongComments(mid: string, limit: number = 20, offset: number = 0): Promise<SongCommentPage> {
