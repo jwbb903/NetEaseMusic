@@ -28,6 +28,7 @@ import {
     logoutNetease,
     getUserPlaylists,
     getPlaylistSquarePage,
+    getHotSearchKeywords,
     getRecommendSongs,
     getFallbackSongs,
     getPersonalFmSongs,
@@ -129,6 +130,8 @@ export default defineComponent({
             playlistLoadingMore: false,
             playlistLoadTimer: 0 as any,
             lastPlaylistLoadAt: 0,
+            /** Tappable 热门搜索 chips on the empty search page. */
+            hotKeywords: [] as string[],
             userPlaylists: [] as PlaylistSummary[],
             session: null as NeteaseSession | null,
             isLoading: false,
@@ -280,6 +283,7 @@ export default defineComponent({
             // tapped. The editor only opens when the input row is tapped.
             if (tab === 'search') {
                 void this.loadSearchHistory();
+                void this.loadHotKeywords();
             } else {
                 this.closeSearchKeyboard();
             }
@@ -751,6 +755,17 @@ export default defineComponent({
         },
         /** Recent keywords, shown while the result list is still empty so the
          *  search tab is useful without opening the keyboard first. */
+        /** Fetched once; the list barely changes during a session. */
+        async loadHotKeywords() {
+            if (this.hotKeywords.length) {
+                return;
+            }
+            try {
+                this.hotKeywords = await getHotSearchKeywords(8);
+            } catch (error) {
+                console.warn('[onlineMusic] hot keywords error:', String(error));
+            }
+        },
         async loadSearchHistory() {
             try {
                 const stored = await storage.get(SEARCH_HISTORY_KEY);

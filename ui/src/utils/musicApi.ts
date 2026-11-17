@@ -735,6 +735,23 @@ export async function getRecommendPlaylists(limit: number = 10): Promise<Playlis
     return list.slice(0, limit).map(normalizePlaylist);
 }
 
+/** Real-time 热门搜索 keywords.
+ *
+ *  Used as tappable chips on the empty search page: the pen's on-screen keyboard
+ *  is slow enough that typing a full query is the worst part of the flow. */
+export async function getHotSearchKeywords(limit: number = 8): Promise<string[]> {
+    try {
+        const result = await requestJson('/search/hot');
+        const hots = Array.isArray(result?.result?.hots) ? result.result.hots : [];
+        return hots
+            .map((item: any) => String(item?.first || '').trim())
+            .filter((word: string) => !!word)
+            .slice(0, limit);
+    } catch {
+        return [];
+    }
+}
+
 /** One page of the public 歌单广场, used by the infinite 推荐歌单 feed.
  *
  *  `/personalized` looks like it supports `offset` but is backed by a fixed pool
