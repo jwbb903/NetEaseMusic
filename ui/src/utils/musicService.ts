@@ -1,5 +1,5 @@
 import sixi from 'sixi';
-import { getSongUrlInfo, getLyric, getSongDetail, SongUrlInfo } from './musicApi';
+import { getSongUrlInfo, getLyric, getLyricBundle, getSongDetail, SongUrlInfo } from './musicApi';
 import * as db from './db';
 
 export type DownloadStage = 'prepare' | 'audio' | 'lyric' | 'cover' | 'done';
@@ -162,7 +162,16 @@ class MusicDownloader {
                 console.log('[MusicDownloader] download status:', response?.status);
 
                 if (response && response.filePath === filePath && response.status >= 200 && response.status < 400) {
+                    // Two lyric files, one per consumer:
+                    //   .lrc    plain line-level LRC — the pen's system player and
+                    //           any third-party player read this one.
+                    //   .nelrc  karaoke timeline (per-character timings) plus
+                    //           translations — only this app understands it.
+                    // Writing the karaoke text into `.lrc` made the system player
+                    // show nothing at all, and writing plain text there cost this
+                    // app the word-by-word animation.
                     const lrcPath = `${baseFilePath}.lrc`;
+                    const richLrcPath = `${baseFilePath}.nelrc`;
                     let lyricSaved = false;
                     let coverPath = '';
                     this.updateTask(mid, { progress: 70, stage: 'lyric' });
@@ -170,15 +179,21 @@ class MusicDownloader {
 
                     const lyricTask = (async () => {
                         try {
-                            const lyric = await getLyric(mid, source);
-                            if (lyric) {
+                            const bundle = await getLyricBundle(mid, source);
+                            if (bundle.rich) {
                                 await shellInstance.writeFile({
-                                    path: lrcPath,
-                                    content: lyric
+                                    path: richLrcPath,
+                                    content: bundle.rich
                                 });
                                 lyricSaved = true;
-                                console.log('[MusicDownloader] lyric saved to:', lrcPath);
                             }
+                            if (bundle.plain) {
+                                await shellInstance.writeFile({
+                                    path: lrcPath,
+                                    content: bundle.plain
+                                });
+                            }
+                            console.log('[MusicDownloader] lyrics saved:', richLrcPath, lrcPath);
                         } catch (e) {
                             console.log('[MusicDownloader] lyric download failed:', e);
                         }

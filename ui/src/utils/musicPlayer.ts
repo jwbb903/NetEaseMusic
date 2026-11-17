@@ -983,8 +983,14 @@ class MusicPlayerService {
         }
     }
 
-    private getLyricPath(trackPath: string): string {
-        return trackPath.replace(/\.[^.]+$/, '.lrc');
+    /** Candidate lyric sidecars, richest first.
+     *
+     *  Downloads write two files (see `getLyricBundle` in `utils/musicApi.ts`):
+     *  `.nelrc` holds the karaoke timeline + translations for this app, `.lrc`
+     *  is the plain line-level track the pen's system player understands. */
+    private getLyricPaths(trackPath: string): string[] {
+        const base = trackPath.replace(/\.[^.]+$/, '');
+        return [`${base}.nelrc`, `${base}.lrc`];
     }
 
     private normalizeCoverSource(path: string): string {
@@ -1032,16 +1038,17 @@ class MusicPlayerService {
         if (track.sourceType === 'stream') {
             return '';
         }
-        const lyricPath = this.getLyricPath(track.path);
+        const lyricPaths = this.getLyricPaths(track.path);
         if (!shellInstance) return '';
         try {
             await shellInstance.initialize();
-            const exists = await shellInstance.fileExists(lyricPath);
-            if (!exists) {
-                return '';
+            for (const lyricPath of lyricPaths) {
+                const exists = await shellInstance.fileExists(lyricPath);
+                if (!exists) continue;
+                const result = await shellInstance.readFile(lyricPath);
+                if (result) return result;
             }
-            const result = await shellInstance.readFile(lyricPath);
-            return result || '';
+            return '';
         } catch (error) {
             mpLog('[MusicPlayerService] read lyric error:', error);
             return '';

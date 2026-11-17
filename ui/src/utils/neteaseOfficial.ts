@@ -242,6 +242,10 @@ export async function officialRequest(
         case '/personalized':
             return call('/api/personalized/playlist', {
                 limit: num(params.limit, 10),
+                // Paging: the 推荐歌单 feed scrolls forever, so the offset has to
+                // survive this hop (it used to be dropped, which is why every
+                // page returned the same first block).
+                offset: num(params.offset, 0),
                 total: true,
                 n: 1000
             });

@@ -398,12 +398,40 @@
     overflow: visible;
 }
 
+/* One Latin run (a whole word) laid out horizontally and never wrapped.
+ *
+ * This rule was missing entirely: `groupWordTimings()` emits one
+ * `lyric-word-group` per word containing one `lyric-word` per character, but a
+ * `<view>` defaults to `flex-direction: column`, so every character landed on
+ * its own line — on the device that looked like
+ *
+ *     b
+ *     e
+ *     v
+ *     e
+ *     r
+ *     y
+ *
+ * down the middle of the screen. `nowrap` is what stops a word from breaking
+ * in the middle when the line is nearly full. */
+.lyric-word-group {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
 /* Karaoke sweep: dim white -> white -> accent on the syllable being sung.
  * `opacity` is written inline by getWordStyle(), so colour is all this sets. */
 .lyric-word {
     margin: 0;
     padding: 0;
     color: #ffffff;
+    /* Never squeeze a single character: with `flex-shrink: 1` a nearly full
+     * line shrank each glyph box to ~10px and the glyph wrapped inside it. */
+    flex-shrink: 0;
     transition-property: opacity, transform;
     transition-duration: 150ms;
     transition-timing-function: ease-out;
