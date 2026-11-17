@@ -468,7 +468,10 @@
 
 .mine-hero {
     margin-top: 8px;
-    height: 76px;
+    /* 8 + 70 + 8 + 52 = 138 of the 148px available between the header and the
+     * tab bar, so the hero and the stat row both fit without being clipped on
+     * first paint (the old 76/58 sizes overflowed by 4px). */
+    height: 70px;
     border-radius: @r-hero;
     background-color: @surface;
     border-width: 1px;
@@ -520,10 +523,10 @@
  * `:last-child` is not available (single-class selectors only), so a trailing
  * margin would have left the row 8px short of the card edges. */
 .mine-stats {
-    margin-top: 10px;
+    margin-top: 8px;
     flex-direction: row;
     justify-content: space-between;
-    height: 58px;
+    height: 52px;
 }
 
 .mine-stat {
