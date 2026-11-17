@@ -716,19 +716,32 @@ class MusicPlayerService {
     async restorePlayerState(): Promise<boolean> {
         try {
             const saved = await storage.get(PLAYER_STATE_KEY);
-            if (!saved || !saved.currentTrack || !Array.isArray(saved.playlist) || !saved.playlist.length) {
+            if (!saved || !saved.currentTrack) {
+                console.warn('[MP] restore: no snapshot');
                 return false;
             }
-            this.state.playlist = saved.playlist;
+            // A snapshot with a track but an empty queue is still worth
+            // restoring: the track is what the UI needs. The old guard bailed
+            // out entirely (`!saved.playlist.length`), which is one way the
+            // fullscreen page came back completely blank.
+            const savedPlaylist = Array.isArray(saved.playlist) ? saved.playlist : [];
+            this.state.playlist = savedPlaylist.length ? savedPlaylist : [saved.currentTrack];
             this.state.playMode = saved.playMode || 'list_loop';
             const savedIndex = typeof saved.playlistIndex === 'number' ? saved.playlistIndex : 0;
-            this.state.playlistIndex = (savedIndex >= 0 && savedIndex < saved.playlist.length) ? savedIndex : 0;
-            this.state.currentTrack = saved.playlist[this.state.playlistIndex] || saved.playlist[0];
+            this.state.playlistIndex = (savedIndex >= 0 && savedIndex < this.state.playlist.length) ? savedIndex : 0;
+            this.state.currentTrack = this.state.playlist[this.state.playlistIndex]
+                || saved.currentTrack
+                || this.state.playlist[0];
 
             this.playbackPrepared = false;
             this.needsStreamRefresh = true;
             const bridge = this.audioBridge;
-            const bridgePlaying = !!(bridge && bridge.isPlaying && bridge.isPlaying());
+            // The bridge may not be attached yet on a cold start; probing it
+            // must not abort the restore.
+            let bridgePlaying = false;
+            try {
+                bridgePlaying = !!(bridge && bridge.isPlaying && bridge.isPlaying());
+            } catch (_) { bridgePlaying = false; }
             if (bridgePlaying) {
                 this.playbackPrepared = true;
                 this.needsStreamRefresh = false;
@@ -785,6 +798,10 @@ class MusicPlayerService {
             }
 
             this.state.currentLyricIndex = this.findCurrentLyricIndex(this.state.position, this.state.lyricLines);
+            console.warn('[MP] restore: ok track=' + (this.state.currentTrack && this.state.currentTrack.name)
+                + ' queue=' + this.state.playlist.length
+                + ' bridgePlaying=' + bridgePlaying
+                + ' lyrics=' + this.state.lyricLines.length);
             this.emit('stateChanged', this.getState());
             if (this.state.isPlaying) {
                 this.startProgressTimer();
