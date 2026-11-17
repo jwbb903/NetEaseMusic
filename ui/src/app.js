@@ -414,6 +414,12 @@ class App extends $falcon.App {
     onHide() {
         super.onHide();
         console.log('[MusicDownloader App] onHide');
+        // Persist before the guest process is suspended: the snapshot is what
+        // the next `onLaunch` rehydrates from, and the writes issued on track
+        // change are fire-and-forget (an in-flight file write is dropped when
+        // the process goes away). Without this the app could come back with
+        // audio playing and an empty player.
+        void musicPlayer.savePlayerState();
         if (!isBackgroundPlaybackEnabled()) {
             // 字节码证据: p.setForeground(!1); p.pause()
             musicPlayer.setForeground(false);
