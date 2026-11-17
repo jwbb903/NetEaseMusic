@@ -464,14 +464,17 @@
 .mine-inner {
     padding-left: 16px;
     padding-right: 16px;
+    /* The content band runs under the tab bar, so the tail of the page needs
+     * enough room to scroll clear of it. */
+    padding-bottom: 58px;
 }
 
 .mine-hero {
-    margin-top: 8px;
-    /* 8 + 70 + 8 + 52 = 138 of the 148px available between the header and the
-     * tab bar, so the hero and the stat row both fit without being clipped on
-     * first paint (the old 76/58 sizes overflowed by 4px). */
-    height: 70px;
+    /* Header 38 + 6 + 66 + 6 + 50 = 166 of the ~186px above the tab bar, which
+     * leaves the top of the menu card peeking out as a "scroll for more" cue
+     * (the previous 76/58 pair ended flush under the tab bar and read as cut). */
+    margin-top: 6px;
+    height: 66px;
     border-radius: @r-hero;
     background-color: @surface;
     border-width: 1px;
@@ -523,10 +526,10 @@
  * `:last-child` is not available (single-class selectors only), so a trailing
  * margin would have left the row 8px short of the card edges. */
 .mine-stats {
-    margin-top: 8px;
+    margin-top: 6px;
     flex-direction: row;
     justify-content: space-between;
-    height: 52px;
+    height: 50px;
 }
 
 .mine-stat {
