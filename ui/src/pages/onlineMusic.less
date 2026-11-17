@@ -462,7 +462,7 @@
 }
 
 .mine-identity {
-    margin-top: 12px;
+    margin-top: 10px;
     border-radius: @r-hero;
     background-color: @surface;
     border-width: 1px;
@@ -515,7 +515,10 @@
 }
 
 .mine-local {
-    margin-top: 14px;
+    margin-top: 12px;
+    /* The panel ends exactly at the tab bar, so the last row needs a gap or it
+     * reads as clipped rather than as the end of the content. */
+    padding-bottom: 6px;
 }
 
 .mine-local-head {
