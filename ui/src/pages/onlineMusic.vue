@@ -172,40 +172,67 @@
                 </scroller>
             </div>
 
-            <!-- 我的 -->
-            <div class="mine-panel" v-else>
-                <div class="mine-identity">
-                    <image class="mine-avatar" :src="avatarUrl || require('../images/icons/account_circle.png')" resize="cover" />
-                    <text class="mine-name">{{ userDisplayName }}</text>
-                    <text class="mine-desc">{{ accountMeta }}</text>
-                    <div class="mine-actions">
-                        <text class="mine-action mine-action-primary" @click="openLoginPage">{{ isLoggedIn ? '账号' : '扫码登录' }}</text>
-                        <text class="mine-action" @click="openSettingsPage">设置</text>
-                        <text class="mine-action" v-if="isLoggedIn" @click="logoutCurrent">退出</text>
-                        <text class="mine-action" v-else @click="loginGuest">游客</text>
-                    </div>
-                </div>
-                <div class="mine-local">
-                    <!-- Stats line only: the entry below already says 本地音乐, and the
-                         duplicate label pushed the row into the tab bar. -->
-                    <div class="mine-local-head">
-                        <text class="mine-desc">{{ libraryStats }}</text>
-                    </div>
-                    <!-- [UI] One full-width entry instead of an inline list.
-                         The old inline scroller was a few dozen pixels tall
-                         between the identity card and the tab bar, so a single
-                         row was clipped in half. The list now lives on its own
-                         page (`neteaseLocalMusic`), same as every other catalog. -->
-                    <div class="mine-entry" @click="openLocalMusicPage">
-                        <image class="mine-entry-icon" :src="require('../images/icons/music.png')" resize="contain" />
-                        <div class="mine-entry-meta">
-                            <text class="mine-entry-title">本地音乐</text>
-                            <text class="mine-entry-sub">{{ localSongs.length }} 首 · 已下载的歌曲</text>
+            <!-- 我的 — a scrollable page. It used to be a fixed, non-scrolling
+                 panel holding one identity card and one row, so it was cramped
+                 by construction and could not grow. -->
+            <scroller class="mine-scroll" v-else scroll-direction="vertical">
+                <div class="mine-inner">
+                    <div class="mine-hero">
+                        <image class="mine-avatar" :src="avatarUrl || require('../images/icons/account_circle.png')" resize="cover" />
+                        <div class="mine-hero-text">
+                            <text class="mine-name">{{ userDisplayName }}</text>
+                            <text class="mine-hero-sub">{{ accountMeta }}</text>
                         </div>
-                        <text class="mine-entry-go">查看全部</text>
+                        <text class="mine-hero-btn" @click="openLoginPage">{{ isLoggedIn ? '账号' : '登录' }}</text>
                     </div>
+
+                    <div class="mine-stats">
+                        <div class="mine-stat" @click="openLocalMusicPage">
+                            <text class="mine-stat-num">{{ localSongs.length }}</text>
+                            <text class="mine-stat-label">本地音乐</text>
+                        </div>
+                        <div class="mine-stat" @click="selectTab('playlists')">
+                            <text class="mine-stat-num">{{ userPlaylists.length }}</text>
+                            <text class="mine-stat-label">我的歌单</text>
+                        </div>
+                        <div class="mine-stat" @click="openFullscreenPlayer">
+                            <text class="mine-stat-num">{{ queueLength }}</text>
+                            <text class="mine-stat-label">播放队列</text>
+                        </div>
+                    </div>
+
+                    <div class="mine-menu">
+                        <div class="mine-row" @click="openLocalMusicPage">
+                            <image class="mine-row-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                            <text class="mine-row-title">本地音乐</text>
+                            <text class="mine-row-sub">{{ localSongs.length }} 首</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
+                        <div class="mine-row" @click="openFullscreenPlayer">
+                            <image class="mine-row-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                            <text class="mine-row-title">播放队列</text>
+                            <text class="mine-row-sub">{{ queueLength }} 首</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
+                        <div class="mine-row" @click="openSettingsPage">
+                            <image class="mine-row-icon" :src="require('../images/icons/settings.png')" resize="contain" />
+                            <text class="mine-row-title">设置</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
+                        <div class="mine-row" v-if="isLoggedIn" @click="logoutCurrent">
+                            <image class="mine-row-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
+                            <text class="mine-row-title">退出登录</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
+                        <div class="mine-row" v-else @click="loginGuest">
+                            <image class="mine-row-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
+                            <text class="mine-row-title">游客模式</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
+                    </div>
+                    <div class="bottom-gap"></div>
                 </div>
-            </div>
+            </scroller>
         </div>
 
         <div class="tab-bar" v-if="activeTab !== 'search'">

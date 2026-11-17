@@ -364,6 +364,17 @@ class App extends $falcon.App {
         await loadLyricConfig();
         if (!isBackgroundPlaybackEnabled()) stopLeftoverAudio();
 
+        // [NetEaseMusic] Rehydrate the queue/track/lyrics before any page mounts.
+        // Background playback keeps the native pipeline alive across a guest
+        // process restart, so without this the app comes back with audible audio
+        // and an empty player UI. `restorePlayerState()` no-ops when there is no
+        // saved snapshot.
+        try {
+            await musicPlayer.restorePlayerState();
+        } catch (err) {
+            console.log('[App] restorePlayerState error:', err);
+        }
+
         this.applySavedAudioDevice();
         console.log('[MusicDownloader App] onLaunch done');
     }
@@ -391,6 +402,13 @@ class App extends $falcon.App {
         console.log('[MusicDownloader App] onShow');
         // 字节码证据: p.setForeground(!0)
         musicPlayer.setForeground(true);
+        // Coming back from the background: if the guest process was recreated
+        // while the native pipeline kept playing, the in-memory state is empty
+        // even though audio is running. Restore only in that case — doing it
+        // unconditionally would reset the position on every foreground switch.
+        if (!musicPlayer.getState().currentTrack) {
+            void musicPlayer.restorePlayerState();
+        }
     }
 
     onHide() {

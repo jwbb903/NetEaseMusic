@@ -451,25 +451,32 @@
 }
 
 /* ------------------------------------------------------------------ mine */
-.mine-panel {
+/* Scrollable page. The old `.mine-panel` was a fixed absolute box with no
+ * scroller: it could not grow, so everything had to be squeezed into ~150px. */
+.mine-scroll {
     position: absolute;
     left: 0;
     top: 0;
     right: 0;
     bottom: 0;
+}
+
+.mine-inner {
     padding-left: 16px;
     padding-right: 16px;
 }
 
-.mine-identity {
-    margin-top: 10px;
+.mine-hero {
+    margin-top: 8px;
+    height: 76px;
     border-radius: @r-hero;
     background-color: @surface;
     border-width: 1px;
     border-color: @line;
     flex-direction: row;
     align-items: center;
-    padding: 14px 16px;
+    padding-left: 14px;
+    padding-right: 14px;
 }
 
 .mine-avatar {
@@ -479,101 +486,108 @@
     background-color: @card;
 }
 
+.mine-hero-text {
+    flex: 1;
+    margin-left: 12px;
+}
+
 .mine-name {
-    font-size: 16px;
+    font-size: 15px;
     font-weight: bold;
     color: @text;
-    margin-left: 14px;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
-.mine-desc {
-    font-size: 12px;
+.mine-hero-sub {
+    font-size: 11px;
     color: @text-3;
-    margin-left: 10px;
+    margin-top: 3px;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
-.mine-actions {
-    position: absolute;
-    right: 14px;
-    flex-direction: row;
-    align-items: center;
-}
-
-.mine-action {
+.mine-hero-btn {
     font-size: 12px;
-    color: @text-2;
-    background-color: @card;
-    border-radius: @r-chip;
-    padding: 7px 13px;
-    margin-left: 8px;
-}
-
-.mine-action-primary {
     color: #06232c;
     background-color: @accent;
+    border-radius: @r-chip;
+    padding: 7px 14px;
     font-weight: bold;
 }
 
-.mine-local {
-    margin-top: 12px;
-    /* The panel ends exactly at the tab bar, so the last row needs a gap or it
-     * reads as clipped rather than as the end of the content. */
-    padding-bottom: 6px;
-}
-
-.mine-local-head {
+/* Three stat cells. Fixed widths + space-between instead of flex margins:
+ * `:last-child` is not available (single-class selectors only), so a trailing
+ * margin would have left the row 8px short of the card edges. */
+.mine-stats {
+    margin-top: 10px;
     flex-direction: row;
-    align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    height: 58px;
 }
 
-.mine-local-title {
-    font-size: 14px;
+.mine-stat {
+    width: 264px;
+    background-color: @surface;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: @line;
+    align-items: center;
+    justify-content: center;
+}
+
+.mine-stat-num {
+    font-size: 17px;
     font-weight: bold;
     color: @text;
 }
 
-/* Full-width entry row into the dedicated 本地音乐 page. The old inline
- * scroller was ~40px tall between this card and the tab bar, so exactly one
- * row fitted and it was clipped. */
-.mine-entry {
-    height: 52px;
-    flex-direction: row;
-    align-items: center;
-    padding-left: 12px;
-    padding-right: 12px;
+.mine-stat-label {
+    font-size: 10px;
+    color: @text-3;
+    margin-top: 2px;
+}
+
+.mine-menu {
+    margin-top: 10px;
     border-radius: 16px;
     background-color: @surface;
     border-width: 1px;
     border-color: @line;
 }
 
-.mine-entry-icon {
-    width: 22px;
-    height: 22px;
+.mine-row {
+    height: 46px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 12px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.mine-row-icon {
+    width: 20px;
+    height: 20px;
     margin-right: 10px;
-    opacity: 0.75;
+    opacity: 0.7;
 }
 
-.mine-entry-meta {
+.mine-row-title {
     flex: 1;
-}
-
-.mine-entry-title {
     font-size: 13px;
     color: @text;
 }
 
-.mine-entry-sub {
+.mine-row-sub {
     font-size: 11px;
     color: @text-3;
-    margin-top: 2px;
+    margin-right: 6px;
 }
 
-.mine-entry-go {
-    font-size: 11px;
-    color: @accent;
+.mine-row-go {
+    font-size: 14px;
+    color: @text-3;
 }
 
 .bottom-gap {
