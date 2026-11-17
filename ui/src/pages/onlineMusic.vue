@@ -119,6 +119,13 @@
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
                     </scroller>
+                    <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
+                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
+                        <text class="hot-label">热门搜索</text>
+                        <div class="hot-chips">
+                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        </div>
+                    </div>
                     <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
                     <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
                         <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="openSongPage(song)">
@@ -141,6 +148,13 @@
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
                     </scroller>
+                    <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
+                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
+                        <text class="hot-label">热门搜索</text>
+                        <div class="hot-chips">
+                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        </div>
+                    </div>
                     <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
                         <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
                         <div v-else class="row-cover-empty row-cover-round">

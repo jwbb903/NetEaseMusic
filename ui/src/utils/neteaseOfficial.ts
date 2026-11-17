@@ -239,6 +239,10 @@ export async function officialRequest(
         }
 
         // ------------------------------------------------------------ discovery
+        // Real-time hot search keywords, used as tappable chips on the empty
+        // search page so a search needs no keyboard.
+        case '/search/hot':
+            return call('/api/search/hot', { type: 1111 });
         case '/personalized':
             return call('/api/personalized/playlist', {
                 limit: num(params.limit, 10),
