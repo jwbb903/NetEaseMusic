@@ -99,7 +99,10 @@
     bottom: 48px;
 }
 
+/* The search tab has no feed bar above it, so it reclaims that 38px band.
+ * Leaving `top: 38px` here wasted a sixth of the screen on nothing. */
 .feed-body-full {
+    top: 0;
     bottom: 0;
 }
 

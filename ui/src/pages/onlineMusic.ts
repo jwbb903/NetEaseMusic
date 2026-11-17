@@ -27,7 +27,7 @@ import {
     loginAnonymously,
     logoutNetease,
     getUserPlaylists,
-    getRecommendPlaylistsPage,
+    getPlaylistSquarePage,
     getRecommendSongs,
     getFallbackSongs,
     getPersonalFmSongs,
@@ -506,17 +506,19 @@ export default defineComponent({
             }
             this.playlistLoadingMore = true;
             try {
-                const page = await getRecommendPlaylistsPage(PLAYLIST_PAGE_SIZE, this.playlistOffset);
+                const page = await getPlaylistSquarePage(this.playlistOffset, PLAYLIST_PAGE_SIZE);
                 const seen: Record<string, boolean> = {};
                 this.recommendPlaylists.forEach((item) => {
                     seen[String(item.id)] = true;
                 });
-                const fresh = page.filter((item) => !seen[String(item.id)]);
+                const fresh = page.items.filter((item) => !seen[String(item.id)]);
                 if (fresh.length) {
                     this.recommendPlaylists = this.recommendPlaylists.concat(fresh);
                 }
-                this.playlistOffset += page.length;
-                this.playlistHasMore = page.length >= PLAYLIST_PAGE_SIZE && fresh.length > 0;
+                this.playlistOffset += page.items.length;
+                // Stop on a short page, or when the server's total is reached.
+                this.playlistHasMore = page.items.length >= PLAYLIST_PAGE_SIZE
+                    && (!page.total || this.playlistOffset < page.total);
             } catch (error) {
                 console.warn('[onlineMusic] loadMorePlaylists error:', String(error));
             } finally {
@@ -619,8 +621,10 @@ export default defineComponent({
                     // a dozen cards.
                     this.playlistOffset = 0;
                     this.playlistHasMore = true;
-                    this.recommendPlaylists = await getRecommendPlaylistsPage(PLAYLIST_PAGE_SIZE, 0);
-                    this.playlistOffset = this.recommendPlaylists.length;
+                    const first = await getPlaylistSquarePage(0, PLAYLIST_PAGE_SIZE);
+                    this.recommendPlaylists = first.items;
+                    this.playlistOffset = first.items.length;
+                    this.playlistHasMore = first.items.length >= PLAYLIST_PAGE_SIZE;
                 } else if (mode === 'fm' && this.fmSongs.length === 0) {
                     this.fmSongs = await getPersonalFmSongs(12);
                 }
