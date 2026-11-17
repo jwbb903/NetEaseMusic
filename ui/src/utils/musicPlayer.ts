@@ -705,6 +705,14 @@ class MusicPlayerService {
         } catch (_) {}
     }
 
+    /** Rehydrate the player after the JS process was recreated.
+     *
+     *  Background playback keeps the native pipeline running while the guest
+     *  process may be torn down and rebuilt. The queue alone is not enough to
+     *  make the UI correct: the fullscreen page reads lyrics, cover, position
+     *  and duration, so all of those have to come back too — restoring only
+     *  `playlist`/`currentTrack` left it blank while audio was audible.
+     */
     async restorePlayerState(): Promise<boolean> {
         try {
             const saved = await storage.get(PLAYER_STATE_KEY);
@@ -735,11 +743,60 @@ class MusicPlayerService {
             this.state.lyricLines = [];
             this.state.currentLyricIndex = -1;
             this.state.error = '';
+
+            const track = this.state.currentTrack;
+            if (!track) return false;
+
+            // Cover: the saved snapshot keeps the URL, but a track downloaded
+            // after the snapshot was written may only have the on-disk image.
+            if (!track.cover) {
+                try {
+                    const cover = await this.resolveLocalCover(track);
+                    if (cover) {
+                        track.cover = this.normalizeCoverSource(cover);
+                    }
+                } catch (_) { /* cover is cosmetic */ }
+            }
+
+            // Lyrics: without these the fullscreen page renders an empty column
+            // even though the track name is correct.
+            try {
+                const lyricContent = await this.readLyricFile(track);
+                this.state.lyricLines = await this.parseLyrics(lyricContent);
+            } catch (_) {
+                this.state.lyricLines = [];
+            }
+
+            // Live position/duration. The saved snapshot has none (it is written
+            // on track change), and the pipeline has been running the whole
+            // time, so read it from whichever backend owns the audio now.
+            const player = this.soundPlayer;
+            try {
+                if (player && typeof player.getPosition === 'function') {
+                    this.state.position = Number(player.getPosition() || 0);
+                    this.state.duration = Number(player.getDuration?.() || 0) || Number(track.duration || 0);
+                } else if (bridge && typeof bridge.getPosition === 'function') {
+                    this.state.position = Number(bridge.getPosition() || 0) / 1000;
+                    this.state.duration = Number(bridge.getDuration?.() || 0) / 1000 || Number(track.duration || 0);
+                }
+            } catch (_) { /* keep zeros; the timer corrects them */ }
+            if (!this.state.duration) {
+                this.state.duration = Number(track.duration || 0);
+            }
+
+            this.state.currentLyricIndex = this.findCurrentLyricIndex(this.state.position, this.state.lyricLines);
             this.emit('stateChanged', this.getState());
             if (this.state.isPlaying) {
                 this.startProgressTimer();
                 this.reconcileBackgroundAdvance();
             }
+            mpLog('[MP] restore', JSON.stringify({
+                track: String(track.name || '').substring(0, 24),
+                queue: this.state.playlist.length,
+                playing: this.state.isPlaying,
+                lyrics: this.state.lyricLines.length,
+                position: Math.round(this.state.position)
+            }));
             return true;
         } catch (_) {
             return false;

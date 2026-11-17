@@ -132,6 +132,11 @@
                         </scroller>
                     </div>
                     <div v-else class="lyrics-center-shell">
+                        <!-- Empty states. Without these the panel was a blank black
+                             rectangle whenever a track had no lyrics, or nothing
+                             was playing at all (e.g. right after a cold start). -->
+                        <text class="lyric-empty" v-if="!playerState.currentTrackName">还没有在播的歌曲</text>
+                        <text class="lyric-empty" v-else-if="!playerState.lyricLines.length">暂无歌词</text>
                         <div class="lyrics-wrapper" :style="{ transform: 'translateY(' + playerState.lyricOffset + 'px)' }">
                             <div
                                 v-for="line in playerState.lyricLines"

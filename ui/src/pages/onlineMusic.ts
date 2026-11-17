@@ -146,6 +146,8 @@ export default defineComponent({
             fabPulse: 1,
             fabPulseCancel: null as null | (() => void),
             playerPulseHandler: null as any,
+            /** Length of the live play queue, shown on the 我的 page. */
+            queueLength: 0,
             removeDownloadListener: null as (() => void) | null
         };
     },
@@ -255,10 +257,17 @@ export default defineComponent({
             };
             const handler = (state: any) => {
                 apply(!!(state && state.isPlaying));
+                // Keep the 我的 page's queue counter in step with the player; it
+                // also updates when background playback advances a track.
+                const length = Array.isArray(state && state.playlist) ? state.playlist.length : 0;
+                if (length !== this.queueLength) {
+                    this.queueLength = length;
+                }
             };
             this.playerPulseHandler = handler;
             musicPlayer.on('stateChanged', handler);
             apply(!!musicPlayer.getState().isPlaying);
+            this.queueLength = musicPlayer.getState().playlist.length;
         },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';
