@@ -111,9 +111,11 @@
                     <!-- [UI] Hint and history come FIRST. They used to sit after the
                          result rows, i.e. past the fold on an empty search, so the
                          page opened on a blank sheet with no visible way forward. -->
-                    <div class="search-hint" v-if="searchSongs.length === 0">
-                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌曲' : '搜点什么') }}</text>
-                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试，或点下方历史记录' : '点上方输入框，用键盘输入歌名或歌手' }}</text>
+                    <!-- Only shown once a search came back empty: the idle page is
+                         just the input row plus the 热门搜索 chips. -->
+                    <div class="search-hint" v-if="searchKeyword && searchSongs.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌曲' }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试，或点上方历史记录</text>
                     </div>
                     <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
@@ -141,9 +143,9 @@
                     <div class="bottom-gap"></div>
                 </scroller>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
-                    <div class="search-hint" v-if="searchArtists.length === 0">
-                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : (searchKeyword ? '没有找到歌手' : '搜点什么') }}</text>
-                        <text class="search-hint-sub" v-if="!searchLoading">{{ searchKeyword ? '换个关键词试试' : '点上方输入框，用键盘输入歌手名' }}</text>
+                    <div class="search-hint" v-if="searchKeyword && searchArtists.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌手' }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
                     </div>
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
@@ -184,8 +186,9 @@
                     </div>
                 </div>
                 <div class="mine-local">
+                    <!-- Stats line only: the entry below already says 本地音乐, and the
+                         duplicate label pushed the row into the tab bar. -->
                     <div class="mine-local-head">
-                        <text class="mine-local-title">本地音乐</text>
                         <text class="mine-desc">{{ libraryStats }}</text>
                     </div>
                     <!-- [UI] One full-width entry instead of an inline list.

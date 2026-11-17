@@ -240,7 +240,12 @@ export default defineComponent({
             const apply = (playing: boolean) => {
                 if (playing && !this.fabPulseCancel) {
                     this.fabPulseCancel = pulse((value: number) => {
-                        this.fabPulse = value;
+                        // The button is not rendered on the search tab; writing a
+                        // value there would rebuild the tree 60 times a second for
+                        // nothing.
+                        if (this.activeTab !== 'search') {
+                            this.fabPulse = value;
+                        }
                     });
                 } else if (!playing && this.fabPulseCancel) {
                     this.fabPulseCancel();
@@ -262,6 +267,9 @@ export default defineComponent({
             const changed = this.activeTab !== tab;
             this.activeTab = tab;
             if (changed) {
+                // The FAB is hidden on search; leaving it mid-pulse would show a
+                // dimmed button on return.
+                this.fabPulse = 1;
                 // Content fade-in. One node, opacity only: the renderer patches it
                 // in place, so this costs nothing on the pen's weak GPU path.
                 this.panelFade = 0.3;
