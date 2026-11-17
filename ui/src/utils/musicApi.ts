@@ -735,6 +735,28 @@ export async function getRecommendPlaylists(limit: number = 10): Promise<Playlis
     return list.slice(0, limit).map(normalizePlaylist);
 }
 
+/** One page of the public 歌单广场, used by the infinite 推荐歌单 feed.
+ *
+ *  `/personalized` looks like it supports `offset` but is backed by a fixed pool
+ *  of roughly 40 entries that wraps around, so a second page returns titles the
+ *  user already scrolled past. This endpoint pages through 500 real entries.
+ *
+ *  Returns the page plus the server's total, so the caller can stop at the end
+ *  instead of probing until a page comes back empty. */
+export async function getPlaylistSquarePage(
+    offset: number = 0,
+    limit: number = 20
+): Promise<{ items: PlaylistSummary[]; total: number }> {
+    const result = await requestJson('/playlist/list', {
+        params: { cat: '全部', order: 'hot', offset, limit }
+    });
+    const list = Array.isArray(result?.playlists) ? result.playlists : [];
+    return {
+        items: list.map(normalizePlaylist).filter((item: PlaylistSummary) => !!item.id),
+        total: Number(result?.total || 0)
+    };
+}
+
 /** One page of the public 推荐歌单 feed.
  *
  *  `/recommend/resource` is a fixed personalised block (no paging), so the

@@ -249,6 +249,17 @@ export async function officialRequest(
                 total: true,
                 n: 1000
             });
+        // 歌单广场. Unlike `/personalized` (a fixed pool of ~40 that wraps
+        // around), this honours `offset` across 500 entries, which is what an
+        // infinite 推荐歌单 feed needs.
+        case '/playlist/list':
+            return call('/api/playlist/list', {
+                cat: params.cat || '全部',
+                order: params.order || 'hot',
+                offset: num(params.offset, 0),
+                limit: num(params.limit, 20),
+                total: true
+            });
         case '/personalized/newsong':
             return call('/api/personalized/newsong', {
                 limit: num(params.limit, 10),
