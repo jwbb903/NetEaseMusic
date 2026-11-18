@@ -26,7 +26,8 @@
                              stacked lines: the stacked form pushed the actions
                              below the 234px fold, so 播放 needed a scroll. -->
                         <div class="meta-row">
-                            <text class="meta-item">{{ song.album || '未知专辑' }}</text>
+                            <text class="meta-item meta-link" v-if="song.albumId" @click="openAlbum()">{{ song.album || '未知专辑' }}</text>
+                            <text class="meta-item" v-else>{{ song.album || '未知专辑' }}</text>
                             <text class="meta-item">{{ formatDuration(song.duration) || '未知' }}</text>
                             <text class="meta-item">{{ song.vipLabel || '免费' }}</text>
                             <text class="meta-item" v-if="song.maxQuality">{{ song.maxQuality }}</text>

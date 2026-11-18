@@ -1,9 +1,11 @@
+
 // [RECOVERED] Update metadata module
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.42';
+export const CURRENT_VERSION = '1.0.43';
 export const UPDATE_LOG = [
+    '1.0.43: 本地音乐支持播放队列、封面与搜索，改为大行卡片显示；歌单新增播放全部与批量下载；搜索新增专辑结果并可点进专辑页，歌曲页专辑名可跳转；点击歌词跳到该句、滑动后自动归中；下载管理可选择批量下载音质；修正播放本地音乐误报「不支持定位」。',
     '1.0.16: 歌曲详情页的歌曲名/歌手/专辑等文字塌成一条（本运行时的行内 flex:1 不分配剩余宽度），改为显式宽度；评论区同样修正。',
     '1.0.15: 修播放异常时的请求风暴（输出通道坏掉时曾每分钟发 544 次播放地址请求、并让内存涨到 2.9GB）；连续三首歌秒结束就停下并提示，不再空转整个队列。诊断日志改为 console.warn（设备只记录 warn/error，console.log 全部丢失）。',
     '1.0.14: 修复「播着播着突然没声音」：设备把音频通道（Playback Path）停在了 OFF，解码正常但没声音。现在每次播放前检查通道，播放中每 15 秒复查一次，发现 OFF 就自动切回扬声器。',

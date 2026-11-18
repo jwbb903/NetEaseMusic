@@ -1,6 +1,9 @@
 import { defineComponent } from 'vue';
-import { musicDownloader, DownloadTask } from '../utils/musicService';
+import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
+import { NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
+
+const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
 /**
  * 下载管理 — every task the downloader knows about, with live progress.
@@ -21,12 +24,16 @@ export default defineComponent({
             $page: {} as FalconPage<{ sourcePage?: string }>,
             tasks: [] as DownloadTask[],
             keyword: '',
+            /** Quality used by every batch download; persisted on tap. */
+            quality: 5,
+            qualityOptions: NETEASE_QUALITY_OPTIONS,
             statusText: '',
             statusTimer: 0 as any,
             unsubscribe: null as null | (() => void)
         };
     },
-    mounted() {
+    async mounted() {
+        this.quality = Number(await storage.get(NETEASE_QUALITY_KEY) || 5);
         this.refresh();
         this.unsubscribe = musicDownloader.on('taskUpdated', () => {
             this.refresh();
@@ -39,6 +46,16 @@ export default defineComponent({
         }
     },
     methods: {
+        /** Batch-download quality. Applies to everything enqueued afterwards;
+         *  already-queued tasks keep the quality they were created with. */
+        async setQuality(option: { code: number; name: string }) {
+            this.quality = option.code;
+            await storage.set(NETEASE_QUALITY_KEY, option.code);
+            this.showStatus(`下载音质：${option.name}`);
+        },
+        qualityClass(option: { code: number }) {
+            return option.code === this.quality ? 'quality-chip quality-chip-on' : 'quality-chip';
+        },
         /** Transient one-line message in the page bar (no toast API on Falcon). */
         showStatus(message: string) {
             this.statusText = message;

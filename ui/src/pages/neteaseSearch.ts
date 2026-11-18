@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { ArtistSummary, searchArtists, searchMusic, Song } from '../utils/musicApi';
+import { AlbumSummary, ArtistSummary, searchAlbums, searchArtists, searchMusic, Song } from '../utils/musicApi';
 import { storage } from '../utils/musicService';
 import { getGlobalModule } from '../utils/keyboard';
 
@@ -12,6 +12,7 @@ export default defineComponent({
             keyword: '',
             songs: [] as Song[],
             artists: [] as ArtistSummary[],
+            albums: [] as AlbumSummary[],
             history: [] as string[],
             page: 1,
             hasMore: true,
@@ -83,17 +84,19 @@ export default defineComponent({
             this.isLoading = true;
             this.statusText = '';
             try {
-                const [songResults, artistResults] = await Promise.all([
+                const [songResults, artistResults, albumPage] = await Promise.all([
                     searchMusic(keyword, this.page, 10, 'netease'),
-                    searchArtists(keyword, 10, 0)
+                    searchArtists(keyword, 10, 0),
+                    searchAlbums(keyword, 0, 12)
                 ]);
                 this.songs = songResults;
                 this.artists = artistResults;
+                this.albums = albumPage.items;
                 this.hasMore = songResults.length === 10;
                 const nextHistory = [keyword, ...this.history.filter((item: string) => item !== keyword)].slice(0, 10);
                 this.history = nextHistory;
                 await storage.set(SEARCH_HISTORY_KEY, nextHistory);
-                if (!this.songs.length && !this.artists.length) {
+                if (!this.songs.length && !this.artists.length && !this.albums.length) {
                     this.statusText = '未找到相关内容';
                 }
             } catch (error) {
@@ -154,6 +157,20 @@ export default defineComponent({
                 id: artist.id,
                 name: artist.name
             });
+        },
+        openAlbum(album: AlbumSummary) {
+            $falcon.navTo('neteaseAlbum', {
+                id: album.id,
+                name: album.name
+            });
+        },
+        /** Rows of six album cards, same grid as the rest of the app. */
+        albumRows(): AlbumSummary[][] {
+            const rows: AlbumSummary[][] = [];
+            for (let index = 0; index < this.albums.length; index += 6) {
+                rows.push(this.albums.slice(index, index + 6));
+            }
+            return rows;
         },
         openSongDetail(song: Song) {
             $falcon.navTo('neteaseSongDetail', {

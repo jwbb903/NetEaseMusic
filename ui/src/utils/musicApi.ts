@@ -82,6 +82,8 @@ export interface Song {
     name: string;
     singer: string;
     album: string;
+    /** Album id, so the album name on the detail page can open that album. */
+    albumId?: string;
     albumImg: string;
     duration: number;
     fee?: number;
@@ -402,6 +404,7 @@ function normalizeSong(item: any): Song {
         name: item?.name || item?.song || item?.title || '未知歌曲',
         singer,
         album: albumName,
+        albumId: String(item?.al?.id || item?.album?.id || item?.albumId || ''),
         albumImg,
         duration,
         fee: Number(item?.fee || item?.privilege?.fee || 0),

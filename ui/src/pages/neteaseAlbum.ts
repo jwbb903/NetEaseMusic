@@ -9,6 +9,7 @@ import {
 } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
+import { chunkRows } from '../utils/listLayout';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
@@ -66,6 +67,27 @@ export default defineComponent({
         await this.load(id);
     },
     methods: {
+        songRows(): Song[][] {
+            return chunkRows(this.songs);
+        },
+        /** Cards open the song page, so lyrics are one tap away — the album
+         *  list used to start playback directly and there was no way to reach
+         *  the lyric view from it. */
+        openSongDetail(song: Song) {
+            $falcon.navTo('neteaseSongDetail', {
+                id: song.mid,
+                name: song.name,
+                singer: song.singer,
+                album: song.album,
+                cover: song.albumImg,
+                duration: song.duration,
+                fee: song.fee || 0,
+                contextType: 'album',
+                contextId: this.album.id,
+                contextName: this.album.name,
+                contextSongs: this.songs
+            });
+        },
         /** Transient one-line message in the page bar (no toast API on Falcon). */
         showStatus(message: string) {
             this.statusText = message;

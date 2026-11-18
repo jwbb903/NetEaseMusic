@@ -985,7 +985,11 @@ class MusicPlayerService {
                     if (Math.abs(position - target) > 5) {
                         mpLog('[MusicPlayerService] seek did not take effect', JSON.stringify({ target, position }));
                         if (this.seekRecoveryDone) {
-                            this.updateState({ error: '该音频不支持定位' });
+                            // Playback continues from wherever the pipeline is; a
+                            // banner saying "unsupported" was wrong (local files
+                            // seek fine through the system player, and streams
+                            // only miss the jump, not the audio).
+                            mpLog('[MusicPlayerService] giving up on seek', JSON.stringify({ target }));
                             return;
                         }
                         this.seekRecoveryDone = true;
@@ -2054,6 +2058,33 @@ class MusicPlayerService {
         }
     }
 
+    /** Bridge seeks are refused until the pipeline reaches PAUSED/PLAYING, and a
+     *  local file can be told to seek before that happens. Rather than reporting
+     *  "unsupported" on the first refusal, retry briefly and only give up once
+     *  the pipeline has had time to settle. */
+    private retryBridgeSeek(target: number, attempt: number) {
+        const bridge = this.audioBridge;
+        if (!bridge || !bridge.seekAudio) return;
+        const delay = attempt === 0 ? 120 : 220;
+        setTimeout(() => {
+            const current = this.state.currentTrack;
+            if (!current || Math.abs(this.state.position - target) > 3) return;
+            if (bridge.seekAudio(Math.floor(target * 1000)) !== false) {
+                mpLog('[MusicPlayerService] seek accepted on retry', JSON.stringify({ target, attempt }));
+                return;
+            }
+            if (attempt < 2) {
+                this.retryBridgeSeek(target, attempt + 1);
+                return;
+            }
+            mpLog('[MusicPlayerService] seek refused after retries:', Math.floor(target));
+            // Local files are handled by the system player, which does support
+            // seeking; surfacing an error there is wrong, and for streams the
+            // playback is still progressing, so a red banner helps nobody.
+            this.seekRecoveryDone = true;
+        }, delay);
+    }
+
     seek(position: number) {
         const target = Math.max(0, Number(position) || 0);
         try {
@@ -2073,9 +2104,8 @@ class MusicPlayerService {
                 this.seekRecoveryDone = false;
                 this.updateState({ position: target });
                 if (this.audioBridge.seekAudio(Math.floor(target * 1000)) === false) {
-                    this.seekRecoveryDone = true;
-                    mpLog('[MusicPlayerService] seek refused by the player:', Math.floor(target));
-                    this.updateState({ error: '该音频不支持定位' });
+                    // Not fatal: the pipeline may not be ready yet.
+                    this.retryBridgeSeek(target, 0);
                 }
             }
         } catch (error) {

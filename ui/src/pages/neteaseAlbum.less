@@ -79,106 +79,128 @@
     color: @text-2;
 }
 
-.album-hero {
+/* ------------------------------------------------------------------ album */
+/* Metadata card + rows of six song cards — the same rhythm as the home feed
+   and the playlist page, so the page belongs to the same app. */
+.section-card {
+    margin-left: 16px;
+    margin-right: 16px;
+    margin-bottom: 14px;
+    padding: 12px;
+    border-radius: @r-card;
+    background-color: @surface;
+    border-width: 1px;
+    border-color: @line;
+}
+
+.album-head {
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-right: 14px;
-    padding-top: 10px;
-    padding-bottom: 10px;
 }
 
 .album-cover {
-    width: 62px;
-    height: 62px;
-    border-radius: @radius-md;
-}
-
-.album-cover-empty {
-    width: 62px;
-    height: 62px;
-    border-radius: @radius-md;
+    width: 74px;
+    height: 74px;
+    border-radius: 12px;
     background-color: @card;
 }
 
-.album-info {
-    flex: 1;
-    margin-left: 12px;
+.album-cover-empty {
+    width: 74px;
+    height: 74px;
+    border-radius: 12px;
+    background-color: @card;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
 }
 
-.album-name {
-    font-size: 15px;
-    font-weight: bold;
-    color: @text;
-    lines: 1;
-    text-overflow: ellipsis;
+.album-cover-icon {
+    width: 28px;
+    height: 28px;
+    opacity: 0.5;
+}
+
+.album-meta-box {
+    flex: 1;
+    margin-left: 12px;
 }
 
 .album-artist {
     font-size: 12px;
     color: @accent;
-    margin-top: 3px;
-    lines: 1;
+    margin-top: 4px;
+    max-lines: 1;
     text-overflow: ellipsis;
 }
 
-.album-meta {
-    font-size: 11px;
-    color: @text-3;
-    margin-top: 2px;
+.section-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+    max-lines: 1;
+    text-overflow: ellipsis;
 }
 
-/* ------------------------------------------------------------------ songs */
-.song-row {
-    height: 44px;
+.section-desc {
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 3px;
+}
+
+.grid-row {
+    display: flex;
+    flex-direction: row;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 14px;
+}
+
+.grid-cell {
+    width: 122px;
+    margin-right: 12px;
+}
+
+.grid-cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 12px;
+    background-color: #1a1a1e;
+}
+
+.grid-cover-empty {
+    width: 92px;
+    height: 92px;
+    border-radius: 12px;
+    background-color: #1a1a1e;
+    display: flex;
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-right: 14px;
-    border-bottom-width: 1px;
-    border-bottom-color: @line;
+    justify-content: center;
 }
 
-.song-index {
-    width: 24px;
+.grid-cover-icon {
+    width: 34px;
+    height: 34px;
+    opacity: 0.5;
+}
+
+.grid-title {
+    margin-top: 6px;
     font-size: 12px;
-    color: @text-3;
-}
-
-.song-main {
-    flex: 1;
-}
-
-.song-name {
-    font-size: 13px;
-    color: @text;
-    lines: 1;
+    line-height: 20px;
+    height: 20px;
+    color: #f2f3f5;
+    max-lines: 1;
     text-overflow: ellipsis;
 }
 
-.song-singer {
+.grid-sub {
     font-size: 11px;
-    color: @text-3;
-    margin-top: 2px;
-    lines: 1;
+    line-height: 18px;
+    height: 18px;
+    color: #6e7078;
+    max-lines: 1;
     text-overflow: ellipsis;
-}
-
-.song-duration {
-    font-size: 11px;
-    color: @text-3;
-    margin-left: 10px;
-}
-
-.song-download {
-    font-size: 11px;
-    color: @accent;
-    margin-left: 14px;
-    padding: 4px 9px;
-    background-color: @accent-primary-soft;
-    border-radius: @r-chip;
-}
-
-.bottom-gap {
-    height: 16px;
 }

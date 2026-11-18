@@ -11,6 +11,18 @@
             </div>
             <text class="page-status" v-if="statusText">{{ statusText }}</text>
 
+            <div class="quality-row">
+                <text class="quality-label">下载音质</text>
+                <div class="quality-chips">
+                    <text
+                        v-for="option in qualityOptions"
+                        :key="option.code"
+                        :class="qualityClass(option)"
+                        @click="setQuality(option)"
+                    >{{ option.name }}</text>
+                </div>
+            </div>
+
             <div class="search-bar">
                 <input
                     class="search-input"

@@ -147,6 +147,7 @@
                                 :key="line.absIndex"
                                 :class="(line.motionClass || 'lyric-item') + (lyricAlignLeft ? ' ly-item-left' : '') + (lyricWordLift && line.active ? ' lyric-item-lift' : '')"
                                 :style="{ height: lyricRowHeight(line) + 'px' }"
+                                @click="seekToLyric(line)"
                             >
                                 <template v-if="line.lyricMode === 'word' && line.wordTimings && line.wordTimings.length">
                                     <div

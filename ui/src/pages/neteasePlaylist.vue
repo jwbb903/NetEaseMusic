@@ -10,6 +10,10 @@
                         <text class="section-desc">已加载 {{ songs.length }} / {{ totalTracks || songs.length }} 首</text>
                     </div>
                 </div>
+                <div class="playlist-actions">
+                    <text class="playlist-action" @click="playAll">播放全部</text>
+                    <text class="playlist-action playlist-action-gap" @click="downloadAll">批量下载</text>
+                </div>
             </div>
 
             <div class="status-box" v-if="isLoading || isLoadingMore || statusText">
