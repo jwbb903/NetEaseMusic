@@ -9,7 +9,7 @@ import {
 } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
-import { chunkRows } from '../utils/listLayout';
+import { chunkRowsFor } from '../utils/listLayout';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
@@ -68,7 +68,7 @@ export default defineComponent({
     },
     methods: {
         songRows(): Song[][] {
-            return chunkRows(this.songs);
+            return chunkRowsFor(this.songs);
         },
         /** Cards open the song page, so lyrics are one tap away — the album
          *  list used to start playback directly and there was no way to reach
