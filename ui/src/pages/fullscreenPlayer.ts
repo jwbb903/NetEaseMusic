@@ -417,6 +417,12 @@ export default defineComponent({
             favoriteStatusTimer: null as any,
             // [RECOVERED] independent lyric clock
             lyricTickTimer: null as any,
+            /** Manual lyric scroll, in px, added on top of `playerState.lyricOffset`. */
+            lyricDragOffset: 0,
+            lyricDragLastY: 0,
+            lyricDragging: false,
+            /** Auto-scroll stays suspended until this timestamp. */
+            lyricManualUntil: 0,
             lyricSyncStamp: 0,
             lyricSyncPosition: 0,
             // [RECOVERED] lyric settings snapshotted into data
@@ -451,6 +457,13 @@ export default defineComponent({
             this.syncPlayerState(state);
         });
         this.startLyricTick();
+        // Lyrics can be missing here even when a track is loaded: the fetch
+        // issued during `onLaunch` races the guest being suspended, so retry
+        // from the page that actually shows them (see
+        // `ensureLyricsForCurrentTrack`). Cheap when lyrics already exist.
+        if (!musicPlayer.getState().lyricLines.length) {
+            void musicPlayer.ensureLyricsForCurrentTrack();
+        }
     },
     onShow() {
         this.startLyricTick();
@@ -463,6 +476,9 @@ export default defineComponent({
         // initial value.
         this.refreshLyricSettings();
         this.syncPlayerState(musicPlayer.getState());
+        if (!musicPlayer.getState().lyricLines.length) {
+            void musicPlayer.ensureLyricsForCurrentTrack();
+        }
     },
     onHide() {
         this.stopLyricTick();
@@ -693,6 +709,52 @@ export default defineComponent({
                 this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), 80);
             }
         },
+        /* ------------------------------------------------- manual lyric scroll */
+        /**
+         * Drag the lyric column by hand.
+         *
+         * The column is not a `<scroller>`: it is a single translated wrapper
+         * whose offset follows the active line, so a scroller would fight the
+         * auto-scroll for ownership of that offset. Tracking the finger and
+         * adding a manual delta on top keeps both, and the delta decays back to
+         * zero a few seconds after the finger lifts so playback re-centres
+         * itself without a jump.
+         */
+        onLyricTouchStart(event: any) {
+            const point = this.getTouchPoint(event);
+            if (!point) return;
+            this.lyricDragging = true;
+            this.lyricDragLastY = point.y;
+            this.lyricManualUntil = Date.now() + 60000;
+        },
+        onLyricTouchMove(event: any) {
+            if (!this.lyricDragging) return;
+            const point = this.getTouchPoint(event);
+            if (!point) return;
+            const delta = point.y - this.lyricDragLastY;
+            this.lyricDragLastY = point.y;
+            // Bounded by the rendered column so the list cannot be flung out of
+            // the panel; 34px is the narrowest row height in either mode.
+            const limit = Math.max(80, Math.min(720, this.playerState.lyricLines.length * 34));
+            const next = this.lyricDragOffset + delta;
+            this.lyricDragOffset = Math.max(-limit, Math.min(limit, next));
+            this.lyricManualUntil = Date.now() + 4000;
+        },
+        onLyricTouchEnd() {
+            this.lyricDragging = false;
+            this.lyricManualUntil = Date.now() + 4000;
+        },
+        /** Scroll position actually applied to the wrapper. */
+        lyricTranslate(): number {
+            return this.playerState.lyricOffset + this.lyricDragOffset;
+        },
+        /** Ease the manual delta back to zero once the hold has expired. */
+        decayLyricDrag() {
+            if (this.lyricDragging || !this.lyricDragOffset) return;
+            if (Date.now() < this.lyricManualUntil) return;
+            const step = Math.min(Math.abs(this.lyricDragOffset), 28);
+            this.lyricDragOffset += this.lyricDragOffset > 0 ? -step : step;
+        },
         /** [RECOVERED] `stopLyricTick`. */
         stopLyricTick() {
             if (this.lyricTickTimer) {
@@ -707,6 +769,9 @@ export default defineComponent({
          * `syncPlayerState` re-anchors it on every real state event.
          */
         tickLyricPosition() {
+            // Runs before the early returns below: the manual drag has to decay
+            // even while paused, otherwise a paused page keeps the flung offset.
+            this.decayLyricDrag();
             if (!this.playerState.isPlaying
                 || this.isSeekingBySwipe
                 || this.pendingSeekTarget >= 0) {

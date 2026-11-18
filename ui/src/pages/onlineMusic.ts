@@ -196,6 +196,13 @@ export default defineComponent({
         this.searchInputUuid = '';
     },
     computed: {
+        /** "12/30 完成" style summary for the 下载管理 row. */
+        downloadSummary() {
+            const stats = musicDownloader.getStats();
+            if (!stats.total) return '无任务';
+            const running = stats.active + stats.queued;
+            return running ? `${stats.done}/${stats.total} · ${running} 进行中` : `${stats.done}/${stats.total} 完成`;
+        },
         isLoggedIn() {
             return !!this.session && !this.session.isAnonymous && !!this.session.profile?.userId;
         },
@@ -352,6 +359,9 @@ export default defineComponent({
         },
         openLocalMusicPage() {
             $falcon.navTo('neteaseLocalMusic', { sourcePage: 'onlineMusic' });
+        },
+        openDownloadsPage() {
+            $falcon.navTo('neteaseDownloads', { sourcePage: 'onlineMusic' });
         },
         async playLocal(track: LocalTrack) {
             const ok = await musicPlayer.play({

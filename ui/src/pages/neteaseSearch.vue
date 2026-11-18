@@ -58,7 +58,7 @@
 
             <!-- [RECOVERED] exact — v-if _vm.isLoading || _vm.statusText -->
             <div class="status-box" v-if="isLoading || statusText">
-                <text class="status-text">{{ isLoading ? '正在搜索...' : statusText }}</text>
+                <text class="status-text">{{ isLoading ? '搜索中…' : statusText }}</text>
             </div>
 
             <!-- [RECOVERED] exact — v-if _vm.artists.length > 0 -->
@@ -91,8 +91,8 @@
                         <text class="song-artist">{{ song.singer }}</text>
                     </div>
                 </div>
-                <text class="load-more" v-if="hasMore && !isLoadingMore" @click="loadMore()">继续下滑或点此加载更多</text>
-                <text class="load-more" v-if="isLoadingMore">正在加载更多...</text>
+                <text class="load-more" v-if="hasMore && !isLoadingMore" @click="loadMore()">加载更多</text>
+                <text class="load-more" v-if="isLoadingMore">加载中…</text>
             </div>
 
             <div class="bottom-gap"></div>

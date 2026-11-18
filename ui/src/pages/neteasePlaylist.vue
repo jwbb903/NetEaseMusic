@@ -13,7 +13,7 @@
             </div>
 
             <div class="status-box" v-if="isLoading || isLoadingMore || statusText">
-                <text class="status-text">{{ isLoading ? '正在加载歌单...' : (isLoadingMore ? '正在加载更多...' : statusText) }}</text>
+                <text class="status-text">{{ isLoading ? '加载歌单…' : (isLoadingMore ? '加载中…' : statusText) }}</text>
             </div>
 
             <div class="song-list" v-if="songs.length > 0">
@@ -28,7 +28,7 @@
                         <text class="grid-sub">{{ song.singer }}</text>
                     </div>
                 </div>
-                <text class="load-more" v-if="hasMore" @click="loadMore()">继续下滑或点此加载更多</text>
+                <text class="load-more" v-if="hasMore" @click="loadMore()">加载更多</text>
             </div>
 
             <div class="bottom-gap"></div>

@@ -1,0 +1,126 @@
+import { defineComponent } from 'vue';
+import { musicDownloader, DownloadTask } from '../utils/musicService';
+import { musicPlayer } from '../utils/musicPlayer';
+
+/**
+ * 下载管理 — every task the downloader knows about, with live progress.
+ *
+ * The queue is serial (see `MusicDownloader.drain`), so this page is also the
+ * place to watch a batch download a playlist without blocking the UI: tasks are
+ * registered as `pending` the moment they are enqueued, long before any bytes
+ * move, so the whole list is visible immediately.
+ *
+ * Speed is the AVERAGE over the task's lifetime, not instantaneous: the native
+ * `httpDownload` is a blocking call with no byte callback, so there is nothing
+ * to sample while it runs. That is why the label reads e.g. "9.4 MB · 1.2 MB/s"
+ * only once a task completes.
+ */
+export default defineComponent({
+    data() {
+        return {
+            $page: {} as FalconPage<{ sourcePage?: string }>,
+            tasks: [] as DownloadTask[],
+            keyword: '',
+            statusText: '',
+            statusTimer: 0 as any,
+            unsubscribe: null as null | (() => void)
+        };
+    },
+    mounted() {
+        this.refresh();
+        this.unsubscribe = musicDownloader.on('taskUpdated', () => {
+            this.refresh();
+        });
+    },
+    beforeDestroy() {
+        if (this.unsubscribe) {
+            this.unsubscribe();
+            this.unsubscribe = null;
+        }
+    },
+    methods: {
+        /** Transient one-line message in the page bar (no toast API on Falcon). */
+        showStatus(message: string) {
+            this.statusText = message;
+            if (this.statusTimer) clearTimeout(this.statusTimer);
+            this.statusTimer = setTimeout(() => {
+                if (this.statusText === message) this.statusText = '';
+            }, 2200);
+        },
+        refresh() {
+            // Newest first: a batch download is appended in playlist order, so
+            // reversing keeps the item currently transferring near the top.
+            this.tasks = musicDownloader.getAllTasks().slice().reverse();
+        },
+        visibleTasks(): DownloadTask[] {
+            const keyword = String(this.keyword || '').trim().toLowerCase();
+            if (!keyword) return this.tasks;
+            return this.tasks.filter((task) => {
+                const haystack = (String(task.name || '') + ' ' + String(task.singer || '')).toLowerCase();
+                return haystack.indexOf(keyword) >= 0;
+            });
+        },
+        statsText() {
+            const stats = musicDownloader.getStats();
+            return `${stats.done}/${stats.total} 完成`;
+        },
+        barWidth(task: DownloadTask) {
+            const value = task.status === 'completed' ? 100 : Math.max(0, Math.min(100, Number(task.progress || 0)));
+            return value + '%';
+        },
+        barClass(task: DownloadTask) {
+            if (task.status === 'completed') return 'task-bar-done';
+            if (task.status === 'error') return 'task-bar-error';
+            if (task.status === 'pending') return 'task-bar-idle';
+            return 'task-bar-active';
+        },
+        stageClass(task: DownloadTask) {
+            if (task.status === 'completed') return 'task-stage-done';
+            if (task.status === 'error') return 'task-stage-error';
+            return '';
+        },
+        stageLabel(task: DownloadTask) {
+            if (task.status === 'completed') return '已完成';
+            if (task.status === 'error') return '失败';
+            if (task.status === 'pending') {
+                return task.queuePosition ? `排队 ${task.queuePosition}` : '等待中';
+            }
+            return task.stageText || '下载中';
+        },
+        metaLabel(task: DownloadTask) {
+            if (task.status === 'error') return String(task.error || '').substring(0, 14);
+            const parts: string[] = [];
+            if (task.sizeText) parts.push(task.sizeText);
+            if (task.speedText) parts.push(task.speedText);
+            if (task.status === 'completed' && task.lyricSaved) parts.push('含歌词');
+            if (!parts.length && task.qualityName) parts.push(task.qualityName);
+            return parts.join(' · ');
+        },
+        onKeywordChange(event: any) {
+            const value = event && (event.detail ? event.detail.value : event.target ? event.target.value : event);
+            this.keyword = String(value || '');
+        },
+        clearKeyword() {
+            this.keyword = '';
+        },
+        openTask(task: DownloadTask) {
+            if (task.status !== 'completed' || !task.savedPath) return;
+            void musicPlayer.play({
+                path: task.savedPath,
+                name: task.name,
+                singer: task.singer,
+                album: '',
+                cover: task.coverPath || '',
+                sourceType: 'local'
+            } as any);
+        },
+        clearFinished() {
+            const removed = musicDownloader.clearFinished();
+            this.refresh();
+            this.showStatus(removed ? `已清除 ${removed} 条记录` : '没有可清除的记录');
+        },
+        goBack() {
+            $falcon.back();
+        }
+    }
+});

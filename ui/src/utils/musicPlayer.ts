@@ -713,6 +713,67 @@ class MusicPlayerService {
      *  and duration, so all of those have to come back too — restoring only
      *  `playlist`/`currentTrack` left it blank while audio was audible.
      */
+    /**
+     * Make sure the current track has lyrics, fetching them when it does not.
+     *
+     * Called from `restorePlayerState()`, from `play()`, and lazily by the
+     * fullscreen page. Three separate entry points because the lyric fetch can
+     * lose its race against a cold start: on the pen the guest is suspended the
+     * instant the app is backgrounded, so the `getLyric` issued during `onLaunch`
+     * can fail (or be dropped) even though the same call succeeds a second
+     * later. Retrying from the page that actually needs the text is what turns
+     * "获取歌词失败" into lyrics.
+     *
+     * @returns true when lyric lines are available.
+     */
+    async ensureLyricsForCurrentTrack(): Promise<boolean> {
+        const track = this.state.currentTrack;
+        if (!track) return false;
+        if (this.state.lyricLines.length) return true;
+
+        // 1. On-disk `.lrc` next to a downloaded track.
+        try {
+            const lyricContent = await this.readLyricFile(track);
+            if (lyricContent) {
+                const lines = await this.parseLyrics(lyricContent);
+                if (lines.length) {
+                    this.state.lyricLines = lines;
+                    this.emit('stateChanged', this.getState());
+                    return true;
+                }
+            }
+        } catch (_) { /* no file, or unreadable */ }
+
+        // 2. Network. A stream track has no `.lrc` at all, and a download made
+        //    before the sidecar feature has none either, so the mid is worth
+        //    one request even for a local file.
+        const mid = this.neteaseMidOf(track);
+        if (!mid) return false;
+        try {
+            const lyric = track.lyricText || await getLyric(mid, 'netease');
+            if (!lyric) return false;
+            track.lyricText = lyric;
+            const lines = await this.parseLyrics(lyric);
+            if (!lines.length) return false;
+            this.state.lyricLines = lines;
+            this.state.currentLyricIndex = this.findCurrentLyricIndex(this.state.position, lines);
+            this.emit('stateChanged', this.getState());
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    /** NetEase song id carried by a track, from its path or its source id. */
+    neteaseMidOf(track: PlayableTrack | null): string {
+        if (!track) return '';
+        const path = String(track.path || '');
+        if (path.startsWith('netease:')) return path.replace('netease:', '');
+        const sourceId = String((track as any).sourceId || '');
+        if (sourceId) return sourceId;
+        return '';
+    }
+
     async restorePlayerState(): Promise<boolean> {
         try {
             const saved = await storage.get(PLAYER_STATE_KEY);
@@ -773,12 +834,7 @@ class MusicPlayerService {
 
             // Lyrics: without these the fullscreen page renders an empty column
             // even though the track name is correct.
-            try {
-                const lyricContent = await this.readLyricFile(track);
-                this.state.lyricLines = await this.parseLyrics(lyricContent);
-            } catch (_) {
-                this.state.lyricLines = [];
-            }
+            await this.ensureLyricsForCurrentTrack();
 
             // Live position/duration. The saved snapshot has none (it is written
             // on track change), and the pipeline has been running the whole

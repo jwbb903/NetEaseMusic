@@ -96,10 +96,23 @@ export interface Song {
     sourceType?: string;
 }
 
+export interface AlbumSummary {
+    id: string;
+    name: string;
+    picUrl: string;
+    songCount: number;
+    publishTime: number;
+    artistId: string;
+    artistName: string;
+    description: string;
+}
+
 export interface SongUrlInfo {
     url: string;
     quality: string;
     size: string;
+    /** Raw payload size in bytes; `size` is the formatted label. */
+    sizeBytes?: number;
     format: string;
     songName: string;
     singerName: string;
@@ -413,6 +426,20 @@ function normalizePlaylist(item: any): PlaylistSummary {
     };
 }
 
+function normalizeAlbum(item: any): AlbumSummary {
+    const artist = item?.artist || (Array.isArray(item?.artists) ? item.artists[0] : null) || {};
+    return {
+        id: String(item?.id || ''),
+        name: item?.name || '未命名专辑',
+        picUrl: normalizeImageUrl(item?.picUrl || item?.blurPicUrl || ''),
+        songCount: Number(item?.size || item?.songCount || 0),
+        publishTime: Number(item?.publishTime || 0),
+        artistId: String(artist?.id || ''),
+        artistName: String(artist?.name || ''),
+        description: String(item?.description || item?.briefDesc || '')
+    };
+}
+
 function normalizeComment(item: any): SongComment {
     const floor = item?.showFloorComment || {};
     return {
@@ -485,6 +512,7 @@ function parseSongUrl(data: any): SongUrlInfo | null {
         url: rawUrl,
         quality: data?.level || data?.quality || data?.br || '',
         size: size > 0 ? formatFileSize(size) : '',
+        sizeBytes: size > 0 ? size : 0,
         format,
         songName: data?.song || data?.name || '',
         singerName: data?.singer || data?.artist || '',
@@ -733,6 +761,68 @@ export async function getRecommendPlaylists(limit: number = 10): Promise<Playlis
     const result = await requestJson('/recommend/resource');
     const list = Array.isArray(result?.recommend) ? result.recommend : [];
     return list.slice(0, limit).map(normalizePlaylist);
+}
+
+/** Album detail plus its tracks, in one round trip.
+ *
+ *  `/api/v1/album/<id>` is the only album endpoint the eapi gateway still
+ *  accepts (the `/api/album/v3/detail` route returns `参数错误`), and it already
+ *  carries both halves. */
+export async function getAlbumDetail(
+    id: string
+): Promise<{ album: AlbumSummary; songs: Song[] }> {
+    const result = await requestJson('/album', { params: { id } });
+    const album = normalizeAlbum(result?.album || {});
+    if (!album.id) {
+        album.id = String(id);
+    }
+    const songs = (Array.isArray(result?.songs) ? result.songs : []).map(normalizeSong);
+    return { album, songs };
+}
+
+/** Album search (the `type: 10` bucket of the combined cloud search). */
+export async function searchAlbums(
+    keyword: string,
+    offset: number = 0,
+    limit: number = 20
+): Promise<{ items: AlbumSummary[]; total: number }> {
+    const result = await requestJson('/search/album', {
+        params: { keyword, offset, limit }
+    });
+    const albums = Array.isArray(result?.result?.albums) ? result.result.albums : [];
+    return {
+        items: albums.map(normalizeAlbum).filter((album: AlbumSummary) => !!album.id),
+        total: Number(result?.result?.albumCount || 0)
+    };
+}
+
+/** Albums by one artist.
+ *
+ *  The dedicated `/api/artist/albums` route answers `参数错误` on both the eapi
+ *  and the legacy endpoint (it now requires a logged-in CSRF token), so this
+ *  searches albums by the artist's name and keeps only the ones whose primary
+ *  artist id matches — exact, just a slightly larger payload. */
+export async function getArtistAlbums(
+    artistId: string,
+    artistName: string,
+    limit: number = 30
+): Promise<AlbumSummary[]> {
+    if (!artistName) return [];
+    const result = await requestJson('/search/album', {
+        params: { keyword: artistName, offset: 0, limit: 60 }
+    });
+    const albums = Array.isArray(result?.result?.albums) ? result.result.albums : [];
+    const seen: Record<string, true> = {};
+    const out: AlbumSummary[] = [];
+    for (const raw of albums) {
+        const album = normalizeAlbum(raw);
+        if (!album.id || album.artistId !== String(artistId)) continue;
+        if (seen[album.id]) continue;
+        seen[album.id] = true;
+        out.push(album);
+        if (out.length >= limit) break;
+    }
+    return out;
 }
 
 /** Real-time 热门搜索 keywords.

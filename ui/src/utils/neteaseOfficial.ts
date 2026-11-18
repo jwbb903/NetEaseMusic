@@ -188,6 +188,21 @@ export async function officialRequest(
                 order: params.order || 'hot'
             });
 
+        // ---------------------------------------------------------------- albums
+        case '/album':
+            // One call returns both the album metadata and its track list.
+            return call(`/api/v1/album/${Number(params.id) || params.id}`, {});
+        case '/search/album':
+            // `type: 10` is the album bucket of the combined cloud search; the
+            // dedicated `/search/album` route rejects the eapi signature.
+            return call('/api/cloudsearch/pc', {
+                s: params.keyword || params.s || '',
+                type: 10,
+                offset: num(params.offset, 0),
+                limit: num(params.limit, 20),
+                total: true
+            });
+
         // -------------------------------------------------------------- comments
         case '/comment/music': {
             const id = Number(params.id) || params.id;
