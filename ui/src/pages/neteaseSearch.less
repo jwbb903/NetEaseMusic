@@ -16,6 +16,10 @@
  * with a hairline border, cyan for anything you can press. Type scale drops
  * one step (the old sheet ran 15–20px, which crowded the 234px canvas). */
 @bg: #0a0a0c;
+/* Local radius aliases: each page's `.less` is compiled in isolation, so a
+ * variable used here must be defined here (see neteaseLocalMusic.less). */
+@r-chip: @radius-pill;
+@r-card: @radius-md;
 @surface: #131316;
 @card: #1a1a1e;
 @line: rgba(255, 255, 255, 0.07);
