@@ -25,7 +25,7 @@
 
             <div class="empty-card" v-if="!isLoading && tracks.length === 0">
                 <text class="empty-title">还没有下载的歌曲</text>
-                <text class="empty-sub">在歌曲页点「下载」，下载完成后会出现在这里</text>
+                <text class="empty-sub">下载完成的歌曲会显示在这里</text>
             </div>
 
             <div class="bottom-gap"></div>

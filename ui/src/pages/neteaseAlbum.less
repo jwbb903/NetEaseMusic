@@ -1,0 +1,184 @@
+@import '../styles/common.less';
+
+@surface: @bg-secondary;
+@card:    @bg-card;
+@line:    @border-color;
+@text:    @text-primary;
+@text-2:  @text-secondary;
+@text-3:  @text-tertiary;
+@accent:  @accent-primary;
+@r-chip:  @radius-pill;
+
+.container {
+    width: 100vw;
+    height: 100vh;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------------------------------------------------------------- top bar */
+.page-bar {
+    height: 34px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.page-back {
+    font-size: 13px;
+    color: @accent;
+    padding-right: 12px;
+}
+
+.page-title {
+    flex: 1;
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.page-status {
+    font-size: 11px;
+    color: @accent;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-bottom: 4px;
+}
+
+.page-action {
+    font-size: 12px;
+    color: @accent;
+    background-color: @accent-primary-soft;
+    border-radius: @r-chip;
+    padding: 5px 11px;
+    margin-left: 8px;
+}
+
+.page-action-gap {
+    margin-left: 8px;
+}
+
+/* ------------------------------------------------------------------- hero */
+.main-scroller {
+    flex: 1;
+}
+
+.status-box {
+    padding-top: 30px;
+    align-items: center;
+}
+
+.status-text {
+    font-size: 13px;
+    color: @text-2;
+}
+
+.album-hero {
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+}
+
+.album-cover {
+    width: 62px;
+    height: 62px;
+    border-radius: @radius-md;
+}
+
+.album-cover-empty {
+    width: 62px;
+    height: 62px;
+    border-radius: @radius-md;
+    background-color: @card;
+}
+
+.album-info {
+    flex: 1;
+    margin-left: 12px;
+}
+
+.album-name {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.album-artist {
+    font-size: 12px;
+    color: @accent;
+    margin-top: 3px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.album-meta {
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 2px;
+}
+
+/* ------------------------------------------------------------------ songs */
+.song-row {
+    height: 44px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.song-index {
+    width: 24px;
+    font-size: 12px;
+    color: @text-3;
+}
+
+.song-main {
+    flex: 1;
+}
+
+.song-name {
+    font-size: 13px;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.song-singer {
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 2px;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.song-duration {
+    font-size: 11px;
+    color: @text-3;
+    margin-left: 10px;
+}
+
+.song-download {
+    font-size: 11px;
+    color: @accent;
+    margin-left: 14px;
+    padding: 4px 9px;
+    background-color: @accent-primary-soft;
+    border-radius: @r-chip;
+}
+
+.bottom-gap {
+    height: 16px;
+}

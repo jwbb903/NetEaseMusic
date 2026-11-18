@@ -208,6 +208,12 @@
                             <text class="mine-row-sub">{{ localSongs.length }} 首</text>
                             <text class="mine-row-go">›</text>
                         </div>
+                        <div class="mine-row" @click="openDownloadsPage">
+                            <image class="mine-row-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                            <text class="mine-row-title">下载管理</text>
+                            <text class="mine-row-sub">{{ downloadSummary }}</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
                         <div class="mine-row" @click="openFullscreenPlayer">
                             <image class="mine-row-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                             <text class="mine-row-title">播放队列</text>

@@ -18,6 +18,14 @@ export interface DownloadTask {
     savedPath?: string;
     coverPath?: string;
     lyricSaved?: boolean;
+    /** Human-readable payload size, e.g. "9.4 MB". */
+    sizeText?: string;
+    /** Wall-clock timing, used to derive the average transfer speed. */
+    startedAt?: number;
+    finishedAt?: number;
+    speedText?: string;
+    /** 1-based position while waiting in the batch queue. */
+    queuePosition?: number;
 }
 
 export interface DownloadOptions {
@@ -38,6 +46,11 @@ class MusicDownloader {
     private initialized: boolean = false;
     private tasks: Map<string, DownloadTask> = new Map();
     private listeners: Map<string, Function[]> = new Map();
+    /** Serial batch queue. Downloads run one at a time: `httpDownload` blocks the
+     *  native side, and firing a whole playlist at once starved the audio
+     *  pipeline on the device. */
+    private queue: DownloadOptions[] = [];
+    private draining: boolean = false;
 
     async init() {
         if (this.initialized) return;
@@ -85,6 +98,135 @@ class MusicDownloader {
         return 'jpg';
     }
 
+    /** Queue a download and return immediately.
+     *
+     *  The task shows up as `pending` straight away so the download manager page
+     *  can list a whole playlist before the first byte moves. */
+    enqueue(options: DownloadOptions): void {
+        const existing = this.tasks.get(options.mid);
+        if (existing && (existing.status === 'downloading' || existing.status === 'pending')) {
+            return;
+        }
+        this.tasks.set(options.mid, {
+            mid: options.mid,
+            name: options.name,
+            singer: options.singer,
+            quality: options.quality,
+            qualityName: '',
+            status: 'pending',
+            progress: 0,
+            stage: 'prepare',
+            stageText: '等待中',
+            lyricSaved: false,
+            queuePosition: this.queue.length + 1
+        });
+        this.queue.push(options);
+        this._notify('taskUpdated', this.tasks.get(options.mid));
+        void this.drain();
+    }
+
+    /** Queue many tracks at once (playlist / album / artist 全部下载). */
+    enqueueAll(list: DownloadOptions[]): number {
+        let added = 0;
+        for (const item of list) {
+            const existing = this.tasks.get(item.mid);
+            if (existing && (existing.status === 'downloading' || existing.status === 'pending' || existing.status === 'completed')) {
+                continue;
+            }
+            this.enqueue(item);
+            added += 1;
+        }
+        return added;
+    }
+
+    private async drain(): Promise<void> {
+        if (this.draining) return;
+        this.draining = true;
+        try {
+            while (this.queue.length) {
+                const next = this.queue.shift()!;
+                const task = this.tasks.get(next.mid);
+                if (task) {
+                    task.queuePosition = 0;
+                }
+                this.queue.forEach((item, index) => {
+                    const queued = this.tasks.get(item.mid);
+                    if (queued && queued.status === 'pending') {
+                        queued.queuePosition = index + 1;
+                        this._notify('taskUpdated', queued);
+                    }
+                });
+                try {
+                    await this.download(next);
+                } catch (_) {
+                    // `download()` already recorded the failure on the task.
+                }
+            }
+        } finally {
+            this.draining = false;
+        }
+    }
+
+    /** Drop everything that has not started yet. */
+    clearQueue(): number {
+        const dropped = this.queue.length;
+        for (const item of this.queue) {
+            const task = this.tasks.get(item.mid);
+            if (task && task.status === 'pending') {
+                this.tasks.delete(item.mid);
+            }
+        }
+        this.queue = [];
+        this._notify('queueChanged', dropped);
+        return dropped;
+    }
+
+    isBusy(): boolean {
+        return this.draining || this.queue.length > 0;
+    }
+
+    getQueueLength(): number {
+        return this.queue.length;
+    }
+
+    /** Aggregate counters for the download manager header. */
+    getStats(): { total: number; done: number; failed: number; active: number; queued: number } {
+        let done = 0, failed = 0, active = 0, queued = 0;
+        for (const task of this.tasks.values()) {
+            if (task.status === 'completed') done += 1;
+            else if (task.status === 'error') failed += 1;
+            else if (task.status === 'downloading') active += 1;
+            else queued += 1;
+        }
+        return { total: this.tasks.size, done, failed, active, queued };
+    }
+
+    clearFinished(): number {
+        let removed = 0;
+        for (const [mid, task] of Array.from(this.tasks.entries())) {
+            if (task.status === 'completed' || task.status === 'error') {
+                this.tasks.delete(mid);
+                removed += 1;
+            }
+        }
+        if (removed) this._notify('queueChanged', removed);
+        return removed;
+    }
+
+    private formatSize(bytes: number): string {
+        if (!bytes || bytes <= 0) return '';
+        if (bytes >= 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + ' MB';
+        if (bytes >= 1024) return (bytes / 1024).toFixed(0) + ' KB';
+        return bytes + ' B';
+    }
+
+    private formatSpeed(bytes: number, seconds: number): string {
+        if (!bytes || !seconds || seconds <= 0) return '';
+        const perSecond = bytes / seconds;
+        if (perSecond >= 1024 * 1024) return (perSecond / 1024 / 1024).toFixed(1) + ' MB/s';
+        return Math.max(1, Math.round(perSecond / 1024)) + ' KB/s';
+    }
+
     async download(options: DownloadOptions): Promise<string> {
         await this.init();
 
@@ -105,7 +247,8 @@ class MusicDownloader {
             progress: 0,
             stage: 'prepare',
             stageText: this.getStageText('prepare'),
-            lyricSaved: false
+            lyricSaved: false,
+            startedAt: Date.now()
         };
         this.tasks.set(mid, task);
         this._notify('taskUpdated', task);
@@ -127,7 +270,12 @@ class MusicDownloader {
             }
 
             task.qualityName = urlInfo.quality;
-            this.updateTask(mid, { qualityName: urlInfo.quality, progress: 15, stage: 'prepare' });
+            this.updateTask(mid, {
+                qualityName: urlInfo.quality,
+                progress: 15,
+                stage: 'prepare',
+                sizeText: urlInfo.size || ''
+            });
             onProgress && onProgress(15);
 
             const finalName = urlInfo.songName || name;
@@ -229,7 +377,12 @@ class MusicDownloader {
                         stage: 'done',
                         savedPath: filePath,
                         coverPath,
-                        lyricSaved
+                        lyricSaved,
+                        finishedAt: Date.now(),
+                        speedText: this.formatSpeed(
+                            Number(urlInfo.sizeBytes || 0),
+                            (Date.now() - Number(task.startedAt || Date.now())) / 1000
+                        )
                     });
                     onProgress && onProgress(100);
                     onComplete && onComplete(filePath);

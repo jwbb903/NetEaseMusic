@@ -10,6 +10,8 @@
     "neteasePlaylistList": "pages/neteasePlaylistList.vue",
     "neteaseSongDetail": "pages/neteaseSongDetail.vue",
     "neteaseArtist": "pages/neteaseArtist.vue",
+    "neteaseAlbum": "pages/neteaseAlbum.vue",
+    "neteaseDownloads": "pages/neteaseDownloads.vue",
     "neteaseLocalMusic": "pages/neteaseLocalMusic.vue",
     "neteaseCommentFloor": "pages/neteaseCommentFloor.vue",
     "fullscreenPlayer": "pages/fullscreenPlayer.vue",

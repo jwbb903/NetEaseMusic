@@ -42,7 +42,7 @@
                 </div>
                 <text class="detail-line" v-if="!comments.length && !isLoading">暂无楼层回复</text>
                 <div class="load-more-row" v-if="hasMore || isLoadingMore" @click="loadMore()">
-                    <text class="load-more-text">{{ isLoadingMore ? '正在加载更多...' : '加载更多回复' }}</text>
+                    <text class="load-more-text">{{ isLoadingMore ? '加载中…' : '加载更多回复' }}</text>
                 </div>
             </div>
 

@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { ArtistSummary, Song, getArtistDetailPage, getArtistSongPage, formatDuration } from '../utils/musicApi';
+import { ArtistSummary, AlbumSummary, Song, getArtistDetailPage, getArtistSongPage, getArtistAlbums, formatDuration } from '../utils/musicApi';
 import { chunkRows, reachedListEnd } from '../utils/listLayout';
 
 /** 234px band minus the artist header; only used for the end-of-list test. */
@@ -14,6 +14,7 @@ export default defineComponent({
             artist: null as ArtistSummary | null,
             hotSongs: [] as Song[],
             songs: [] as Song[],
+            albums: [] as AlbumSummary[],
             totalSongs: 0,
             offset: 0,
             hasMore: false,
@@ -31,6 +32,28 @@ export default defineComponent({
     },
     methods: {
         formatDuration,
+        /** Albums by this artist, loaded after the song list is already visible. */
+        async loadAlbums() {
+            if (!this.artistName) return;
+            try {
+                const albums = await getArtistAlbums(this.artistId, this.artistName, 24);
+                this.albums = albums;
+            } catch (error) {
+                console.log('[neteaseArtist] loadAlbums error:', error);
+            }
+        },
+        /** Rows of six album cards, matching the home feed's grid. */
+        albumRows(): AlbumSummary[][] {
+            const rows: AlbumSummary[][] = [];
+            for (let index = 0; index < this.albums.length; index += 6) {
+                rows.push(this.albums.slice(index, index + 6));
+            }
+            return rows;
+        },
+        openAlbum(album: AlbumSummary) {
+            if (!album || !album.id) return;
+            $falcon.navTo('neteaseAlbum', { id: album.id, name: album.name });
+        },
         async loadArtist() {
             if (!this.artistId) {
                 this.statusText = '缺少歌手 ID';
@@ -51,6 +74,10 @@ export default defineComponent({
                 this.totalSongs = page.total;
                 this.offset = page.songs.length;
                 this.hasMore = page.hasMore && this.offset < this.totalSongs;
+                // Albums are a second request and must not block the song list:
+                // the artist page is useful without them, and the search-based
+                // lookup can be slow on a cold connection.
+                void this.loadAlbums();
             } catch (error) {
                 console.log('[neteaseArtist] loadArtist error:', error);
                 this.statusText = '歌手信息加载失败';
