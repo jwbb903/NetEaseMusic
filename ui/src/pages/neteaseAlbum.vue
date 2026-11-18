@@ -11,6 +11,7 @@
                 <text class="page-action page-action-gap" @click="downloadAll">全部下载</text>
             </div>
             <text class="page-status" v-if="statusText">{{ statusText }}</text>
+
             <div class="status-box" v-if="isLoading">
                 <text class="status-text">加载专辑…</text>
             </div>
@@ -19,24 +20,33 @@
                 <text class="status-text">{{ errorText }}</text>
             </div>
 
-            <div class="album-hero" v-if="!isLoading && !errorText">
-                <image class="album-cover" :src="album.picUrl" resize="cover" v-if="album.picUrl" />
-                <div class="album-cover-empty" v-else></div>
-                <div class="album-info">
-                    <text class="album-name">{{ album.name }}</text>
-                    <text class="album-artist" @click="openArtist">{{ album.artistName || '未知歌手' }}</text>
-                    <text class="album-meta">{{ albumMeta() }}</text>
+            <!-- Same card language as the home feed and the playlist page: one
+                 metadata card, then rows of six song cards. The previous version
+                 used a bespoke hero plus a list, which is why it read as a
+                 different app. -->
+            <div class="section-card" v-if="!isLoading && !errorText">
+                <div class="album-head">
+                    <image v-if="album.picUrl" class="album-cover" :src="album.picUrl" resize="cover" />
+                    <div v-else class="album-cover-empty">
+                        <image class="album-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                    </div>
+                    <div class="album-meta-box">
+                        <text class="section-title">{{ album.name || '专辑' }}</text>
+                        <text class="album-artist" @click="openArtist">{{ album.artistName || '未知歌手' }}</text>
+                        <text class="section-desc">{{ albumMeta() }}</text>
+                    </div>
                 </div>
             </div>
 
-            <div class="song-row" v-for="(song, index) in songs" :key="song.mid" @click="playSong(song, index)">
-                <text class="song-index">{{ index + 1 }}</text>
-                <div class="song-main">
-                    <text class="song-name">{{ song.name }}</text>
-                    <text class="song-singer">{{ song.singer }}</text>
+            <div class="grid-row" v-for="(row, rowIndex) in songRows()" :key="'ar-' + rowIndex">
+                <div class="grid-cell" v-for="song in row" :key="song.mid" @click="openSongDetail(song)">
+                    <image v-if="song.albumImg" class="grid-cover" :src="song.albumImg" resize="cover" />
+                    <div v-else class="grid-cover-empty">
+                        <image class="grid-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                    </div>
+                    <text class="grid-title">{{ song.name }}</text>
+                    <text class="grid-sub">{{ song.singer }}</text>
                 </div>
-                <text class="song-duration">{{ formatDuration(song.duration) }}</text>
-                <text class="song-download" @click.stop="downloadSong(song)">下载</text>
             </div>
 
             <div class="bottom-gap"></div>

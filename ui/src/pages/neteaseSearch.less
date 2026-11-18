@@ -257,3 +257,60 @@
 .bottom-gap {
     height: 56px;
 }
+
+/* ------------------------------------------------------------ album grid */
+.grid-row {
+    display: flex;
+    flex-direction: row;
+    padding-left: 16px;
+    padding-right: 16px;
+    margin-bottom: 12px;
+}
+
+.grid-cell {
+    width: 122px;
+    margin-right: 12px;
+}
+
+.grid-cover {
+    width: 92px;
+    height: 92px;
+    border-radius: 12px;
+    background-color: #1a1a1e;
+}
+
+.grid-cover-empty {
+    width: 92px;
+    height: 92px;
+    border-radius: 12px;
+    background-color: #1a1a1e;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.grid-cover-icon {
+    width: 34px;
+    height: 34px;
+    opacity: 0.5;
+}
+
+.grid-title {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 20px;
+    height: 20px;
+    color: #f2f3f5;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}
+
+.grid-sub {
+    font-size: 11px;
+    line-height: 18px;
+    height: 18px;
+    color: #6e7078;
+    max-lines: 1;
+    text-overflow: ellipsis;
+}

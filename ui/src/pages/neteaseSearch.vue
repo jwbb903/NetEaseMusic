@@ -61,6 +61,22 @@
                 <text class="status-text">{{ isLoading ? '搜索中…' : statusText }}</text>
             </div>
 
+            <!-- Albums come before songs: a search for an album or artist name is
+                 usually looking for the record, not one of its tracks. -->
+            <div class="album-section" v-if="albums.length > 0">
+                <text class="section-list-title">专辑</text>
+                <div class="grid-row" v-for="(row, rowIndex) in albumRows()" :key="'sar-' + rowIndex">
+                    <div class="grid-cell" v-for="album in row" :key="album.id" @click="openAlbum(album)">
+                        <image v-if="album.picUrl" class="grid-cover" :src="album.picUrl" resize="cover" />
+                        <div v-else class="grid-cover-empty">
+                            <image class="grid-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                        </div>
+                        <text class="grid-title">{{ album.name }}</text>
+                        <text class="grid-sub">{{ album.artistName || '专辑' }}</text>
+                    </div>
+                </div>
+            </div>
+
             <!-- [RECOVERED] exact — v-if _vm.artists.length > 0 -->
             <div class="artist-list" v-if="artists.length > 0">
                 <text class="section-list-title">歌手</text>

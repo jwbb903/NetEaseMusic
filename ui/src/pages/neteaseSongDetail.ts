@@ -424,6 +424,13 @@ export default defineComponent({
                 this.showStatus('收藏操作失败，请确认已登录');
             }
         },
+        openAlbum() {
+            if (!this.song || !this.song.albumId) return;
+            $falcon.navTo('neteaseAlbum', {
+                id: this.song.albumId,
+                name: this.song.album
+            });
+        },
         openArtist() {
             if (!this.song) return;
             const artistId = this.song.artistIds?.[0] || '';

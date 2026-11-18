@@ -76,6 +76,8 @@ type DisplayLyricLine = {
      *  rendering, so this is what keeps Vue's diff stable while the window
      *  slides (a positional key would reuse nodes with different text). */
     absIndex: number;
+    /** Timestamp of the line, so tapping it can seek there. */
+    time: number;
     text: string;
     translation?: string;
     active: boolean;
@@ -738,11 +740,25 @@ export default defineComponent({
             const limit = Math.max(80, Math.min(720, this.playerState.lyricLines.length * 34));
             const next = this.lyricDragOffset + delta;
             this.lyricDragOffset = Math.max(-limit, Math.min(limit, next));
-            this.lyricManualUntil = Date.now() + 4000;
+            this.lyricManualUntil = Date.now() + 1500;
         },
         onLyricTouchEnd() {
             this.lyricDragging = false;
-            this.lyricManualUntil = Date.now() + 4000;
+            // 1.5s of hold, then re-centre: 4s felt like it never came back.
+            this.lyricManualUntil = Date.now() + 1500;
+        },
+        /** Tap a line to jump to its timestamp. */
+        seekToLyric(line: DisplayLyricLine) {
+            const time = Number(line && line.time);
+            if (!(time >= 0)) return;
+            // A tap that ended a drag should not also seek.
+            if (this.lyricDragging) return;
+            this.lyricDragOffset = 0;
+            this.lyricManualUntil = 0;
+            this.pendingSeekTarget = -1;
+            musicPlayer.seek(time);
+            this.lyricSyncPosition = time;
+            this.lyricSyncStamp = Date.now();
         },
         /** Scroll position actually applied to the wrapper. */
         lyricTranslate(): number {
@@ -752,7 +768,13 @@ export default defineComponent({
         decayLyricDrag() {
             if (this.lyricDragging || !this.lyricDragOffset) return;
             if (Date.now() < this.lyricManualUntil) return;
-            const step = Math.min(Math.abs(this.lyricDragOffset), 28);
+            // Proportional steps: a fixed 28px crawl looked stuck after a long
+            // fling, which is what "滑动之后不会归中" was.
+            const step = Math.max(6, Math.round(Math.abs(this.lyricDragOffset) * 0.35));
+            if (Math.abs(this.lyricDragOffset) <= step) {
+                this.lyricDragOffset = 0;
+                return;
+            }
             this.lyricDragOffset += this.lyricDragOffset > 0 ? -step : step;
         },
         /** [RECOVERED] `stopLyricTick`. */
@@ -868,6 +890,7 @@ export default defineComponent({
                 const metrics = buildLineMetrics(line, active, segments);
                 displayLines.push({
                     absIndex: index,
+                    time: Number((line as any).time || 0),
                     text: line.text,
                     translation: getShowTranslation() ? line.translation : undefined,
                     active,
@@ -892,6 +915,7 @@ export default defineComponent({
                 return {
                     lyricLines: [{
                         absIndex: 0,
+                        time: 0,
                         text: emptyText,
                         active: true,
                         displayLines: [emptyText],

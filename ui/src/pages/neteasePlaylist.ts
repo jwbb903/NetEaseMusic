@@ -1,7 +1,7 @@
 import { defineComponent } from 'vue';
 import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
-import { storage } from '../utils/musicService';
+import { storage, musicDownloader } from '../utils/musicService';
 import { chunkRows, reachedListEnd } from '../utils/listLayout';
 
 /** 234px band minus the playlist header; only used for the end-of-list test. */
@@ -64,6 +64,27 @@ export default defineComponent({
         }
     },
     methods: {
+        /** Play the whole playlist from the top. */
+        async playAll() {
+            if (!this.songs.length) return;
+            await this.playSong(this.songs[0]);
+        },
+        /** Batch-download every song already loaded for this playlist. */
+        async downloadAll() {
+            if (!this.songs.length) {
+                this.showStatus('还没有加载到歌曲');
+                return;
+            }
+            const quality = Number(await storage.get('netease_download_quality') || 5);
+            const added = musicDownloader.enqueueAll(this.songs.map((song: Song) => ({
+                mid: song.mid,
+                name: song.name,
+                singer: song.singer,
+                quality,
+                cover: song.albumImg
+            })));
+            this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
+        },
         showStatus(msg: string, duration = 2200) {
             this.statusText = msg;
             setTimeout(() => {
