@@ -17,6 +17,8 @@ export interface DownloadTask {
     error?: string;
     savedPath?: string;
     coverPath?: string;
+    /** `<base>.json` sidecar with album/artist metadata. */
+    metaPath?: string;
     lyricSaved?: boolean;
     /** Human-readable payload size, e.g. "9.4 MB". */
     sizeText?: string;
@@ -34,6 +36,10 @@ export interface DownloadOptions {
     singer: string;
     quality: number;
     cover?: string;
+    /** Written into the sidecar so the local library can group by album. */
+    album?: string;
+    albumId?: string;
+    duration?: number;
     onProgress?: (progress: number) => void;
     onComplete?: (path: string) => void;
     onError?: (error: string) => void;
@@ -230,7 +236,7 @@ class MusicDownloader {
     async download(options: DownloadOptions): Promise<string> {
         await this.init();
 
-        const { mid, name, singer, quality, cover, onProgress, onComplete, onError } = options;
+        const { mid, name, singer, quality, cover, album, albumId, duration, onProgress, onComplete, onError } = options;
 
         const existingTask = this.tasks.get(mid);
         if (existingTask && existingTask.status === 'downloading') {
@@ -371,12 +377,28 @@ class MusicDownloader {
 
                     await Promise.all([lyricTask, coverTask]);
 
+                    // Sidecar: the only way the local library can show album and
+                    // artist groupings, since the native layer has no tag reader.
+                    const metaPath = await this.writeTrackMeta(baseFilePath, {
+                        mid,
+                        title: finalName,
+                        artist: finalSinger,
+                        album: album || '',
+                        albumId: albumId || '',
+                        duration: Number(duration || 0),
+                        cover: coverPath || '',
+                        source,
+                        quality: urlInfo.quality || '',
+                        savedAt: Date.now()
+                    });
+
                     this.updateTask(mid, {
                         status: 'completed',
                         progress: 100,
                         stage: 'done',
                         savedPath: filePath,
                         coverPath,
+                        metaPath,
                         lyricSaved,
                         finishedAt: Date.now(),
                         speedText: this.formatSpeed(
@@ -433,6 +455,64 @@ class MusicDownloader {
         } catch (e) {
             console.log('[MusicDownloader] getDownloadedMusic error:', e);
             return [];
+        }
+    }
+
+    /**
+     * Every file in the music directory, not just the audio ones.
+     *
+     * `getMusicLibrary` shells out to `find … *.mp3|*.flac|*.wav`, so the covers
+     * and `.json` sidecars written at download time never appear in it — which is
+     * why the local list had no artwork to show. `listDirectory` returns files
+     * and directories with their real names.
+     */
+    async getAllLocalFiles(): Promise<{ name: string; path: string; size: number; isDirectory: boolean }[]> {
+        await this.init();
+        if (!shellInstance) return [];
+        try {
+            const files = await shellInstance.listDirectory(MUSIC_DIR);
+            if (!Array.isArray(files)) return [];
+            return files.map((file: any) => ({
+                name: String(file?.name || ''),
+                path: String(file?.path || ''),
+                size: Number(file?.size || 0),
+                isDirectory: String(file?.type || '') === 'directory'
+            }));
+        } catch (e) {
+            console.log('[MusicDownloader] listDirectory error:', e);
+            return [];
+        }
+    }
+
+    /** Read a sidecar written next to a download, or null when absent. */
+    async readTrackMeta(metaPath: string): Promise<any | null> {
+        if (!shellInstance) return null;
+        try {
+            if (shellInstance.fileExists && !(await shellInstance.fileExists(metaPath))) return null;
+            const raw = await shellInstance.readFile(metaPath);
+            if (!raw) return null;
+            return JSON.parse(String(raw));
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Persist what the API already told us about a track.
+     *
+     * The native library has no tag reader (`listMusicFiles` only reports name,
+     * path and size), so without this a downloaded file could never be grouped by
+     * album or artist. Written next to the audio as `<base>.json`.
+     */
+    private async writeTrackMeta(basePath: string, meta: Record<string, any>): Promise<string> {
+        if (!shellInstance) return '';
+        const path = basePath + '.json';
+        try {
+            await shellInstance.writeFile(path, JSON.stringify(meta));
+            return path;
+        } catch (e) {
+            console.log('[MusicDownloader] writeTrackMeta error:', e);
+            return '';
         }
     }
 

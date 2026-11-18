@@ -23,15 +23,11 @@
                 </div>
             </div>
 
-            <div class="search-bar">
-                <input
-                    class="search-input"
-                    type="text"
-                    placeholder="搜索下载的歌曲"
-                    :value="keyword"
-                    @change="onKeywordChange"
-                    @confirm="onKeywordChange"
-                />
+            <!-- Tap target, not an <input>: on this device only startTextEdit
+                 raises the system keyboard. -->
+            <div class="search-bar" @click="openKeyboard">
+                <image class="search-icon" :src="require('../images/icons/search.png')" resize="contain" />
+                <text class="search-placeholder">{{ keyword || '搜索下载的歌曲' }}</text>
                 <text class="search-clear" v-if="keyword" @click="clearKeyword">清空</text>
             </div>
             <div class="status-box" v-if="!visibleTasks().length && !keyword">

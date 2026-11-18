@@ -1,44 +1,47 @@
 import { defineComponent } from 'vue';
 import { musicDownloader } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
+import { getGlobalModule } from '../utils/keyboard';
 
 interface LocalTrack {
     path: string;
     size: number;
     title: string;
     artist: string;
-    /** Sibling cover written by the downloader, when one exists. */
+    album: string;
+    /** Cover path written by the downloader, when it exists. */
     cover: string;
     duration: number;
     /** Extension, shown as the fallback badge when there is no cover. */
     format: string;
 }
 
-const AUDIO_EXT = /\.(mp3|flac|m4a|aac|wav|ogg|opus|ape)$/i;
-const IMAGE_EXT = /\.(jpg|jpeg|png|webp)$/i;
+interface GroupRow {
+    name: string;
+    count: number;
+    cover: string;
+}
 
-/** `a/b/c.mp3` → `a/b/c`, keeping directories intact. */
+const AUDIO_EXT = /\.(mp3|flac|wav|m4a|aac|ogg|opus|ape)$/i;
+const IMAGE_EXT = /\.(jpg|jpeg|png|webp)$/i;
+const META_EXT = /\.json$/i;
+
 function stripExtension(path: string): string {
     const slash = path.lastIndexOf('/');
     const dot = path.lastIndexOf('.');
     return dot > slash ? path.substring(0, dot) : path;
 }
 
-function baseName(path: string): string {
-    const slash = path.lastIndexOf('/');
-    return slash >= 0 ? path.substring(slash + 1) : path;
-}
-
 /**
- * 本地音乐 — its own page.
+ * 本地音乐.
  *
- * The list used to be an inline scroller inside the 我的 tab, squeezed between
- * the identity card and the 48px tab bar. That left it a few dozen pixels tall,
- * so a single row was clipped in half and the rest was unreachable.
+ * The native library (`getMusicLibrary`) reports only name/path/size for
+ * `*.mp3|*.flac|*.wav`, so covers and album tags are invisible to it. This page
+ * therefore reads the directory listing instead and pairs each track with the
+ * sibling `<name>.jpg` and `<name>.json` that the downloader writes.
  *
- * Local files carry no metadata, so the downloader's naming convention is the
- * only source of title/artist (`<title> - <artist>.<ext>`), and the cover is the
- * sibling image the downloader writes next to the audio.
+ * Files downloaded before the sidecar existed still play; they fall back to
+ * `"<title> - <artist>"` filename parsing and are grouped under 未知歌手 / 未知专辑.
  */
 export default defineComponent({
     data() {
@@ -46,29 +49,66 @@ export default defineComponent({
             $page: {} as FalconPage<{ sourcePage?: string }>,
             tracks: [] as LocalTrack[],
             keyword: '',
-            isLoading: false
+            isLoading: false,
+            /** song = flat list, artist/album = grouped index. */
+            groupMode: 'song' as 'song' | 'artist' | 'album',
+            /** Set while drilling into one artist/album. */
+            activeGroup: '',
+            inputTaskUuid: '',
+            editFinished: null as any
         };
     },
     async mounted() {
+        this.onEditFinished();
         await this.reload();
     },
+    beforeDestroy() {
+        const gm = getGlobalModule();
+        if (gm.closeTextEdit && this.inputTaskUuid) {
+            gm.closeTextEdit(this.inputTaskUuid);
+        }
+        if (gm.textEditFinished && this.editFinished) {
+            gm.textEditFinished.off(this.editFinished);
+        }
+    },
     computed: {
-        /** Case-insensitive match on title or artist. */
+        /** Tracks after the active drill-down and the search box. */
         visibleTracks(): LocalTrack[] {
+            let list = this.tracks;
+            if (this.activeGroup) {
+                list = list.filter((track) => this.groupMode === 'artist'
+                    ? track.artist === this.activeGroup
+                    : track.album === this.activeGroup);
+            }
             const needle = this.keyword.trim().toLowerCase();
-            if (!needle) return this.tracks;
-            return this.tracks.filter((track) =>
+            if (!needle) return list;
+            return list.filter((track) =>
                 track.title.toLowerCase().indexOf(needle) >= 0
-                || track.artist.toLowerCase().indexOf(needle) >= 0);
+                || track.artist.toLowerCase().indexOf(needle) >= 0
+                || track.album.toLowerCase().indexOf(needle) >= 0);
+        },
+        /** Artist/album index built from the same list the flat view uses. */
+        groupRows(): GroupRow[] {
+            if (this.groupMode === 'song') return [];
+            const buckets: Record<string, GroupRow> = {};
+            const source = this.activeGroup ? this.tracks : this.tracks;
+            source.forEach((track) => {
+                const name = this.groupMode === 'artist' ? track.artist : track.album;
+                if (!name) return;
+                if (!buckets[name]) {
+                    buckets[name] = { name, count: 0, cover: '' };
+                }
+                buckets[name].count += 1;
+                if (!buckets[name].cover && track.cover) {
+                    buckets[name].cover = track.cover;
+                }
+            });
+            const rows = Object.keys(buckets).map((key) => buckets[key]);
+            rows.sort((a, b) => (b.count - a.count) || a.name.localeCompare(b.name));
+            return rows;
         }
     },
     methods: {
-        onKeywordChange(event: any) {
-            this.keyword = String((event && event.detail && event.detail.value) || '').trim();
-        },
-        clearKeyword() {
-            this.keyword = '';
-        },
         formatDuration(seconds: number): string {
             const total = Math.max(0, Math.round(Number(seconds || 0)));
             if (!total) return '';
@@ -76,40 +116,96 @@ export default defineComponent({
             const rest = total % 60;
             return minutes + ':' + (rest < 10 ? '0' + rest : String(rest));
         },
+        /** System keyboard — a plain `<input>` does not raise it on this device. */
+        async openKeyboard() {
+            const gm = getGlobalModule();
+            if (!gm.startTextEdit) return;
+            this.inputTaskUuid = gm.startTextEdit(JSON.stringify({
+                text: this.keyword,
+                placeholder: '搜索本地歌曲',
+                placeholderColor: '#878A99',
+                autofocus: true,
+                maxlength: 60,
+                showCursor: true,
+                cursorColor: '#38C6E4',
+                cursorSize: 3,
+                confirmButtonDisabledOnTextEmpty: true,
+                inputType: 'ZhCNPreferred',
+                multiLinesEditVisible: false,
+                capsLockSwitchOn: false,
+                enterButtonText: '搜索'
+            }));
+        },
+        onEditFinished() {
+            const gm = getGlobalModule();
+            this.editFinished = (uuid: string, jsonData: string) => {
+                if (uuid !== this.inputTaskUuid) return;
+                try {
+                    const result = JSON.parse(jsonData);
+                    if (result.editConfirmed) {
+                        this.keyword = String(result.text || '').replace(/\n/g, '').trim();
+                    }
+                } catch (error) {
+                    console.log('[neteaseLocalMusic] parse error:', error);
+                }
+                this.inputTaskUuid = '';
+            };
+            if (gm.textEditFinished) {
+                gm.textEditFinished.on(this.editFinished);
+            }
+        },
+        clearKeyword() {
+            this.keyword = '';
+        },
+        setGroupMode(mode: 'song' | 'artist' | 'album') {
+            this.groupMode = mode;
+            this.activeGroup = '';
+        },
+        openGroup(row: GroupRow) {
+            this.activeGroup = row.name;
+        },
+        leaveGroup() {
+            this.activeGroup = '';
+        },
         async reload() {
             this.isLoading = true;
             try {
-                const files = await musicDownloader.getDownloadedMusic();
-                const list = Array.isArray(files) ? files : [];
-                // Covers are separate files in the same directory; build the set
-                // first so a track only claims a cover that really exists.
-                const images: Record<string, string> = {};
-                list.forEach((file: { name?: string; path?: string }) => {
-                    const path = String(file.path || '');
-                    if (IMAGE_EXT.test(path)) images[stripExtension(path).toLowerCase()] = path;
+                const files = await musicDownloader.getAllLocalFiles();
+                // Covers and sidecars are separate files; collect them first.
+                const covers: Record<string, string> = {};
+                const metas: Record<string, string> = {};
+                files.forEach((file) => {
+                    if (file.isDirectory) return;
+                    if (IMAGE_EXT.test(file.path)) covers[stripExtension(file.path).toLowerCase()] = file.path;
+                    else if (META_EXT.test(file.path)) metas[stripExtension(file.path).toLowerCase()] = file.path;
                 });
+
+                const audio = files.filter((file) => !file.isDirectory && AUDIO_EXT.test(file.path));
                 const tracks: LocalTrack[] = [];
-                list.forEach((file: { name?: string; path?: string; size?: number }) => {
-                    const path = String(file.path || '');
-                    if (!path || !AUDIO_EXT.test(path)) return;
-                    const base = String(file.name || baseName(path)).replace(/\.[^.]+$/, '');
-                    // Downloads are named `<title> - <artist>`; anything else is
-                    // still playable, just untitled.
-                    const parts = base.split(' - ');
-                    const size = Number(file.size || 0);
-                    const ext = (path.match(/\.([^.]+)$/) || ['', ''])[1] || '';
+                // Sidecars are small; read them in parallel rather than serially.
+                const parsed = await Promise.all(audio.map((file) => {
+                    const metaPath = metas[stripExtension(file.path).toLowerCase()];
+                    return metaPath ? musicDownloader.readTrackMeta(metaPath) : Promise.resolve(null);
+                }));
+
+                audio.forEach((file, index) => {
+                    const base = stripExtension(file.path);
+                    const meta = parsed[index];
+                    const fallback = String(file.name || base).replace(/\.[^.]+$/, '');
+                    const parts = fallback.split(' - ');
+                    const ext = (file.path.match(/\.([^.]+)$/) || ['', ''])[1] || '';
                     tracks.push({
-                        path,
-                        size,
-                        title: parts.length > 1 ? parts[0] : base,
-                        artist: parts.length > 1 ? parts[1] : '本地文件',
-                        cover: images[stripExtension(path).toLowerCase()] || '',
-                        // Bytes per second of a 320 kbps MP3 is a rough but
-                        // useful estimate; exact duration needs a decode.
-                        duration: size > 0 ? Math.round(size / 40000) : 0,
+                        path: file.path,
+                        size: file.size,
+                        title: String((meta && meta.title) || (parts.length > 1 ? parts[0] : fallback)),
+                        artist: String((meta && meta.artist) || (parts.length > 1 ? parts[1] : '未知歌手')),
+                        album: String((meta && meta.album) || '未知专辑'),
+                        cover: String((meta && meta.cover) || covers[base.toLowerCase()] || ''),
+                        duration: Number((meta && meta.duration) || 0) || (file.size > 0 ? Math.round(file.size / 40000) : 0),
                         format: ext.toUpperCase()
                     });
                 });
+                tracks.sort((a, b) => a.title.localeCompare(b.title));
                 this.tracks = tracks;
             } catch (error) {
                 console.warn('[neteaseLocalMusic] scan error:', String(error));
@@ -118,15 +214,17 @@ export default defineComponent({
                 this.isLoading = false;
             }
         },
-        /** Play a track, with the whole local library as the queue so 下一首 and
-         *  the play-queue panel work exactly as they do for streamed songs. */
+        /**
+         * Play a track with the whole visible list as the queue, so 下一首 and the
+         * queue panel behave exactly as they do for streamed songs.
+         */
         async play(track: LocalTrack) {
-            const list = this.visibleTracks;
-            const queue = list.map((item) => ({
+            const queue = this.visibleTracks.map((item) => ({
                 name: item.title,
                 path: item.path,
                 size: item.size,
                 artist: item.artist,
+                album: item.album,
                 cover: item.cover,
                 duration: item.duration,
                 sourceType: 'local' as const
