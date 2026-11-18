@@ -68,6 +68,10 @@
 /* ------------------------------------------------------------------- hero */
 .main-scroller {
     flex: 1;
+    /* Without this the scroller's content lays out in a ROW: every child
+     * became a narrow column and the rows ran off the right edge. Every page
+     * that renders correctly declares it. */
+    flex-direction: column;
 }
 
 .status-box {

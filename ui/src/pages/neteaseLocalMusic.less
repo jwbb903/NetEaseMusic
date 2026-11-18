@@ -65,6 +65,9 @@
     flex: 1;
     padding-left: 16px;
     padding-right: 16px;
+    /* Without this the scroller's content lays out in a ROW: each track row
+     * became a ~40px wide column with its cover on top. */
+    flex-direction: column;
 }
 
 .status-box {
@@ -148,29 +151,100 @@
 }
 
 /* ------------------------------------------------------------ search bar */
+/* Looks like an input but is a tap target: the keyboard comes from
+   startTextEdit, so no <input> element is involved. */
 .search-bar {
-    height: 34px;
+    height: 36px;
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-right: 14px;
-}
-
-.search-input {
-    flex: 1;
-    height: 28px;
-    font-size: 13px;
-    color: @text;
+    margin-bottom: 8px;
     background-color: @card;
     border-radius: @r-chip;
-    padding-left: 12px;
+    padding-left: 10px;
     padding-right: 12px;
 }
 
-.search-clear {
+.search-icon {
+    width: 14px;
+    height: 14px;
+    opacity: 0.5;
+    margin-right: 8px;
+}
+
+.search-placeholder {
+    flex: 1;
+    font-size: 13px;
+    color: @text-3;
+}
+
+/* Group index (歌曲 / 歌手 / 专辑). */
+.group-tabs {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.group-tab {
     font-size: 12px;
     color: @text-3;
-    margin-left: 10px;
+    padding: 5px 14px;
+    margin-right: 8px;
+    border-radius: @r-chip;
+    background-color: @card;
+}
+
+.group-tab-on {
+    color: #06232c;
+    background-color: @accent;
+    font-weight: bold;
+}
+
+.group-row {
+    height: 56px;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.group-cover {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background-color: @card;
+}
+
+.group-cover-fallback {
+    align-items: center;
+    justify-content: center;
+}
+
+.group-cover-icon {
+    width: 22px;
+    height: 22px;
+    opacity: 0.45;
+}
+
+.group-main {
+    flex: 1;
+    margin-left: 12px;
+}
+
+.group-name {
+    font-size: 13px;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.group-sub {
+    font-size: 11px;
+    color: @text-3;
+    margin-top: 3px;
+}
+
+.group-go {
+    font-size: 15px;
+    color: @text-3;
 }
 
 /* ----------------------------------------------------------- track rows */

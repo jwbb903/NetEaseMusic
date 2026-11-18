@@ -423,6 +423,10 @@ export default defineComponent({
             lyricDragOffset: 0,
             lyricDragLastY: 0,
             lyricDragging: false,
+            /** Touch origin for tap-vs-drag discrimination (see onLyricTouch*). */
+            lyricTouchStartY: null as null | number,
+            lyricTouchStartAt: 0,
+            lyricTouchMoved: false,
             /** Auto-scroll stays suspended until this timestamp. */
             lyricManualUntil: 0,
             lyricSyncStamp: 0,
@@ -725,14 +729,26 @@ export default defineComponent({
         onLyricTouchStart(event: any) {
             const point = this.getTouchPoint(event);
             if (!point) return;
-            this.lyricDragging = true;
+            // Do NOT mark the gesture as a drag yet. Falcon dispatches `click`
+            // from the touch sequence, and with `lyricDragging` set here the tap
+            // handler bailed out on every tap — which is why tapping a lyric
+            // line never seeked. The flag is raised on the first real movement
+            // in `onLyricTouchMove` instead.
+            this.lyricTouchStartY = point.y;
+            this.lyricTouchStartAt = Date.now();
+            this.lyricTouchMoved = false;
             this.lyricDragLastY = point.y;
-            this.lyricManualUntil = Date.now() + 60000;
         },
         onLyricTouchMove(event: any) {
-            if (!this.lyricDragging) return;
+            if (this.lyricTouchStartY === null) return;
             const point = this.getTouchPoint(event);
             if (!point) return;
+            if (!this.lyricTouchMoved
+                && Math.abs(point.y - this.lyricTouchStartY) > 4) {
+                this.lyricTouchMoved = true;
+                this.lyricDragging = true;
+            }
+            if (!this.lyricDragging) return;
             const delta = point.y - this.lyricDragLastY;
             this.lyricDragLastY = point.y;
             // Bounded by the rendered column so the list cannot be flung out of
@@ -743,15 +759,20 @@ export default defineComponent({
             this.lyricManualUntil = Date.now() + 1500;
         },
         onLyricTouchEnd() {
+            const tapped = !this.lyricTouchMoved
+                && this.lyricTouchStartY !== null
+                && (Date.now() - this.lyricTouchStartAt) < 600;
             this.lyricDragging = false;
-            // 1.5s of hold, then re-centre: 4s felt like it never came back.
-            this.lyricManualUntil = Date.now() + 1500;
+            this.lyricTouchStartY = null;
+            // A tap should hand control straight back to the auto-centre; a drag
+            // holds for 1.5s first.
+            this.lyricManualUntil = tapped ? 0 : Date.now() + 1500;
         },
         /** Tap a line to jump to its timestamp. */
         seekToLyric(line: DisplayLyricLine) {
             const time = Number(line && line.time);
             if (!(time >= 0)) return;
-            // A tap that ended a drag should not also seek.
+            // A genuine drag must not also seek.
             if (this.lyricDragging) return;
             this.lyricDragOffset = 0;
             this.lyricManualUntil = 0;

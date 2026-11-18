@@ -783,14 +783,19 @@ export async function getAlbumDetail(
     return { album, songs };
 }
 
-/** Album search (the `type: 10` bucket of the combined cloud search). */
+/** Album search (the `type: 10` bucket of the combined cloud search).
+ *
+ *  `/search/album` gets an empty body back from the eapi gateway — not even an
+ *  error, so the album section silently never appeared. `cloudsearch` carries
+ *  albums under `result.albums` with `picUrl`, `size` and `artists`.
+ */
 export async function searchAlbums(
     keyword: string,
     offset: number = 0,
     limit: number = 20
 ): Promise<{ items: AlbumSummary[]; total: number }> {
-    const result = await requestJson('/search/album', {
-        params: { keyword, offset, limit }
+    const result = await requestJson('/cloudsearch', {
+        params: { keywords: keyword, offset, limit, type: 10 }
     });
     const albums = Array.isArray(result?.result?.albums) ? result.result.albums : [];
     return {

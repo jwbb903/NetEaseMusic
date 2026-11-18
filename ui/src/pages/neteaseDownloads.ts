@@ -2,6 +2,7 @@ import { defineComponent } from 'vue';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
+import { getGlobalModule } from '../utils/keyboard';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
@@ -24,6 +25,8 @@ export default defineComponent({
             $page: {} as FalconPage<{ sourcePage?: string }>,
             tasks: [] as DownloadTask[],
             keyword: '',
+            inputTaskUuid: '',
+            editFinished: null as any,
             /** Quality used by every batch download; persisted on tap. */
             quality: 5,
             qualityOptions: NETEASE_QUALITY_OPTIONS,
@@ -33,6 +36,7 @@ export default defineComponent({
         };
     },
     async mounted() {
+        this.onEditFinished();
         this.quality = Number(await storage.get(NETEASE_QUALITY_KEY) || 5);
         this.refresh();
         this.unsubscribe = musicDownloader.on('taskUpdated', () => {
@@ -40,6 +44,13 @@ export default defineComponent({
         });
     },
     beforeDestroy() {
+        const gm = getGlobalModule();
+        if (gm.closeTextEdit && this.inputTaskUuid) {
+            gm.closeTextEdit(this.inputTaskUuid);
+        }
+        if (gm.textEditFinished && this.editFinished) {
+            gm.textEditFinished.off(this.editFinished);
+        }
         if (this.unsubscribe) {
             this.unsubscribe();
             this.unsubscribe = null;
@@ -113,9 +124,43 @@ export default defineComponent({
             if (!parts.length && task.qualityName) parts.push(task.qualityName);
             return parts.join(' · ');
         },
-        onKeywordChange(event: any) {
-            const value = event && (event.detail ? event.detail.value : event.target ? event.target.value : event);
-            this.keyword = String(value || '');
+        /** System keyboard; a bare `<input>` does not raise it on this device. */
+        async openKeyboard() {
+            const gm = getGlobalModule();
+            if (!gm.startTextEdit) return;
+            this.inputTaskUuid = gm.startTextEdit(JSON.stringify({
+                text: this.keyword,
+                placeholder: '搜索下载的歌曲',
+                placeholderColor: '#878A99',
+                autofocus: true,
+                maxlength: 60,
+                showCursor: true,
+                cursorColor: '#38C6E4',
+                cursorSize: 3,
+                confirmButtonDisabledOnTextEmpty: true,
+                inputType: 'ZhCNPreferred',
+                multiLinesEditVisible: false,
+                capsLockSwitchOn: false,
+                enterButtonText: '搜索'
+            }));
+        },
+        onEditFinished() {
+            const gm = getGlobalModule();
+            this.editFinished = (uuid: string, jsonData: string) => {
+                if (uuid !== this.inputTaskUuid) return;
+                try {
+                    const result = JSON.parse(jsonData);
+                    if (result.editConfirmed) {
+                        this.keyword = String(result.text || '').replace(/\n/g, '').trim();
+                    }
+                } catch (error) {
+                    console.log('[neteaseDownloads] parse error:', error);
+                }
+                this.inputTaskUuid = '';
+            };
+            if (gm.textEditFinished) {
+                gm.textEditFinished.on(this.editFinished);
+            }
         },
         clearKeyword() {
             this.keyword = '';
