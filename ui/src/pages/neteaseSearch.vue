@@ -44,6 +44,15 @@
             <text class="search-confirm" @click="doSearch()">搜索</text>
         </div>
 
+        <!-- Search-filter tabs: pick the result kind instead of always getting
+             every section at once. -->
+        <div class="type-tabs">
+            <text class="type-tab" :class="searchType === 'all' ? 'type-tab-on' : ''" @click="setSearchType('all')">综合</text>
+            <text class="type-tab" :class="searchType === 'song' ? 'type-tab-on' : ''" @click="setSearchType('song')">歌曲</text>
+            <text class="type-tab" :class="searchType === 'artist' ? 'type-tab-on' : ''" @click="setSearchType('artist')">歌手</text>
+            <text class="type-tab" :class="searchType === 'album' ? 'type-tab-on' : ''" @click="setSearchType('album')">专辑</text>
+        </div>
+
         <!-- [RECOVERED] exact — attrs: { scrollDirection: 'vertical' }, on: { scroll: _vm.handleScroll } -->
         <scroller class="main-scroller" scroll-direction="vertical" @scroll="handleScroll">
             <!-- [RECOVERED] exact — v-if _vm.history.length > 0 -->
@@ -63,7 +72,7 @@
 
             <!-- Albums come before songs: a search for an album or artist name is
                  usually looking for the record, not one of its tracks. -->
-            <div class="album-section" v-if="albums.length > 0">
+            <div class="album-section" v-if="albums.length > 0 && (searchType === 'all' || searchType === 'album')">
                 <text class="section-list-title">专辑</text>
                 <div class="grid-row" v-for="(row, rowIndex) in albumRows()" :key="'sar-' + rowIndex">
                     <div class="grid-cell" v-for="album in row" :key="album.id" @click="openAlbum(album)">
@@ -75,10 +84,12 @@
                         <text class="grid-sub">{{ album.artistName || '专辑' }}</text>
                     </div>
                 </div>
+                <text class="load-more" v-if="albumHasMore && !isLoadingMore" @click="loadMore()">加载更多专辑</text>
+                <text class="load-more" v-if="albumHasMore && isLoadingMore">加载中…</text>
             </div>
 
             <!-- [RECOVERED] exact — v-if _vm.artists.length > 0 -->
-            <div class="artist-list" v-if="artists.length > 0">
+            <div class="artist-list" v-if="artists.length > 0 && (searchType === 'all' || searchType === 'artist')">
                 <text class="section-list-title">歌手</text>
                 <div class="artist-card" v-for="artist in artists" :key="artist.id" @click="openArtist(artist)">
                     <image v-if="artist.picUrl" class="artist-cover" :src="artist.picUrl" resize="cover" />
@@ -92,7 +103,7 @@
             </div>
 
             <!-- [RECOVERED] exact — v-if _vm.songs.length > 0 -->
-            <div class="song-list" v-if="songs.length > 0">
+            <div class="song-list" v-if="songs.length > 0 && (searchType === 'all' || searchType === 'song')">
                 <text class="section-list-title">歌曲</text>
                 <div class="song-card" v-for="song in songs" :key="song.mid" @click="openSongDetail(song)">
                     <image v-if="song.albumImg" class="song-cover" :src="song.albumImg" resize="cover" />
