@@ -3,7 +3,7 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.46';
+export const CURRENT_VERSION = '1.0.47';
 export const UPDATE_LOG = [
     '1.0.43: 本地音乐支持播放队列、封面与搜索，改为大行卡片显示；歌单新增播放全部与批量下载；搜索新增专辑结果并可点进专辑页，歌曲页专辑名可跳转；点击歌词跳到该句、滑动后自动归中；下载管理可选择批量下载音质；修正播放本地音乐误报「不支持定位」。',
     '1.0.16: 歌曲详情页的歌曲名/歌手/专辑等文字塌成一条（本运行时的行内 flex:1 不分配剩余宽度），改为显式宽度；评论区同样修正。',
