@@ -1,6 +1,6 @@
 import { defineComponent } from 'vue';
 import { ArtistSummary, AlbumSummary, Song, getArtistDetailPage, getArtistSongPage, getArtistAlbums, formatDuration } from '../utils/musicApi';
-import { chunkRows, reachedListEnd } from '../utils/listLayout';
+import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
 
 /** 234px band minus the artist header; only used for the end-of-list test. */
 const LIST_VIEWPORT_HEIGHT = 180;
@@ -122,10 +122,10 @@ export default defineComponent({
         },
         /** Home-feed style rows of six cards. */
         hotRows(): Song[][] {
-            return chunkRows(this.hotSongs);
+            return chunkRowsFor(this.hotSongs);
         },
         songRows(): Song[][] {
-            return chunkRows(this.songs);
+            return chunkRowsFor(this.songs);
         },
         handleScroll(event?: any) {
             if (!this.hasMore || this.isLoadingMore || this.autoLoadTimer) return;

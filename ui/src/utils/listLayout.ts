@@ -15,6 +15,19 @@
  * 84px covers fit a full row (cover + title + count = 124px) in that band. */
 export const GRID_COLUMNS = 8;
 
+/** Columns for the **album/playlist/artist** lists, whose cells are 118–128px
+ *  wide (cover + two text lines), not the home feed's 84px cards.
+ *
+ *  `chunkRows()` defaults to `GRID_COLUMNS`, and reusing that default on these
+ *  pages put 8 × ~134px = 1072px of cells into an 840px canvas: every row ran
+ *  off the right edge and the page looked like it "overflowed the screen".
+ *  6 × 134 + 2 × 16 padding = 836 <= 840. */
+export const LIST_COLUMNS = 6;
+
+export function chunkRowsFor<T>(items: T[]): T[][] {
+    return chunkRows(items, LIST_COLUMNS);
+}
+
 export function chunkRows<T>(items: T[], columns: number = GRID_COLUMNS): T[][] {
     const rows: T[][] = [];
     if (!Array.isArray(items) || items.length === 0) {

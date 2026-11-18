@@ -2,7 +2,7 @@ import { defineComponent } from 'vue';
 import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { storage, musicDownloader } from '../utils/musicService';
-import { chunkRows, reachedListEnd } from '../utils/listLayout';
+import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
 
 /** 234px band minus the playlist header; only used for the end-of-list test. */
 const LIST_VIEWPORT_HEIGHT = 180;
@@ -173,7 +173,7 @@ export default defineComponent({
         },
         /** Home-feed style rows of six cards. */
         songRows(): Song[][] {
-            return chunkRows(this.songs);
+            return chunkRowsFor(this.songs);
         },
         handleScroll(event?: any) {
             if (!this.hasMore || this.isLoadingMore || this.autoLoadTimer) return;
