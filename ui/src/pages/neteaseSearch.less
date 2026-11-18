@@ -72,6 +72,31 @@
     border-radius: @pill;
 }
 
+/* Result-kind filter row. Sits between the search box and the scroller; the
+   scroller is `flex: 1` so it absorbs the extra 34px automatically. */
+.type-tabs {
+    height: 34px;
+    padding: 0 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.type-tab {
+    font-size: 12px;
+    color: @text-3;
+    padding: 5px 14px;
+    margin-right: 8px;
+    border-radius: @r-chip;
+    background-color: @card;
+}
+
+.type-tab-on {
+    color: #06232c;
+    background-color: @accent;
+    font-weight: bold;
+}
+
 .main-scroller {
     flex: 1;
     flex-direction: column;}
