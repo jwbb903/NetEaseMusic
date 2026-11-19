@@ -146,6 +146,12 @@ export default defineComponent({
             loadingLocal: false,
             /** Opacity of the content band, animated on tab switch. */
             panelFade: 1,
+            /** [UI] Bumped on every tab switch and used as the scroller's `key`.
+             *  Same node + patched children leaves the previous tab's large
+             *  colour fields on screen (the cyan "TODAY" card used to bleed
+             *  through the whole 我的 page); a new key remounts the subtree so
+             *  the band is fully repainted. */
+            tabEpoch: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -288,6 +294,7 @@ export default defineComponent({
             const changed = this.activeTab !== tab;
             this.activeTab = tab;
             if (changed) {
+                this.tabEpoch += 1;
                 // The FAB is hidden on search; leaving it mid-pulse would show a
                 // dimmed button on return.
                 this.fabPulse = 1;
