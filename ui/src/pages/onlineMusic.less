@@ -25,12 +25,17 @@
 @r-card: 16px;
 @r-chip: 999px;
 
+/* Root must have an explicit height: `position:absolute; inset:0` does NOT
+ * stretch to the viewport on the device runtime (it collapsed to a
+ * content-derived 184px, leaving a 56px black strip under the tab bar), while
+ * `100vh` does — every page that looked right uses it. Children below are
+ * absolutely positioned and still anchor to this element. */
 .container {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
     background-color: @bg;
 }
 
