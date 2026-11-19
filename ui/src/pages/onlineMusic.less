@@ -42,7 +42,7 @@
 /* ------------------------------------------------------------ header bar */
 .feed-bar {
     width: 100%;
-    height: 28px;
+    height: 34px;
     flex-direction: row;
     align-items: center;
     padding-left: 16px;
@@ -113,51 +113,55 @@
     width: 100%;
     padding-left: 16px;
     padding-right: 16px;
+    /* The band is taller than the row, so centre it instead of leaving a dead
+     * strip under the covers. */
+    align-items: center;
 }
 
 /* ------------------------------------------------------------------ hero */
 /* The "wow" slot: a gradient card that leads the feed and carries the day's
  * number, so the row reads like an editorial cover instead of a file grid. */
 .hero {
-    /* Sized against the real 840x184 window: the band under the title bar is
-     * 116px tall, so the hero is 100px and 172 wide (196 pushed the card row
-     * down to 6 columns with the last one half cut). */
-    width: 150px;
-    height: 92px;
-    margin-right: 12px;
-    margin-top: 6px;
+    /* Measured on the device: the canvas is 840x233 (960x266 screen at 1.1428),
+     * so the band between the 34px title bar and the 44px tab bar is 155px.
+     * The hero and the cards are sized to fill it — at the old 92px/72px sizes
+     * the row only reached 135px and left a ~60px black void above the bar. */
+    width: 178px;
+    height: 134px;
+    margin-right: 14px;
+    margin-top: 0;
     border-radius: @r-hero;
     background-image: linear-gradient(135deg, #0b5f7d 0%, #1f9ab8 55%, #4fd3ef 100%);
-    padding: 9px 12px;
+    padding: 14px 16px;
     /* Anchors .hero-cta to the card rather than the scroller. */
     position: relative;
 }
 
 .hero-kicker {
-    font-size: 10px;
+    font-size: 11px;
     color: rgba(255, 255, 255, 0.72);
     letter-spacing: 1px;
 }
 
 .hero-number {
-    font-size: 24px;
+    font-size: 34px;
     font-weight: bold;
     color: #ffffff;
     margin-top: 1px;
 }
 
 .hero-sub {
-    font-size: 10px;
+    font-size: 11px;
     color: rgba(255, 255, 255, 0.78);
     margin-top: 2px;
 }
 
 .hero-cta {
     position: absolute;
-    right: 10px;
-    bottom: 9px;
-    width: 24px;
-    height: 24px;
+    right: 14px;
+    bottom: 14px;
+    width: 30px;
+    height: 30px;
     border-radius: @r-chip;
     /* Dark scrim, not a white wash: the icon inside is a white PNG, so a light
      * circle swallowed it. */
@@ -173,21 +177,20 @@
 
 /* ------------------------------------------------------------ cover cards */
 .card {
-    width: 74px;
-    margin-top: 6px;
-    margin-right: 12px;
+    width: 96px;
+    margin-right: 14px;
 }
 
 .card-cover {
-    width: 74px;
-    height: 74px;
+    width: 96px;
+    height: 96px;
     border-radius: @r-card;
     background-color: @card;
 }
 
 .card-cover-empty {
-    width: 74px;
-    height: 74px;
+    width: 96px;
+    height: 96px;
     border-radius: @r-card;
     background-color: @card;
     align-items: center;
@@ -195,24 +198,24 @@
 }
 
 .card-cover-icon {
-    width: 26px;
-    height: 26px;
+    width: 32px;
+    height: 32px;
 }
 
 .card-title {
-    font-size: 11px;
-    line-height: 14px;
-    height: 14px;
+    font-size: 12px;
+    line-height: 17px;
+    height: 17px;
     color: @text;
-    margin-top: 4px;
+    margin-top: 6px;
     lines: 1;
     text-overflow: ellipsis;
 }
 
 .card-sub {
-    font-size: 10px;
-    line-height: 13px;
-    height: 13px;
+    font-size: 11px;
+    line-height: 15px;
+    height: 15px;
     color: #8a8c94;
     margin-top: 2px;
     lines: 1;
@@ -630,7 +633,7 @@
      * above the screen edge. A flex column cannot be off by that. */
     position: relative;
     width: 100%;
-    height: 40px;
+    height: 44px;
     flex-direction: row;
     align-items: center;
     background-color: @surface;
