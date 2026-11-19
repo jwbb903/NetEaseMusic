@@ -201,3 +201,12 @@ export async function ensureValidAudioDevice(): Promise<void> {
         console.log('[bluetoothAudio] ensureValidAudioDevice error:', e);
     }
 }
+
+export async function restoreSavedAudioDevice(): Promise<string | null> {
+    const saved = await storage.get(AUDIO_OUTPUT_DEVICE_KEY);
+    if (!saved || !audioBridgeInstance?.setAudioDevice) return null;
+    // [RECOVERED] strict comparison is intentional: `true` means the bridge
+    // consumed the route change, while any other return value leaves `saved`
+    // available to the caller as a fallback route identifier.
+    return audioBridgeInstance.setAudioDevice(saved) === true ? null : saved;
+}
