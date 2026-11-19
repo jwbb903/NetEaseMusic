@@ -92,6 +92,13 @@ import {
     reportNeteasePlayback
 } from './musicApi';
 import { storage } from './musicService';
+import {
+    AUDIO_OUTPUT_DEVICE_KEY,
+    AudioRouteEvent,
+    getBluetoothAudioPolicy,
+    isBluetoothDeviceName,
+    startAudioRouteMonitor
+} from './bluetoothAudio';
 import { musicConfig } from './musicConfig';
 
 const PLAYER_STATE_KEY = 'player_last_state';
@@ -1301,20 +1308,55 @@ class MusicPlayerService {
         return nextMode;
     }
 
+    /** Switch the output device WITHOUT re-resolving the stream.
+     *
+     *  The previous implementation called `play(currentTrack)`, which re-queried
+     *  the playable URL and re-parsed the lyric file before the pipeline was
+     *  rebuilt — a multi-second silent gap, so switching outputs mid-song was
+     *  audible as a hard stop/start and Bluetooth felt unusable.
+     *
+     *  `AudioBridge.setAudioDevice()` only stores the sink name; the pipeline
+     *  picks it up on the next start. So the cheap path is: set the sink, hand
+     *  the ALREADY resolved source to `playAudio()`, seek back. Falls back to a
+     *  full `play()` when there is no resolved source yet.
+     */
     async switchAudioDevice(deviceName: string): Promise<boolean> {
         if (!this.audioBridge || !this.audioBridge.setAudioDevice) {
             return false;
         }
+        const target = deviceName || 'default';
         const wasPlaying = this.state.isPlaying;
         const currentTrack = this.state.currentTrack;
         const position = this.state.position;
-        if (this.audioBridge.setAudioDevice(deviceName || 'default') === false) {
+        if (this.audioBridge.setAudioDevice(target) === false) {
             return false;
         }
-        // 更新蓝牙标志：非 default 设备时优先使用 AudioBridge
-        _preferAudioBridge = deviceName !== 'default' && !!deviceName;
+        // 非 default 设备时优先使用 AudioBridge
+        _preferAudioBridge = target !== 'default';
         if (!currentTrack) {
-            return false;
+            this.saveAudioOutputDevice();
+            return true;
+        }
+        const source = String(currentTrack.streamUrl || currentTrack.path || '');
+        if (source && typeof this.audioBridge.playAudio === 'function') {
+            try {
+                if (this.audioBridge.playAudio(source)) {
+                    this.playbackPrepared = true;
+                    if (position > 0) {
+                        this.seek(position);
+                    }
+                    if (wasPlaying) {
+                        this.updateState({ isPlaying: true, error: '' });
+                        this.startProgressTimer();
+                    } else {
+                        this.pause();
+                    }
+                    this.saveAudioOutputDevice();
+                    return true;
+                }
+            } catch (error) {
+                mpLog('[MP] switchAudioDevice fast path failed:', error);
+            }
         }
         const ok = await this.play(currentTrack);
         if (ok && position > 0) {
@@ -1324,6 +1366,75 @@ class MusicPlayerService {
             this.pause();
         }
         return ok;
+    }
+
+    private audioRouteWatcherStarted = false;
+
+    /** Persist the current sink so a restart can re-apply it. */
+    private saveAudioOutputDevice(): void {
+        const device = String((this.audioBridge && this.audioBridge.getAudioDevice
+            ? this.audioBridge.getAudioDevice()
+            : '') || 'default');
+        void storage.set(AUDIO_OUTPUT_DEVICE_KEY, device);
+    }
+
+    /** Watch for a headset appearing or disappearing.
+     *
+     *  Nothing did this before: the Bluetooth policy was stored and never read,
+     *  so the only way to move audio to a headset was the settings page, and a
+     *  disconnect left the pipeline writing into a sink that no longer existed.
+     */
+    private startAudioRouteWatcher() {
+        if (this.audioRouteWatcherStarted) return;
+        this.audioRouteWatcherStarted = true;
+        startAudioRouteMonitor((event: AudioRouteEvent) => {
+            void this.onAudioRouteChanged(event);
+        });
+    }
+
+    private async onAudioRouteChanged(event: AudioRouteEvent) {
+        const current = String((this.audioBridge && this.audioBridge.getAudioDevice
+            ? this.audioBridge.getAudioDevice()
+            : '') || 'default');
+        const onBluetooth = isBluetoothDeviceName(current) || _preferAudioBridge;
+
+        if (event.kind === 'bt-disconnected') {
+            if (!onBluetooth) return;
+            mpLog('[MP] bluetooth disconnected, pausing');
+            // Stop writing into the dead sink and fall back to the speaker. The
+            // track and position stay, so pressing play continues where it was.
+            this.pause();
+            if (this.audioBridge && this.audioBridge.setAudioDevice) {
+                this.audioBridge.setAudioDevice('default');
+            }
+            _preferAudioBridge = false;
+            await storage.set(AUDIO_OUTPUT_DEVICE_KEY, 'default');
+            this.updateState({ isPlaying: false });
+            return;
+        }
+
+        if (onBluetooth) return;
+        const saved = String((await storage.get(AUDIO_OUTPUT_DEVICE_KEY)) || '');
+        if (saved && saved === event.device.name) {
+            // The user already chose this headset once; re-apply silently
+            // instead of asking again on every app start.
+            mpLog('[MP] restoring saved bluetooth output');
+            await this.switchAudioDevice(saved);
+            return;
+        }
+        const policy = await getBluetoothAudioPolicy();
+        if (policy === 'never') return;
+        if (policy === 'always') {
+            mpLog('[MP] bluetooth connected, switching output');
+            await this.switchAudioDevice(event.device.name);
+            return;
+        }
+        if (!this.state.currentTrack) return;
+        try {
+            $falcon.navTo('bluetoothAudioPrompt', {});
+        } catch (error) {
+            mpLog('[MP] bluetooth prompt failed:', error);
+        }
     }
 
     async playNextModeAction(): Promise<void> {
@@ -1858,6 +1969,7 @@ class MusicPlayerService {
     }
 
     async play(track: PlayableTrack): Promise<boolean> {
+        this.startAudioRouteWatcher();
         const requestId = ++this.playbackRequestId;
         this.playInvokeCount += 1;
         mpLog('[MP] play#' + this.playInvokeCount, JSON.stringify({
@@ -2033,6 +2145,7 @@ class MusicPlayerService {
     }
 
     async resume(): Promise<boolean> {
+        this.startAudioRouteWatcher();
         const track = this.state.currentTrack;
         if (!track) {
             return false;

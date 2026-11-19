@@ -63,12 +63,91 @@ export async function detectBluetoothAudioDevice(): Promise<BluetoothAudioDevice
 }
 
 export async function listAudioDevices(): Promise<BluetoothAudioDevice[]> {
+    // Prefer the native enumerator: it starts bluealsa itself and reports the
+    // REAL sink names. The JS-side `detectBluetoothAudioDevice()` above is kept
+    // as a fallback for the case where the bridge is unavailable.
+    if (audioBridgeInstance?.listAudioDevices) {
+        try {
+            const list = audioBridgeInstance.listAudioDevices();
+            if (Array.isArray(list) && list.length) {
+                return list.map((item: any) => ({
+                    name: String(item && item.name ? item.name : 'default'),
+                    description: String(item && item.description ? item.description : ''),
+                    isBluetooth: !!(item && item.isBluetooth),
+                    mac: item && item.mac ? String(item.mac) : undefined
+                }));
+            }
+        } catch (e) {
+            console.log('[bluetoothAudio] native listAudioDevices error:', e);
+        }
+    }
     const devices: BluetoothAudioDevice[] = [{ name: 'default', description: '系统默认', isBluetooth: false }];
     const bt = await detectBluetoothAudioDevice();
     if (bt) {
         devices.push(bt);
     }
     return devices;
+}
+
+export type AudioRouteEvent =
+    | { kind: 'bt-connected'; device: BluetoothAudioDevice }
+    | { kind: 'bt-disconnected'; device: BluetoothAudioDevice };
+
+let routeMonitorTimer: any = 0;
+let routeMonitorBusy = false;
+let routeMonitorKnown = '';
+
+/** Poll the Bluetooth sink and report transitions.
+ *
+ *  This is what makes switching automatic: nothing watched the headset before,
+ *  so audio only ever moved when the user opened settings, and unplugging left
+ *  the pipeline writing into a sink that no longer existed (the UI kept showing
+ *  "playing" while the speaker stayed silent).
+ *
+ *  Polling rather than a system event is deliberate: the pen exposes no
+ *  BlueZ/DBus signal to the miniapp runtime, and two short shell commands every
+ *  few seconds cost far less than a stuck audio route. */
+export function startAudioRouteMonitor(onChange: (event: AudioRouteEvent) => void, intervalMs: number = 6000): void {
+    if (routeMonitorTimer) return;
+    const tick = async () => {
+        if (routeMonitorBusy) return;
+        routeMonitorBusy = true;
+        try {
+            const bt = await detectBluetoothAudioDevice();
+            const current = bt ? bt.name : '';
+            if (current && !routeMonitorKnown) {
+                routeMonitorKnown = current;
+                onChange({ kind: 'bt-connected', device: bt as BluetoothAudioDevice });
+            } else if (!current && routeMonitorKnown) {
+                const lost = routeMonitorKnown;
+                routeMonitorKnown = '';
+                onChange({
+                    kind: 'bt-disconnected',
+                    device: { name: lost, description: '蓝牙音频', isBluetooth: true }
+                });
+            } else if (current) {
+                routeMonitorKnown = current;
+            }
+        } catch (e) {
+            console.log('[bluetoothAudio] route monitor error:', e);
+        } finally {
+            routeMonitorBusy = false;
+        }
+    };
+    void tick();
+    routeMonitorTimer = setInterval(tick, intervalMs);
+}
+
+export function stopAudioRouteMonitor(): void {
+    if (routeMonitorTimer) {
+        clearInterval(routeMonitorTimer);
+        routeMonitorTimer = 0;
+    }
+    routeMonitorKnown = '';
+}
+
+export function isBluetoothDeviceName(name: string): boolean {
+    return String(name || '').trim().toLowerCase().indexOf('bluealsa') >= 0;
 }
 
 export async function applyAudioDevice(deviceName: string): Promise<boolean> {
