@@ -385,6 +385,8 @@ export default defineComponent({
         return {
             $page: {} as FalconPage<{ sourcePage?: string }>,
             sourcePage: '',
+            /** Karaoke style cache (see `getWordStyle`). */
+            wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
             playerState: {
                 currentTrackPath: '',
                 currentTrackName: '未选择音乐',
@@ -441,7 +443,6 @@ export default defineComponent({
             lyricBuiltActive: -2,
             lyricSourceLength: -1,
             // [PERF] karaoke style step cache — see getWordStyle
-            wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
             lyricAlignLeft: getAlignLeft(),
             lyricWordLift: isWordMode(),
             translationEnabled: getShowTranslation()

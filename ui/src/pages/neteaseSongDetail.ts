@@ -28,7 +28,6 @@ const NETEASE_QUALITY_KEY = 'netease_download_quality';
 export default defineComponent({
     data() {
         return {
-            hubTabs: HUB_TABS,
             $page: {} as FalconPage<any>,
             songId: '',
             song: null as SongDetail | null,

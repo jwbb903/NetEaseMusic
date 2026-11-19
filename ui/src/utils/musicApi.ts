@@ -684,20 +684,6 @@ export async function loginAnonymously(): Promise<NeteaseSession | null> {
     return session;
 }
 
-// [FIXED] '/login/refresh' does not exist in the v1.6.56 bytecode (0 atom hits) and
-// the backend answers it slowly/never; it was invented during recovery. Re-validate
-// the stored cookie with '/login/status', which the artifact really does use.
-export async function refreshLogin(): Promise<boolean> {
-    const session = await getNeteaseSession();
-    if (!session?.cookie) return false;
-    try {
-        const result = await requestJson('/login/status');
-        return !!result && (result?.data?.code === 200 || result?.code === 200);
-    } catch {
-        return false;
-    }
-}
-
 export async function logoutNetease(): Promise<boolean> {
     const result = await requestJson('/logout');
     await clearNeteaseSession();
@@ -872,20 +858,6 @@ export async function getPlaylistSquarePage(
     };
 }
 
-/** One page of the public 推荐歌单 feed.
- *
- *  `/recommend/resource` is a fixed personalised block (no paging), so the
- *  infinite scroll on the 推荐歌单 tab pages through `/personalized` instead.
- *  The server shuffles, so callers must de-duplicate by id — see
- *  `loadMorePlaylists()` in `pages/onlineMusic.ts`. */
-export async function getRecommendPlaylistsPage(limit: number = 20, offset: number = 0): Promise<PlaylistSummary[]> {
-    const result = await requestJson('/personalized', {
-        params: { limit, offset }
-    });
-    const list = Array.isArray(result?.result) ? result.result : [];
-    return list.map(normalizePlaylist).filter((item: PlaylistSummary) => !!item.id);
-}
-
 export async function getFallbackPlaylists(limit: number = 10): Promise<PlaylistSummary[]> {
     const result = await requestJson('/personalized', {
         params: { limit }
@@ -1015,31 +987,6 @@ export async function getPlaylistDetailPage(id: string | number, limit: number =
     return detail;
 }
 
-export async function getPlaylistDetail(id: string | number): Promise<PlaylistDetail | null> {
-    const firstPage = await getPlaylistDetailPage(id, 200, 0);
-    if (!firstPage) {
-        return null;
-    }
-
-    const tracks: Song[] = firstPage.tracks.slice();
-    let offset = tracks.length;
-    let keepLoading = firstPage.hasMoreTracks;
-    while (keepLoading) {
-        const trackPage = await getPlaylistTrackPage(id, 200, offset);
-        tracks.push(...trackPage.tracks);
-        keepLoading = trackPage.hasMore;
-        offset += trackPage.tracks.length;
-        if (!trackPage.tracks.length) {
-            break;
-        }
-    }
-
-    return {
-        ...firstPage,
-        tracks: dedupeSongs(tracks)
-    };
-}
-
 export async function searchMusic(keyword: string, page: number = 1, num: number = 10, source: 'tencent' | 'netease' = 'netease'): Promise<Song[]> {
     if (source !== 'netease') {
         return [];
@@ -1109,11 +1056,6 @@ export async function getSongUrlInfo(
     return {
         url: '', quality: '', size: '', format: 'mp3', songName: '', singerName: '', fallbackUrls: urls
     };
-}
-
-export async function getSongUrl(mid: string, quality: number = 5): Promise<string> {
-    const info = await getSongUrlInfo(mid, quality, 'netease');
-    return info?.url || '';
 }
 
 // [RECOVERED] The bytecode accepts a string or an object containing `lyric`.

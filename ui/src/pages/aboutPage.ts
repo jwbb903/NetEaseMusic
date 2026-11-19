@@ -25,7 +25,7 @@
  *   _ (info)       infoIcon               [INFERRED]   images/icons/info.png asset module
  *
  * New hand-written symbols vs v1.6.39 (the 2 repo-wide-lost ones):
- *   - `buildVariant`  (data field)   [RECOVERED] exact atom, from BUILD_VARIANT
+ *   - `buildVariant`  (data field)   [REMOVED] the update path it fed is gone
  *   - `reinstallCurrent` (method)    [RECOVERED] exact atom, control flow off opcodes
  *
  * Changed behaviour vs v1.6.39 (proven by the bytecode):
@@ -38,13 +38,6 @@ import { defineComponent } from 'vue';
 import { CURRENT_VERSION, APP_ID, UPDATE_LOG } from './update/update'; // [INFERRED] module
 // [INFERRED] the v1.6.56 update service additionally exports the build variant
 // and a reinstall-info builder; names are chosen because the bundler mangled them.
-import {
-    BUILD_VARIANT,
-    checkForUpdate,
-    downloadUpdate,
-    installUpdate,
-    getReinstallInfo
-} from '../utils/updateService';
 // [INFERRED] the info.png asset is a module-scope import in the bytecode
 // (`info-2388e338.js`), not an inline require, so the template binds it directly.
 // [RECOVERED] both modules appear in req_module_entries with NO binding, i.e.
@@ -58,88 +51,10 @@ export default defineComponent({
             $page: {} as FalconPage<{}>,
             version: CURRENT_VERSION, // [RECOVERED] exact: data field `version` = import C
             appId: APP_ID, // [RECOVERED] exact: data field `appId` = import A
-            buildVariant: BUILD_VARIANT, // [RECOVERED] exact: `buildVariant` = import B
             updateLog: UPDATE_LOG, // [RECOVERED] exact: `updateLog` = import U
-            updateInfo: null as any,
-            updateStatus: '',
-            updateBusy: false,
-            downloadPercent: 0
         };
     },
-    async mounted() {
-        // [RECOVERED] exact: `push_1; lnot` === false
-        await this.checkUpdate(false);
-    },
-    methods: {
-        showUpdateStatus(text: string) {
-            this.updateStatus = text;
-        },
-        async checkUpdate(showLatest: boolean = true) {
-            if (this.updateBusy) return;
-            this.updateBusy = true;
-            this.showUpdateStatus('正在检查更新...');
-            try {
-                const info = await checkForUpdate();
-                this.updateInfo = info;
-                if (!info || !info.enabled) {
-                    this.showUpdateStatus('更新服务暂不可用');
-                } else if (info.available) {
-                    this.showUpdateStatus('发现新版本 ' + info.version);
-                } else if (showLatest) {
-                    this.showUpdateStatus('已是最新版本');
-                } else {
-                    this.updateStatus = '';
-                }
-            } catch (_error) {
-                this.showUpdateStatus('检查更新失败');
-            } finally {
-                this.updateBusy = false;
-            }
-        },
-        async installUpdate() {
-            if (!this.updateInfo || !this.updateInfo.available || this.updateBusy) return;
-            this.updateBusy = true;
-            this.downloadPercent = 0;
-            this.showUpdateStatus('正在下载更新...');
-            const ok = await downloadUpdate(this.updateInfo, (p: { percent: number; total: number }) => {
-                this.downloadPercent = p.percent;
-                if (p.total > 0) {
-                    this.showUpdateStatus('下载中 ' + p.percent + '%');
-                }
-            });
-            if (!ok) {
-                this.showUpdateStatus('下载失败，请重试');
-                this.updateBusy = false;
-                return;
-            }
-            this.showUpdateStatus('正在安装...');
-            const result = await installUpdate();
-            this.showUpdateStatus(result.ok ? '安装命令已执行，请返回桌面重启应用' : '更新安装失败: ' + result.detail);
-            this.updateBusy = false;
-        },
-        // [RECOVERED] exact atom; [GUESS] the producer name `getReinstallInfo`.
-        async reinstallCurrent() {
-            if (this.updateBusy) return;
-            this.updateBusy = true;
-            this.downloadPercent = 0;
-            this.showUpdateStatus('正在下载...');
-            const ok = await downloadUpdate(getReinstallInfo(), (p: { percent: number; total: number }) => {
-                this.downloadPercent = p.percent;
-                if (p.total > 0) {
-                    this.showUpdateStatus('下载中 ' + p.percent + '%');
-                }
-            });
-            if (!ok) {
-                this.showUpdateStatus('下载失败，请重试');
-                this.updateBusy = false;
-                return;
-            }
-            this.showUpdateStatus('正在安装...');
-            const result = await installUpdate();
-            this.showUpdateStatus(result.ok ? '安装命令已执行，请返回桌面重启应用' : '安装失败: ' + result.detail);
-            this.updateBusy = false;
-        }
-    }
+    methods: {}
 });
 
 /*

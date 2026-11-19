@@ -552,9 +552,4 @@ export function encodeQr(text: string, level: QrEccLevel = 'M', forceMask?: numb
     return { modules: matrix.modules, version, size: matrix.size };
 }
 
-/** Hex sanity dump — used by the offline unit test, never at runtime. */
-export function qrToRows(code: QrCode): string[] {
-    return code.modules.map((row) => row.map((dark) => (dark ? '1' : '0')).join(''));
-}
-
 export { rawDataModules };

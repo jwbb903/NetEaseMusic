@@ -31,7 +31,3 @@ export const HUB_TABS: Array<{ tab: HubTab; label: string; icon: string }> = [
     { tab: 'search', label: '搜索', icon: 'search' },
     { tab: 'mine', label: '我的', icon: 'account_circle' }
 ];
-
-export function goHub(tab: HubTab) {
-    $falcon.navTo('onlineMusic', { tab });
-}
