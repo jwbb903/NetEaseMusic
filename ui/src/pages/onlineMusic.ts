@@ -36,7 +36,9 @@ import {
     PlaylistSummary,
     searchMusic,
     searchArtists,
+    searchAlbums,
     ArtistSummary,
+    AlbumSummary,
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
@@ -44,7 +46,7 @@ import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
-import { chunkRows, reachedListEnd } from '../utils/listLayout';
+import { chunkRows, chunkRowsFor, reachedListEnd } from '../utils/listLayout';
 
 /** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
  *  viewport field, so these come from the page layout (234px band minus chrome).
@@ -112,7 +114,10 @@ export default defineComponent({
             searchHistory: [] as string[],
             searchSongs: [] as Song[],
             searchArtists: [] as ArtistSummary[],
-            searchMode: 'song' as 'song' | 'artist',
+            /** Album results. Named `searchAlbumList` because `searchAlbums` is
+             *  the API function this page imports. */
+            searchAlbumList: [] as AlbumSummary[],
+            searchMode: 'song' as 'song' | 'artist' | 'album',
             searchPage: 1,
             searchHasMore: false,
             searchLoadingMore: false,
@@ -407,6 +412,7 @@ export default defineComponent({
             this.searchKeyword = '';
             this.searchSongs = [];
             this.searchArtists = [];
+            this.searchAlbumList = [];
             this.searchPage = 1;
             this.searchHasMore = false;
         },
@@ -454,6 +460,10 @@ export default defineComponent({
                     const artists = await searchArtists(keyword, 20, 0);
                     this.searchArtists = artists;
                     this.searchHasMore = artists.length >= 20;
+                } else if (this.searchMode === 'album') {
+                    const page = await searchAlbums(keyword, 0, 20);
+                    this.searchAlbumList = page.items;
+                    this.searchHasMore = page.total > page.items.length;
                 } else {
                     const songs = await searchMusic(keyword, 1, 20, 'netease');
                     this.searchSongs = songs;
@@ -464,6 +474,8 @@ export default defineComponent({
                 console.log('[onlineMusic] search error:', error);
                 if (this.searchMode === 'artist') {
                     this.searchArtists = [];
+                } else if (this.searchMode === 'album') {
+                    this.searchAlbumList = [];
                 } else {
                     this.searchSongs = [];
                 }
@@ -488,6 +500,15 @@ export default defineComponent({
                         this.searchPage = nextPage;
                     }
                     this.searchHasMore = artists.length >= 20;
+                } else if (this.searchMode === 'album') {
+                    /* Albums page by offset: `/cloudsearch` caps `limit` at 100,
+                     *  so walk 20 at a time from the current length. */
+                    const page = await searchAlbums(keyword, this.searchAlbumList.length, 20);
+                    if (page.items.length) {
+                        this.searchAlbumList = this.searchAlbumList.concat(page.items);
+                        this.searchPage = nextPage;
+                    }
+                    this.searchHasMore = page.total > this.searchAlbumList.length && page.items.length > 0;
                 } else {
                     const songs = await searchMusic(keyword, nextPage, 20, 'netease');
                     if (songs.length) {
@@ -519,6 +540,9 @@ export default defineComponent({
         /** Songs grouped into home-feed style rows (6 cards per row). */
         searchSongRows(): Song[][] {
             return chunkRows(this.searchSongs);
+        },
+        searchAlbumRows(): AlbumSummary[][] {
+            return chunkRowsFor(this.searchAlbumList);
         },
         userPlaylistRows(): PlaylistSummary[][] {
             return chunkRows(this.userPlaylists);
@@ -592,10 +616,10 @@ export default defineComponent({
         },
         /** [NetEaseMusic] Falcon only supports conditional classes, so the active
          *  mode is expressed as two whole class names rather than a modifier. */
-        searchModeClass(mode: 'song' | 'artist') {
+        searchModeClass(mode: 'song' | 'artist' | 'album') {
             return this.searchMode === mode ? 'search-mode search-mode-active' : 'search-mode';
         },
-        setSearchMode(mode: 'song' | 'artist') {
+        setSearchMode(mode: 'song' | 'artist' | 'album') {
             if (this.searchMode === mode) {
                 return;
             }
@@ -608,6 +632,12 @@ export default defineComponent({
             $falcon.navTo('neteaseArtist', {
                 id: artist.id,
                 name: artist.name
+            });
+        },
+        openAlbumPage(album: AlbumSummary) {
+            $falcon.navTo('neteaseAlbum', {
+                id: album.id,
+                name: album.name
             });
         },
         refreshFeed() {

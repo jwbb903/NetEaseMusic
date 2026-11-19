@@ -105,6 +105,7 @@
                          content band is only ~118 px tall. -->
                     <text :class="searchModeClass('song')" @click="setSearchMode('song')">歌曲</text>
                     <text :class="searchModeClass('artist')" @click="setSearchMode('artist')">歌手</text>
+                    <text :class="searchModeClass('album')" @click="setSearchMode('album')">专辑</text>
                     <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="exitSearch" />
                 </div>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
@@ -142,7 +143,7 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else-if="searchMode === 'artist'">
                     <div class="search-hint" v-if="searchKeyword && searchArtists.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌手' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
@@ -170,7 +171,35 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
-            </div>
+                <!-- 专辑: same 6-card grid as the other lists, so a searched
+                     album opens the album page straight from the hub tab. -->
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
+                    <div class="search-hint" v-if="searchKeyword && searchAlbumList.length === 0">
+                        <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到专辑' }}</text>
+                        <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
+                    </div>
+                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
+                        <text class="history-chip" v-for="kw in searchHistory" :key="'hq' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                    </scroller>
+                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
+                        <text class="hot-label">热门搜索</text>
+                        <div class="hot-chips">
+                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hota' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        </div>
+                    </div>
+                    <div class="song-row" v-for="(row, rowIndex) in searchAlbumRows()" :key="'al' + rowIndex">
+                        <div class="song-cell" v-for="album in row" :key="'al' + album.id" @click="openAlbumPage(album)">
+                            <image v-if="album.picUrl" class="song-cell-cover" :src="album.picUrl" resize="cover" />
+                            <div v-else class="song-cell-cover-empty">
+                                <image class="song-cell-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                            </div>
+                            <text class="song-cell-title">{{ album.name }}</text>
+                            <text class="song-cell-sub">{{ album.artistName || '专辑' }}</text>
+                        </div>
+                    </div>
+                    <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
+                    <div class="bottom-gap"></div>
+                </scroller>
 
             <!-- 我的 — a scrollable page. It used to be a fixed, non-scrolling
                  panel holding one identity card and one row, so it was cramped
