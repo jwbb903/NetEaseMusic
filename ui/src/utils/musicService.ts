@@ -508,7 +508,13 @@ class MusicDownloader {
         if (!shellInstance) return '';
         const path = basePath + '.json';
         try {
-            await shellInstance.writeFile(path, JSON.stringify(meta));
+            /* The native `writeFile` takes exactly ONE argument and asserts on
+             * `info.Length() == 1` (`jsapi/src/Shell/JSShell.cpp:1843`), reading
+             * `{path, content}` out of it. Calling it positionally threw
+             * `ASSERT` on every download, and the exception was swallowed here —
+             * which is why no `.json` sidecar ever reached the device and every
+             * local track showed 未知专辑. */
+            await shellInstance.writeFile({ path, content: JSON.stringify(meta) });
             return path;
         } catch (e) {
             console.log('[MusicDownloader] writeTrackMeta error:', e);

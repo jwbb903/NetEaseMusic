@@ -32,6 +32,19 @@ function stripExtension(path: string): string {
     return dot > slash ? path.substring(0, dot) : path;
 }
 
+/** `<image src>` needs a URL, not a bare path.
+ *
+ *  Falcon resolves `http(s)://`, `file://` and `data:`; a plain `/userdisk/...`
+ *  string renders as an empty box with no error (LoliAPP's `qqbot.js` prefixes
+ *  `file://` for exactly this reason). Sidecars may store a remote cover URL
+ *  instead of a local file, so only bare paths get the prefix. */
+function imageSrc(raw: string): string {
+    const value = String(raw || '').trim();
+    if (!value) return '';
+    if (/^(https?:\/\/|file:\/\/|data:|res:\/\/)/i.test(value)) return value;
+    return 'file://' + value;
+}
+
 /**
  * 本地音乐.
  *
@@ -200,7 +213,7 @@ export default defineComponent({
                         title: String((meta && meta.title) || (parts.length > 1 ? parts[0] : fallback)),
                         artist: String((meta && meta.artist) || (parts.length > 1 ? parts[1] : '未知歌手')),
                         album: String((meta && meta.album) || '未知专辑'),
-                        cover: String((meta && meta.cover) || covers[base.toLowerCase()] || ''),
+                        cover: imageSrc(String((meta && meta.cover) || covers[base.toLowerCase()] || '')),
                         duration: Number((meta && meta.duration) || 0) || (file.size > 0 ? Math.round(file.size / 40000) : 0),
                         format: ext.toUpperCase()
                     });
