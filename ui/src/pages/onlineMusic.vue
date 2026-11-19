@@ -200,6 +200,7 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
+            </div>
 
             <!-- 我的 — a scrollable page. It used to be a fixed, non-scrolling
                  panel holding one identity card and one row, so it was cramped
