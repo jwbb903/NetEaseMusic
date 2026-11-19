@@ -145,7 +145,13 @@ export default defineComponent({
             localSongs: [] as LocalTrack[],
             loadingLocal: false,
             /** Opacity of the content band, animated on tab switch. */
+            /* Content band opacity, faded in on tab switch. */
             panelFade: 1,
+            /* [UI] Logging out wipes the stored session and the account's
+             * playlists, and the only way back in is the QR flow — so ask
+             * first. Opening the sheet is a plain flag flip; nothing is
+             * cleared until `doLogout()` runs. */
+            confirmLogout: false,
             /** [UI] Bumped on every tab switch and used as the scroller's `key`.
              *  Same node + patched children leaves the previous tab's large
              *  colour fields on screen (the cyan "TODAY" card used to bleed
@@ -765,10 +771,18 @@ export default defineComponent({
                 await this.loadUserPlaylists();
             }
         },
-        async logoutCurrent() {
+        logoutCurrent() {
+            this.confirmLogout = true;
+        },
+        cancelLogout() {
+            this.confirmLogout = false;
+        },
+        async doLogout() {
+            this.confirmLogout = false;
             await logoutNetease();
             this.session = null;
             this.userPlaylists = [];
+            this.showStatus('已退出登录');
         },
         async loadUserPlaylists() {
             const uid = this.session?.profile?.userId;
