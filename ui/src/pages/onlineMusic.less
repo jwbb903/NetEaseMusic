@@ -41,10 +41,7 @@
 
 /* ------------------------------------------------------------ header bar */
 .feed-bar {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
+    width: 100%;
     height: 30px;
     flex-direction: row;
     align-items: center;
@@ -97,26 +94,23 @@
 
 /* ------------------------------------------------------------ body band */
 .feed-body {
-    position: absolute;
-    left: 0;
-    top: 30px;
-    right: 0;
-    bottom: 40px;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
 }
 
 /* The search tab has no feed bar above it, so it reclaims that 38px band.
  * Leaving `top: 38px` here wasted a sixth of the screen on nothing. */
+/* The search tab has neither a feed bar nor a tab bar; flex:1 on the body
+ * already reclaims both bands, so nothing else is needed. */
 .feed-body-full {
-    top: 0;
-    bottom: 0;
+    flex: 1;
 }
 
 .card-scroller {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    flex: 1;
+    width: 100%;
     padding-left: 16px;
     padding-right: 16px;
 }
@@ -252,11 +246,8 @@
 
 /* ------------------------------------------------------- vertical feed */
 .feed-scroller {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    flex: 1;
+    width: 100%;
     padding-left: 16px;
     padding-right: 16px;
 }
@@ -459,11 +450,8 @@
 /* Scrollable page. The old `.mine-panel` was a fixed absolute box with no
  * scroller: it could not grow, so everything had to be squeezed into ~150px. */
 .mine-scroll {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    flex: 1;
+    width: 100%;
 }
 
 .mine-inner {
@@ -611,8 +599,8 @@
  * inside the 48px bar; the bar reserves `padding-right` for it. */
 .fab {
     position: absolute;
-    right: 12px;
-    bottom: 3px;
+    right: 10px;
+    top: 3px;
     width: 34px;
     height: 34px;
     border-radius: @r-chip;
@@ -630,10 +618,11 @@
 /* Scrim: content slides under the bar instead of being sliced by a hard edge.
  * The host now understands linear-gradient(), so this is a real fade. */
 .tab-bar {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    /* In flow at the end of the column: the runtime resolves bottom:0 as
+     * (parent - element height) twice, which left the bar floating a bar-height
+     * above the screen edge. A flex column cannot be off by that. */
+    position: relative;
+    width: 100%;
     height: 40px;
     flex-direction: row;
     align-items: center;

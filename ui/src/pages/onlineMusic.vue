@@ -283,15 +283,11 @@
                 <image v-else class="tab-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
                 <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
             </div>
+            <div class="fab" :style="{ opacity: fabPulse }" v-if="activeTab !== 'search'" @click="openFullscreenPlayer">
+                <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
+            </div>
         </div>
 
-        <!-- [UI] Last in the tree: it sits inside the tab bar's row, and anything
-             painted before the bar would be covered by the bar's own background. -->
-        <!-- Hidden on the search tab: there is no tab bar there, so it would
-             float on top of the last hot-search chip. -->
-        <div class="fab" :style="{ opacity: fabPulse }" v-if="activeTab !== 'search'" @click="openFullscreenPlayer">
-            <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
-        </div>
     </div>
 </template>
 
