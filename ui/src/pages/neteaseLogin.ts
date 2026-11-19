@@ -20,6 +20,8 @@ export default defineComponent({
             qrPollingTimer: null as number | null,
             userStatus: null as NeteaseUserStatus | null,
             isLoggingIn: false,
+            /** Confirmation sheet for 退出登录: nothing is cleared until 退出. */
+            confirmLogout: false,
             isLoadingStatus: false,
             statusText: ''
         };
@@ -144,7 +146,14 @@ export default defineComponent({
                 this.isLoggingIn = false;
             }
         },
-        async logout() {
+        logout() {
+            this.confirmLogout = true;
+        },
+        cancelLogout() {
+            this.confirmLogout = false;
+        },
+        async doLogout() {
+            this.confirmLogout = false;
             await logoutNetease();
             this.stopQrPolling();
             this.qrLogin = null;

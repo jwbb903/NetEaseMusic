@@ -128,3 +128,75 @@
     font-size: @font-xs;
     color: @accent-primary;
 }
+
+/* ---------------------------------------------- logout confirm sheet */
+.modal-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.66);
+    align-items: center;
+    justify-content: center;
+    z-index: 90;
+}
+
+.modal-card {
+    width: 320px;
+    padding: 16px 18px 14px 18px;
+    background-color: @bg-card;
+    border-radius: @radius-lg;
+    border-width: 1px;
+    border-color: @border-light;
+    align-items: center;
+}
+
+.modal-title {
+    font-size: @font-md;
+    font-weight: bold;
+    color: @text-primary;
+}
+
+.modal-body {
+    margin-top: 7px;
+    font-size: @font-xs;
+    line-height: 17px;
+    color: @text-secondary;
+    text-align: center;
+    lines: 2;
+}
+
+.modal-actions {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    margin-top: 14px;
+}
+
+.modal-btn {
+    flex: 1;
+    height: 34px;
+    border-radius: 999px;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-cancel {
+    background-color: @bg-elevated;
+    margin-right: 10px;
+}
+
+.modal-ok {
+    background-color: @accent-danger;
+}
+
+.modal-btn-text {
+    font-size: @font-sm;
+    color: @text-primary;
+}
+
+.modal-ok-text {
+    color: #ffffff;
+    font-weight: bold;
+}

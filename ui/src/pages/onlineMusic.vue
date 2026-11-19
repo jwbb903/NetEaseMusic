@@ -289,6 +289,24 @@
             </div>
         </div>
 
+        <!-- Logout confirmation. Rendered last so it sits above the tab bar
+             (z-index in this runtime only orders absolutely positioned
+             siblings that come after their background). -->
+        <div class="modal-mask" v-if="confirmLogout" @click="cancelLogout">
+            <div class="modal-card" @click.stop="">
+                <text class="modal-title">退出登录</text>
+                <text class="modal-body">退出后需要重新扫码登录，确定继续？</text>
+                <div class="modal-actions">
+                    <div class="modal-btn modal-cancel" @click="cancelLogout">
+                        <text class="modal-btn-text">取消</text>
+                    </div>
+                    <div class="modal-btn modal-ok" @click="doLogout">
+                        <text class="modal-btn-text modal-ok-text">退出</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 </template>
 

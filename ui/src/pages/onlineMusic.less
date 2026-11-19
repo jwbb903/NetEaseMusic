@@ -681,3 +681,78 @@
     color: @accent;
     font-weight: bold;
 }
+
+/* ------------------------------------------------------- logout confirm sheet */
+/* No native dialog on this runtime, so the confirmation is an in-page sheet:
+ * a full-canvas scrim plus a 320px card. Both buttons are >= 34px tall so they
+ * stay tappable on the pen's small panel. */
+.modal-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.66);
+    align-items: center;
+    justify-content: center;
+    z-index: 90;
+}
+
+.modal-card {
+    width: 320px;
+    padding: 16px 18px 14px 18px;
+    background-color: @card;
+    border-radius: @r-card;
+    border-width: 1px;
+    border-color: @line;
+    align-items: center;
+}
+
+.modal-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+}
+
+.modal-body {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 17px;
+    color: @text-2;
+    text-align: center;
+    lines: 2;
+}
+
+.modal-actions {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    margin-top: 14px;
+}
+
+.modal-btn {
+    flex: 1;
+    height: 34px;
+    border-radius: @r-chip;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-cancel {
+    background-color: @card-hi;
+    margin-right: 10px;
+}
+
+.modal-ok {
+    background-color: @brand;
+}
+
+.modal-btn-text {
+    font-size: 13px;
+    color: @text;
+}
+
+.modal-ok-text {
+    color: #ffffff;
+    font-weight: bold;
+}
