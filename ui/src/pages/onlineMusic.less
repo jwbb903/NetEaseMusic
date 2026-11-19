@@ -45,7 +45,7 @@
     left: 0;
     top: 0;
     right: 0;
-    height: 38px;
+    height: 30px;
     flex-direction: row;
     align-items: center;
     padding-left: 16px;
@@ -99,9 +99,9 @@
 .feed-body {
     position: absolute;
     left: 0;
-    top: 38px;
+    top: 30px;
     right: 0;
-    bottom: 48px;
+    bottom: 40px;
 }
 
 /* The search tab has no feed bar above it, so it reclaims that 38px band.
@@ -125,13 +125,13 @@
 /* The "wow" slot: a gradient card that leads the feed and carries the day's
  * number, so the row reads like an editorial cover instead of a file grid. */
 .hero {
-    width: 204px;
-    height: 122px;
-    margin-right: 16px;
-    margin-top: 8px;
+    width: 196px;
+    height: 100px;
+    margin-right: 14px;
+    margin-top: 6px;
     border-radius: @r-hero;
     background-image: linear-gradient(135deg, #0b5f7d 0%, #1f9ab8 55%, #4fd3ef 100%);
-    padding: 14px 16px;
+    padding: 11px 14px;
     /* Anchors .hero-cta to the card rather than the scroller. */
     position: relative;
 }
@@ -143,7 +143,7 @@
 }
 
 .hero-number {
-    font-size: 34px;
+    font-size: 28px;
     font-weight: bold;
     color: #ffffff;
     margin-top: 2px;
@@ -157,10 +157,10 @@
 
 .hero-cta {
     position: absolute;
-    right: 14px;
-    bottom: 14px;
-    width: 30px;
-    height: 30px;
+    right: 12px;
+    bottom: 11px;
+    width: 26px;
+    height: 26px;
     border-radius: @r-chip;
     /* Dark scrim, not a white wash: the icon inside is a white PNG, so a light
      * circle swallowed it. */
@@ -170,27 +170,27 @@
 }
 
 .hero-cta-icon {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 
 /* ------------------------------------------------------------ cover cards */
 .card {
-    width: 92px;
-    margin-top: 8px;
-    margin-right: 12px;
+    width: 74px;
+    margin-top: 6px;
+    margin-right: 10px;
 }
 
 .card-cover {
-    width: 92px;
-    height: 92px;
+    width: 74px;
+    height: 74px;
     border-radius: @r-card;
     background-color: @card;
 }
 
 .card-cover-empty {
-    width: 92px;
-    height: 92px;
+    width: 74px;
+    height: 74px;
     border-radius: @r-card;
     background-color: @card;
     align-items: center;
@@ -198,14 +198,14 @@
 }
 
 .card-cover-icon {
-    width: 30px;
-    height: 30px;
+    width: 26px;
+    height: 26px;
 }
 
 .card-title {
-    font-size: 12px;
+    font-size: 11px;
     color: @text;
-    margin-top: 6px;
+    margin-top: 4px;
     lines: 1;
     text-overflow: ellipsis;
 }
@@ -611,10 +611,10 @@
  * inside the 48px bar; the bar reserves `padding-right` for it. */
 .fab {
     position: absolute;
-    right: 14px;
-    bottom: 5px;
-    width: 38px;
-    height: 38px;
+    right: 12px;
+    bottom: 3px;
+    width: 34px;
+    height: 34px;
     border-radius: @r-chip;
     background-color: @brand;
     align-items: center;
@@ -622,8 +622,8 @@
 }
 
 .fab-icon {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
 }
 
 /* -------------------------------------------------------------- tab bar */
@@ -634,7 +634,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 48px;
+    height: 40px;
     flex-direction: row;
     align-items: center;
     background-color: @surface;
@@ -653,9 +653,9 @@
 }
 
 .tab-icon {
-    width: 17px;
-    height: 17px;
-    margin-bottom: 2px;
+    width: 15px;
+    height: 15px;
+    margin-bottom: 1px;
 }
 
 /* Active marker: a 4px pill above the icon. In normal flow (not absolute) so
