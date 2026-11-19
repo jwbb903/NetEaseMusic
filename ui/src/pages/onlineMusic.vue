@@ -15,7 +15,7 @@
 
         <!-- Content band fades in on tab switch (`panelFade`); one node, opacity
              only, so no layout work happens per frame. -->
-        <div :class="feedBodyClass()" :style="{ opacity: panelFade }">
+        <div :class="feedBodyClass()" :style="{ opacity: panelFade }" :key="'band' + tabEpoch">
             <!-- 推荐：每日推荐歌曲 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
                 <!-- Editorial lead card: the day's count, then the covers. -->
