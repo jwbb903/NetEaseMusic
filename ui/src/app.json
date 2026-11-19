@@ -5,9 +5,7 @@
     "onlineMusic": "pages/onlineMusic.vue",
     "neteaseLogin": "pages/neteaseLogin.vue",
     "neteaseSearch": "pages/neteaseSearch.vue",
-    "neteaseSearchHistory": "pages/neteaseSearchHistory.vue",
     "neteasePlaylist": "pages/neteasePlaylist.vue",
-    "neteasePlaylistList": "pages/neteasePlaylistList.vue",
     "neteaseSongDetail": "pages/neteaseSongDetail.vue",
     "neteaseArtist": "pages/neteaseArtist.vue",
     "neteaseAlbum": "pages/neteaseAlbum.vue",
@@ -17,8 +15,7 @@
     "fullscreenPlayer": "pages/fullscreenPlayer.vue",
     "settingsPage": "pages/settingsPage.vue",
     "aboutPage": "pages/aboutPage.vue",
-    "bluetoothAudioPrompt": "pages/bluetoothAudioPrompt.vue",
-    "updatePage": "pages/updatePage.vue"
+    "bluetoothAudioPrompt": "pages/bluetoothAudioPrompt.vue"
   },
   "options": {
     "style": {

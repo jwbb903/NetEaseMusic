@@ -49,10 +49,6 @@ export const EAPI_USER_AGENT =
 /** Stable per-install device identity sent in both the header payload and Cookie. */
 let cachedDeviceId = '';
 
-export function setEapiDeviceId(deviceId: string): void {
-    cachedDeviceId = String(deviceId || '');
-}
-
 function getDeviceId(): string {
     if (!cachedDeviceId) {
         // Deterministic 32-hex id; NetEase only treats it as an opaque client id.

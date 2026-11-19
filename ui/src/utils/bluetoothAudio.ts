@@ -138,14 +138,6 @@ export function startAudioRouteMonitor(onChange: (event: AudioRouteEvent) => voi
     routeMonitorTimer = setInterval(tick, intervalMs);
 }
 
-export function stopAudioRouteMonitor(): void {
-    if (routeMonitorTimer) {
-        clearInterval(routeMonitorTimer);
-        routeMonitorTimer = 0;
-    }
-    routeMonitorKnown = '';
-}
-
 export function isBluetoothDeviceName(name: string): boolean {
     return String(name || '').trim().toLowerCase().indexOf('bluealsa') >= 0;
 }
@@ -166,23 +158,6 @@ export async function applyAudioDevice(deviceName: string): Promise<boolean> {
         console.log('[bluetoothAudio] apply error:', e);
         return false;
     }
-}
-
-export async function restoreSavedAudioDevice(): Promise<string | null> {
-    const saved = await storage.get(AUDIO_OUTPUT_DEVICE_KEY);
-    if (!saved || !audioBridgeInstance?.setAudioDevice) return null;
-    // [RECOVERED] strict comparison is intentional: `true` means the bridge
-    // consumed the route change, while any other return value leaves `saved`
-    // available to the caller as a fallback route identifier.
-    return audioBridgeInstance.setAudioDevice(saved) === true ? null : saved;
-}
-
-// [INFERRED] The v1.6.56 index bytecode calls a one-argument synchronous
-// predicate before resetting an unavailable output device. The argument is the
-// current device name; Bluetooth device names are the persisted bluealsa form.
-export function shouldRestoreSavedAudioDevice(currentDevice: string): boolean {
-    // [RECOVERED] `String(...).trim().toLowerCase().startsWith('bluealsa:')`.
-    return String(currentDevice || '').trim().toLowerCase().startsWith('bluealsa:');
 }
 
 export async function getBluetoothAudioPolicy(): Promise<BluetoothAudioPolicy> {

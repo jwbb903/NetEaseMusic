@@ -449,10 +449,6 @@ export async function setReleaseAudioBeforePlay(enabled: any): Promise<void> {
     }
 }
 
-export function isReleaseAudioBeforePlayEnabled(): boolean {
-    return _releaseAudioBeforePlay;
-}
-
 /** Hand the sound card back before starting a new stream.
  *
  * Stops both playback paths (the native bridge and `$falcon.soundPlayer`) and waits
