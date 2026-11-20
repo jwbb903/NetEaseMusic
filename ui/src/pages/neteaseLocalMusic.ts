@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { musicDownloader } from '../utils/musicService';
+import { musicDownloader, getLocalTrackDurations } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 
@@ -124,7 +124,10 @@ export default defineComponent({
     methods: {
         formatDuration(seconds: number): string {
             const total = Math.max(0, Math.round(Number(seconds || 0)));
-            if (!total) return '';
+            // Unknown length: an empty cell reads as a rendering bug, and the old
+            // size-based guess was off by 4x on 64 kbps files. The real value gets
+            // written to the sidecar the first time the track plays.
+            if (!total) return '--:--';
             const minutes = Math.floor(total / 60);
             const rest = total % 60;
             return minutes + ':' + (rest < 10 ? '0' + rest : String(rest));
@@ -214,11 +217,26 @@ export default defineComponent({
                         artist: String((meta && meta.artist) || (parts.length > 1 ? parts[1] : '未知歌手')),
                         album: String((meta && meta.album) || '未知专辑'),
                         cover: imageSrc(String((meta && meta.cover) || covers[base.toLowerCase()] || '')),
-                        duration: Number((meta && meta.duration) || 0) || (file.size > 0 ? Math.round(file.size / 40000) : 0),
+                        // No sidecar duration means unknown. It used to guess
+                        // from the file size assuming 320 kbps, but pen downloads
+                        // are often 64 kbps, so a 4-minute track was listed as
+                        // 1 minute. A wrong number is worse than none: the real
+                        // value is written back the first time the track plays
+                        // (see `persistLocalDuration`).
+                        duration: Number((meta && meta.duration) || 0),
                         format: ext.toUpperCase()
                     });
                 });
                 tracks.sort((a, b) => a.title.localeCompare(b.title));
+                // Durations are measured the first time a track actually plays
+                // (`saveLocalTrackDuration`), which retroactively fixes files that
+                // were downloaded before any sidecar existed.
+                const measured = await getLocalTrackDurations();
+                tracks.forEach((track) => {
+                    if (!track.duration && measured[track.path]) {
+                        track.duration = Number(measured[track.path]);
+                    }
+                });
                 this.tracks = tracks;
             } catch (error) {
                 console.warn('[neteaseLocalMusic] scan error:', String(error));

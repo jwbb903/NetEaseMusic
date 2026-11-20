@@ -46,6 +46,37 @@ export interface DownloadOptions {
 }
 
 const MUSIC_DIR = '/userdisk/Music';
+
+const LOCAL_DURATIONS_KEY = 'local_track_durations';
+
+/** Remember how long a local file really is.
+ *
+ *  The native library has no tag reader and `readFile()` only returns text, so
+ *  the only way to learn a local file's length is to play it — the player reports
+ *  it. Kept as one map instead of per-file sidecars so it also covers files
+ *  downloaded before sidecars existed. */
+export async function saveLocalTrackDuration(path: string, seconds: number): Promise<void> {
+    const total = Math.round(Number(seconds || 0));
+    if (!path || total <= 0) return;
+    try {
+        const raw = await storage.get(LOCAL_DURATIONS_KEY);
+        const map = (raw && typeof raw === 'object') ? raw : {};
+        if (Math.abs(Number(map[path] || 0) - total) < 1) return;
+        map[path] = total;
+        await storage.set(LOCAL_DURATIONS_KEY, map);
+    } catch (e) {
+        console.log('[musicService] saveLocalTrackDuration error:', e);
+    }
+}
+
+export async function getLocalTrackDurations(): Promise<Record<string, number>> {
+    try {
+        const raw = await storage.get(LOCAL_DURATIONS_KEY);
+        return (raw && typeof raw === 'object') ? raw : {};
+    } catch (e) {
+        return {};
+    }
+}
 const shellInstance = (sixi as any).Shell;
 
 class MusicDownloader {

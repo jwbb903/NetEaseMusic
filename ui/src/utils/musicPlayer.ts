@@ -91,7 +91,7 @@ import {
     getNeteaseSourceId,
     reportNeteasePlayback
 } from './musicApi';
-import { storage } from './musicService';
+import { storage, saveLocalTrackDuration } from './musicService';
 import {
     AUDIO_OUTPUT_DEVICE_KEY,
     AudioRouteEvent,
@@ -1806,6 +1806,11 @@ class MusicPlayerService {
         // recovered call passed `position` here, which reported playback at a bogus
         // second and made the server-side play-count report wrong.
         this.reportNeteaseFullDuration(newTrack, duration);
+        // Local files have no tag reader available, so the player is the only
+        // source of truth for their length — record it for the library list.
+        if (newTrack.sourceType !== 'stream' && duration > 0 && newTrack.path) {
+            void saveLocalTrackDuration(newTrack.path, duration);
+        }
         this.startProgressTimer();
         mpLog('[MusicPlayerService] adopted background track:', newTrack.name, JSON.stringify({
             advancedCount: advanced,
