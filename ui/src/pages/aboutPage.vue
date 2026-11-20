@@ -34,6 +34,7 @@
                 <text class="brand-version">版本 {{ version }}</text>
                 <text class="brand-desc">独立版网易云音乐客户端，直接连接网易官方接口。</text>
                 <text class="brand-desc">应用 ID：{{ appId }}</text>
+                <text class="brand-desc">反馈 QQ 群：768030535</text>
             </div>
 
             <div class="section-card">
@@ -44,8 +45,14 @@
             </div>
 
             <div class="section-card">
+                <text class="section-title">反馈与交流</text>
+                <text class="info-text">QQ 群：768030535</text>
+                <text class="info-text">遇到问题、想要新功能，欢迎加群反馈。</text>
+            </div>
+
+            <div class="section-card">
                 <text class="section-title">路径信息</text>
-                <text class="info-text">数据目录：/userdisk/Favorite/pulsebox</text>
+                <text class="info-text">数据目录：/userdisk/Favorite/netease</text>
                 <text class="info-text">音乐目录：/userdisk/Music</text>
             </div>
 

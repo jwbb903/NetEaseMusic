@@ -165,10 +165,20 @@
                 <text class="info-text">版本：v{{ appVersion }}</text>
                 <div class="setting-row" @click="openAboutPage">
                     <div class="setting-left">
-                        <text class="setting-label">软件更新</text>
-                        <text class="setting-hint">检查更新、下载安装新版本与查看更新日志</text>
+                        <text class="setting-label">关于应用</text>
+                        <text class="setting-hint">版本、更新日志与反馈方式</text>
                     </div>
                     <text class="setting-value">打开</text>
+                </div>
+                <!-- Feedback channel: the store listing never mentions it and the
+                     device has no browser, so the group number has to be
+                     readable inside the app. -->
+                <div class="setting-row">
+                    <div class="setting-left">
+                        <text class="setting-label">反馈 QQ 群</text>
+                        <text class="setting-hint">遇到问题、想要新功能，加群反馈</text>
+                    </div>
+                    <text class="setting-value setting-value-qq">768030535</text>
                 </div>
                 <div class="setting-row" @click="rebootDevice">
                     <div class="setting-left">
