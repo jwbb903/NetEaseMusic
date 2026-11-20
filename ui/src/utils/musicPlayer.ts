@@ -2094,9 +2094,22 @@ class MusicPlayerService {
             await this.refreshBackgroundResolver();
 
             let lastError: any = null;
+            // Local files are decoded straight off disk. `soundPlayer` is built for
+            // http(s) URLs and throws (or plays nothing) on `/userdisk/...`, which
+            // is why local playback failed intermittently while streaming worked.
+            // Try the gst bridge first for local sources, the platform player first
+            // for streams.
+            const preferBridge = normalizedTrack.sourceType !== 'stream'
+                && !!(this.audioBridge && this.audioBridge.playAudio);
             for (const candidate of candidates) {
                 try {
-                    const result = await this.playSource(candidate, player, normalizedTrack);
+                    let result = { played: false, duration: 0 };
+                    if (preferBridge) {
+                        result = await this.tryAudioBridgePlayback(candidate, normalizedTrack);
+                    }
+                    if (!result.played) {
+                        result = await this.playSource(candidate, player, normalizedTrack);
+                    }
                     if (requestId !== this.playbackRequestId) return false;
                     if (!result.played) continue;
                     mpLog('[MusicPlayerService] playback started:', normalizedTrack.name, candidate.substring(0, 48));
@@ -2140,6 +2153,8 @@ class MusicPlayerService {
             if (!played) {
                 mpLog('[MusicPlayerService] playback failed', JSON.stringify({
                     preferAudioBridge: _preferAudioBridge,
+                    preferBridgeForLocal: preferBridge,
+                    local: normalizedTrack.sourceType !== 'stream',
                     soundPlayerUsable: !!(player && typeof player.play === 'function'),
                     audioBridgeUsable: !!(this.audioBridge && this.audioBridge.playAudio),
                     device: this.audioBridge?.getAudioDevice ? String(this.audioBridge.getAudioDevice() || '') : '',
