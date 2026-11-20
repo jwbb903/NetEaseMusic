@@ -1366,6 +1366,28 @@ class MusicPlayerService {
 
     private audioRouteWatcherStarted = false;
 
+    /** True when playback was paused only to wait for the output choice. */
+    private pendingOutputResume = false;
+
+    /** Start watching the audio route.
+     *
+     *  Called from `app.js` on launch, not from `play()`. Starting it lazily on
+     *  the first track meant a headset connected *before* pressing play was only
+     *  discovered seconds after playback had started on the speaker — which is
+     *  exactly when the "connect to Bluetooth?" prompt used to show up, with the
+     *  music already audible outside.
+     */
+    init(): void {
+        this.startAudioRouteWatcher();
+    }
+
+    /** Called by `bluetoothAudioPrompt` after the user decided. */
+    async resumeAfterOutputPrompt(): Promise<void> {
+        if (!this.pendingOutputResume) return;
+        this.pendingOutputResume = false;
+        await this.resume();
+    }
+
     /** Persist the current sink so a restart can re-apply it. */
     private saveAudioOutputDevice(): void {
         const device = String((this.audioBridge && this.audioBridge.getAudioDevice
@@ -1395,11 +1417,15 @@ class MusicPlayerService {
         const onBluetooth = isBluetoothDeviceName(current) || _preferAudioBridge;
 
         if (event.kind === 'bt-disconnected') {
-            if (!onBluetooth) return;
-            mpLog('[MP] bluetooth disconnected, pausing');
-            // Stop writing into the dead sink and fall back to the speaker. The
-            // track and position stay, so pressing play continues where it was.
-            this.pause();
+            // No `onBluetooth` guard here: if the headset vanished we must stop
+            // writing to the sink whether or not we believe we switched to it.
+            // The guard used to skip this whenever `getAudioDevice()` still said
+            // "default", and the song kept playing (inaudibly) forever.
+            mpLog('[MP] bluetooth disconnected');
+            this.pendingOutputResume = false;
+            if (this.state.isPlaying) {
+                this.pause();
+            }
             if (this.audioBridge && this.audioBridge.setAudioDevice) {
                 this.audioBridge.setAudioDevice('default');
             }
@@ -1426,6 +1452,13 @@ class MusicPlayerService {
             return;
         }
         if (!this.state.currentTrack) return;
+        // Pause first: the prompt is a sheet over the UI, and leaving the track
+        // playing on the speaker while asking "switch to Bluetooth?" is the
+        // behaviour the user complained about.
+        if (this.state.isPlaying) {
+            this.pendingOutputResume = true;
+            this.pause();
+        }
         try {
             $falcon.navTo('bluetoothAudioPrompt', {});
         } catch (error) {
@@ -1965,7 +1998,7 @@ class MusicPlayerService {
     }
 
     async play(track: PlayableTrack): Promise<boolean> {
-        this.startAudioRouteWatcher();
+        this.init();
         const requestId = ++this.playbackRequestId;
         this.playInvokeCount += 1;
         mpLog('[MP] play#' + this.playInvokeCount, JSON.stringify({
@@ -2141,7 +2174,7 @@ class MusicPlayerService {
     }
 
     async resume(): Promise<boolean> {
-        this.startAudioRouteWatcher();
+        this.init();
         const track = this.state.currentTrack;
         if (!track) {
             return false;

@@ -319,9 +319,14 @@
     top: 50%;
     left: 0;
     width: 100%;
-    transition-property: transform;
-    transition-duration: 480ms;
-    transition-timing-function: cubic-bezier(0.25, 1.18, 0.4, 1);
+    /* [PERF] No transform transition.
+     *
+     *  The runtime has no compositor: it turns `translateY` into a
+     *  `position:relative` offset, so a 480 ms animated scroll re-laid-out every
+     *  row in the window on every animation frame — and that ran concurrently
+     *  with the karaoke updates, which is why both lyric modes felt like they
+     *  were stuttering. The jump between lines is short enough on a 62px row
+     *  that an instant move reads as intentional. */
 }
 
 .lyric-item {
@@ -335,8 +340,11 @@
     overflow: hidden;
     opacity: 0.16;
     transform: scale(0.96);
-    transition-property: opacity, transform;
-    transition-duration: 280ms;
+    /* [PERF] Fade only. Animating `transform` here re-laid-out the row (and its
+     *  text) for 280 ms on every line change — twice per second on dense
+     *  lyrics. Opacity is a plain paint, so the motion still reads. */
+    transition-property: opacity;
+    transition-duration: 220ms;
     transition-timing-function: ease-out;
 }
 
@@ -437,9 +445,12 @@
     /* Never squeeze a single character: with `flex-shrink: 1` a nearly full
      * line shrank each glyph box to ~10px and the glyph wrapped inside it. */
     flex-shrink: 0;
-    transition-property: opacity, transform;
-    transition-duration: 150ms;
-    transition-timing-function: ease-out;
+    /* [PERF] No transition on the karaoke step.
+     *
+     *  Each character's opacity/offset is already quantised into a few steps, so
+     *  a 150 ms transition on a 120 ms tick meant every step was interrupted by
+     *  the next one: the glyph never settled, and each restart forced another
+     *  layout of the line. Stepping instantly looks crisper and costs nothing. */
 }
 
 .lyric-word-complete {

@@ -376,6 +376,11 @@ class App extends $falcon.App {
         }
 
         this.applySavedAudioDevice();
+        // Start watching the output route immediately: with the watcher only
+        // started from `play()`, a headset that was already connected was
+        // discovered seconds into the first track, so "connect to Bluetooth?"
+        // appeared while the song was already audible on the speaker.
+        musicPlayer.init();
         console.log('[MusicDownloader App] onLaunch done');
     }
 

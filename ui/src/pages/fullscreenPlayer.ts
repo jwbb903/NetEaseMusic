@@ -108,6 +108,17 @@ const LYRIC_LINE_WIDTH = 456;
  * per second) rebuilt hundreds of vnodes even though only the active row can
  * change; the strip is only 234 px tall, so at most ~9 rows are ever visible.
  */
+/** Tick period for the lyric clock.
+ *
+ *  80 ms re-rendered the active line's per-character styles 12.5 times a
+ *  second; on this CPU that alone saturated the frame budget and both lyric
+ *  modes looked like they were stuttering. The signature gate below keeps the
+ *  visual result identical — a step is applied as soon as it is due. */
+const LYRIC_TICK_MS = 120;
+
+/** Word lift is quantised to this many steps over the 6px travel. */
+const WORD_LIFT_STEPS = 3;
+
 const LYRIC_WINDOW_RADIUS = 6;
 
 /** Memo for `buildLineMetrics` — see the note inside that function. */
@@ -713,7 +724,7 @@ export default defineComponent({
         /** [RECOVERED] `startLyricTick` — 80 ms interval, created at most once. */
         startLyricTick() {
             if (!this.lyricTickTimer) {
-                this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), 80);
+                this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), LYRIC_TICK_MS);
             }
         },
         /* ------------------------------------------------- manual lyric scroll */
@@ -881,7 +892,9 @@ export default defineComponent({
                         } else if (threshold >= word.startTime) {
                             const span = word.endTime - word.startTime;
                             if (span > 0) {
-                                liftStep = Math.round((6 * (threshold - word.startTime)) / span);
+                                // Same quantisation as `getWordStyle()`, so the
+                                // signature only changes when a rendered step does.
+                                liftStep = Math.round((WORD_LIFT_STEPS * (threshold - word.startTime)) / span);
                             }
                         }
                     }
@@ -1007,7 +1020,12 @@ export default defineComponent({
             // so an every-tick single-pixel change re-laid-out the whole line; with
             // whole-pixel steps the style patch is a no-op between steps.
             const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
-            const liftPx = this.lyricWordLift ? Math.round(6 * progress) : 0;
+            // 3 steps instead of 6: every distinct offset is a layout pass on that
+            // character (the runtime converts `translateY` to `position:relative`),
+            // and 7 steps at a 120 ms tick meant a re-layout almost every frame.
+            const liftPx = this.lyricWordLift
+                ? Math.round(WORD_LIFT_STEPS * progress) * (6 / WORD_LIFT_STEPS)
+                : 0;
             const key = opacity + '|' + liftPx;
             const cache = this.wordStyleCache as Record<string, { opacity: string; transform?: string }>;
             let cached = cache[key];
