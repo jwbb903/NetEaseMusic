@@ -92,6 +92,7 @@ import {
     reportNeteasePlayback
 } from './musicApi';
 import { storage, saveLocalTrackDuration } from './musicService';
+import { systemPlayer, loadPlayerEngine } from './systemPlayer';
 import {
     AUDIO_OUTPUT_DEVICE_KEY,
     AudioRouteEvent,
@@ -2092,6 +2093,24 @@ class MusicPlayerService {
             this.activeCandidates = candidates;
             this.activeTrack = normalizedTrack;
             await this.refreshBackgroundResolver();
+
+            // Experimental: hand playback to the pen's built-in player app
+            // (`$service_proxy` → mediaPlayerService). Only engages once the
+            // service channel is up, so the first tap after switching the
+            // setting still plays in-app and the next one goes to the player.
+            if ((await loadPlayerEngine()) === 'system') {
+                if (systemPlayer.play(normalizedTrack)) {
+                    this.updateState({
+                        isPlaying: true,
+                        error: '',
+                        currentTrack: normalizedTrack,
+                        position: 0
+                    });
+                    mpLog('[MP] handed off to system player');
+                    return true;
+                }
+                mpLog('[MP] system player not ready, playing in-app');
+            }
 
             let lastError: any = null;
             // Local files are decoded straight off disk. `soundPlayer` is built for

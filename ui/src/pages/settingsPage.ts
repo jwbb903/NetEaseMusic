@@ -94,6 +94,8 @@ import {
 import { getGlobalModule } from '../utils/keyboard';
 import { Shell } from 'sixi';
 import { applyAudioDevice, getBluetoothAudioPolicy, getCurrentAudioDevice, listAudioDevices, setBluetoothAudioPolicy, BluetoothAudioPolicy } from '../utils/bluetoothAudio';
+import { PlayerEngine, loadPlayerEngine, savePlayerEngine, systemPlayer } from '../utils/systemPlayer';
+import { musicPlayer } from '../utils/musicPlayer';
 import { CURRENT_VERSION } from './update/update';
 // [INFERRED] the bytecode registers these three modules with no import binding,
 // i.e. they are side-effect imports in the original source.
@@ -114,6 +116,7 @@ export default defineComponent({
             neteaseAccount: '未登录', // [RECOVERED] exact (new)
             backgroundPlayback: true, // [RECOVERED] exact (new)
             releaseAudioBeforePlay: true, // [NetEaseMusic] 播放前释放音频
+            playerEngine: 'inapp' as PlayerEngine, // [NetEaseMusic] 内置 / 系统播放器
             lyricMode: 'line' as LyricMode, // [RECOVERED] exact (new)
             lyricMotion: 'smooth' as LyricMotion,
             lyricAlignLeft: false, // [RECOVERED] exact (new)
@@ -140,6 +143,7 @@ export default defineComponent({
         this.lyricAlignLeft = getAlignLeft(); // [RECOVERED] exact
         this.lyricTranslation = getShowTranslation(); // [RECOVERED] exact
         this.lyricMotion = getLyricMotion();
+        this.playerEngine = await loadPlayerEngine();
         await this.loadAudioDevices();
         this.onEditFinished();
     },
@@ -317,6 +321,28 @@ export default defineComponent({
         editNeteaseCookie() {
             this.settingsField = 'neteaseCookie';
             this.openKeyboard();
+        },
+        async togglePlayerEngine() {
+            this.playerEngine = this.playerEngine === 'system' ? 'inapp' : 'system';
+            await savePlayerEngine(this.playerEngine);
+            if (this.playerEngine === 'system') {
+                // Warm the channel up now so the next tap on a song is handed off
+                // immediately instead of falling back to in-app playback.
+                systemPlayer.connect();
+                this.showStatus('已切换到系统播放器（实验）');
+            } else {
+                systemPlayer.disconnect();
+                this.showStatus('已切换到内置播放器');
+            }
+        },
+        probeSystemPlayer() {
+            const track = (musicPlayer as any).state && (musicPlayer as any).state.currentTrack;
+            if (!track) {
+                this.showStatus('先用内置引擎播一首歌，再运行探针');
+                return;
+            }
+            systemPlayer.probe(track);
+            this.showStatus('探针已启动，看日志 [SYS]');
         },
         async toggleBackgroundPlayback() {
             this.backgroundPlayback = !this.backgroundPlayback;
