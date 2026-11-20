@@ -72,9 +72,9 @@
                 <div class="setting-row" @click="toggleLyricMotion">
                     <div class="setting-left">
                         <text class="setting-label">歌词动效</text>
-                        <text class="setting-hint">流畅：逐字渐亮更细腻、抬字逐像素；省电：抬字分三档、刷新更慢，动画都保留</text>
+                        <text class="setting-hint">细腻：33ms 逐半像素，快速歌词也不掉拍；流畅：50ms；省电：120ms。三种都有动画</text>
                     </div>
-                    <text class="setting-value">{{ lyricMotion === 'lite' ? '省电' : '流畅' }}</text>
+                    <text class="setting-value">{{ lyricMotionName() }}</text>
                 </div>
                 <div class="setting-row" @click="toggleLyricTranslation">
                     <div class="setting-left">

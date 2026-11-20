@@ -337,11 +337,18 @@ export default defineComponent({
             await saveLyricMode(this.lyricMode);
             this.showStatus(this.lyricMode === 'word' ? '歌词模式：逐字升高' : '歌词模式：逐行高亮');
         },
-        /** 流畅 / 省电 — trades the karaoke easing for fewer relayouts. */
+        /** 细腻 / 流畅 / 省电 — cycles 33ms · 50ms · 120ms clocks. */
         async toggleLyricMotion() {
-            this.lyricMotion = this.lyricMotion === 'lite' ? 'smooth' : 'lite';
-            await saveLyricMotion(this.lyricMotion);
-            this.showStatus(this.lyricMotion === 'lite' ? '歌词动效：省电' : '歌词动效：流畅');
+            const order: LyricMotion[] = ['fine', 'smooth', 'lite'];
+            const next = order[(order.indexOf(this.lyricMotion) + 1) % order.length];
+            this.lyricMotion = next;
+            await saveLyricMotion(next);
+            this.showStatus('歌词动效：' + this.lyricMotionName());
+        },
+        lyricMotionName(): string {
+            if (this.lyricMotion === 'lite') return '省电';
+            if (this.lyricMotion === 'fine') return '细腻';
+            return '流畅';
         },
         // [RECOVERED] exact (new in v1.6.56).
         async toggleLyricAlign() {

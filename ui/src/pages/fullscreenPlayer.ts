@@ -64,7 +64,7 @@ import {
     ParsedLyricLine,
     PlayMode
 } from '../utils/musicPlayer';
-import { getAlignLeft, isWordMode, getShowTranslation, isLiteMotion, LyricMode } from '../utils/lyricConfig';
+import { getAlignLeft, isWordMode, getShowTranslation, getLyricMotion, LyricMode } from '../utils/lyricConfig';
 // `./db-3026c2f4.js`, `./paths-1027f638.js` and `./musicService-7035904c.js` are
 // listed as imports with no bindings in the bytecode: side-effect-only imports.
 import '../utils/db';
@@ -114,13 +114,20 @@ const LYRIC_TICK_MS = 120;
 /** Tick period for the lyric clock, `smooth` mode.
  *
  *  50 ms (20 Hz) is the point where the per-character transitions read as
- *  continuous; going lower only re-sends identical styles. The transitions
- *  themselves are what carry the motion, so a shorter period mainly helps the
- *  moment a character crosses into the next step. */
+ *  continuous; going lower only re-sends identical styles. */
 const LYRIC_TICK_SMOOTH_MS = 50;
 
-/** Word-lift steps over the 6px travel, `lite` mode (3 steps, whole pixels). */
+/** Tick period for the lyric clock, `fine` mode.
+ *
+ *  33 ms (30 Hz) — used when even 20 Hz sampling leaves a visible lag on fast
+ *  syllables. Costs more CPU per second, which is why it is opt-in. */
+const LYRIC_TICK_FINE_MS = 33;
+
+/** Lift resolution, `lite` mode: 3 whole-pixel steps across the 6px travel. */
 const WORD_LIFT_STEPS = 3;
+
+/** Lift resolution, `fine` mode: 12 half-pixel steps. */
+const WORD_LIFT_STEPS_FINE = 12;
 
 const LYRIC_WINDOW_RADIUS = 6;
 
@@ -459,9 +466,9 @@ export default defineComponent({
             // [PERF] karaoke style step cache — see getWordStyle
             lyricAlignLeft: getAlignLeft(),
             lyricWordLift: isWordMode(),
-            /** 'smooth' keeps the animated transitions, 'lite' drops them and
-             *  quantises the lift so far fewer relayouts happen per second. */
-            lyricMotion: (isLiteMotion() ? 'lite' : 'smooth') as 'smooth' | 'lite',
+            /** 'fine' | 'smooth' | 'lite' — all three keep the transitions; they
+             *  differ in clock period and lift resolution. */
+            lyricMotion: getLyricMotion(),
             translationEnabled: getShowTranslation()
         };
     },
@@ -709,7 +716,7 @@ export default defineComponent({
         refreshLyricSettings() {
             const alignLeft = getAlignLeft();
             const wordLift = isWordMode();
-            const nextMotion = isLiteMotion() ? 'lite' : 'smooth';
+            const nextMotion = getLyricMotion();
             const motionChanged = nextMotion !== this.lyricMotion;
             const changed = alignLeft !== this.lyricAlignLeft
                 || wordLift !== this.lyricWordLift
@@ -740,9 +747,21 @@ export default defineComponent({
         /** [RECOVERED] `startLyricTick` — created at most once per motion mode. */
         startLyricTick() {
             if (!this.lyricTickTimer) {
-                const period = this.lyricMotion === 'lite' ? LYRIC_TICK_MS : LYRIC_TICK_SMOOTH_MS;
-                this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), period);
+                this.lyricTickTimer = setInterval(() => this.tickLyricPosition(), this.lyricTickPeriod());
             }
+        },
+        lyricTickPeriod(): number {
+            if (this.lyricMotion === 'lite') return LYRIC_TICK_MS;
+            if (this.lyricMotion === 'fine') return LYRIC_TICK_FINE_MS;
+            return LYRIC_TICK_SMOOTH_MS;
+        },
+        /** Steps across the 6px lift, matching `getWordStyle()` exactly.
+         *  The signature gate compares these steps, so the two must agree or the
+         *  clock either wastes updates or drops visible frames. */
+        lyricLiftSteps(): number {
+            if (this.lyricMotion === 'lite') return WORD_LIFT_STEPS;
+            if (this.lyricMotion === 'fine') return WORD_LIFT_STEPS_FINE;
+            return 6;
         },
         /* ------------------------------------------------- manual lyric scroll */
         /**
@@ -908,14 +927,12 @@ export default defineComponent({
                             finished += 1;
                         } else if (threshold >= word.startTime) {
                             const span = word.endTime - word.startTime;
-                            if (span > 0) {
+                            if (span > 0 && this.lyricWordLift) {
                                 // Must quantise exactly like `getWordStyle()`, or
                                 // the signature changes without the rendering
                                 // changing (wasted work) or vice versa (dropped
                                 // frames).
-                                liftStep = this.lyricMotion === 'lite'
-                                    ? Math.round((WORD_LIFT_STEPS * (threshold - word.startTime)) / span)
-                                    : Math.round((6 * (threshold - word.startTime)) / span);
+                                liftStep = Math.round((this.lyricLiftSteps() * (threshold - word.startTime)) / span);
                             }
                         }
                     }
@@ -1041,13 +1058,12 @@ export default defineComponent({
             // so an every-tick single-pixel change re-laid-out the whole line; with
             // whole-pixel steps the style patch is a no-op between steps.
             const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
-            // `lite` collapses the 6px travel into 3 whole-pixel steps (fewer
-            // relayouts); `smooth` keeps every pixel so the CSS transition has
-            // something continuous to follow.
+            // Lift resolution follows the motion setting: `fine` walks in half
+            // pixels so the transition has something continuous to follow,
+            // `lite` snaps to 3 steps to cut the number of layout passes.
+            const steps = this.lyricLiftSteps();
             const liftPx = this.lyricWordLift
-                ? (this.lyricMotion === 'lite'
-                    ? Math.round(WORD_LIFT_STEPS * progress) * (6 / WORD_LIFT_STEPS)
-                    : Math.round(6 * progress))
+                ? Math.round(steps * progress) * (6 / steps)
                 : 0;
             const key = opacity + '|' + liftPx;
             const cache = this.wordStyleCache as Record<string, { opacity: string; transform?: string }>;

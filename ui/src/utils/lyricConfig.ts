@@ -51,14 +51,15 @@ export type LyricMode = 'line' | 'word';
  *  scroll — the motion is the whole point of the effect. They differ in how
  *  often the clock runs and how finely the lift is quantised:
  *
- *    smooth  50 ms tick, every pixel of the 6px travel (20 Hz sampling, so the
- *            transitions chain into continuous movement)
- *    lite   120 ms tick, lift snapped to 3 steps (fewer style writes per second
+ *    fine    33 ms tick (30 Hz), 12 half-pixel lift steps — for fast material
+ *            where 20 Hz sampling still lags behind the syllables
+ *    smooth  50 ms tick (20 Hz), every pixel of the 6px travel
+ *    lite   120 ms tick, lift snapped to 3 steps (fewest style writes per second
  *            on a CPU where each distinct offset is a layout pass)
  *
  *  The setting exists because on this hardware "smoother" and "cheaper" pull in
  *  opposite directions and only the listener can say which matters more. */
-export type LyricMotion = 'smooth' | 'lite';
+export type LyricMotion = 'fine' | 'smooth' | 'lite';
 
 // [FIXED] original bytecode is `push_0 0; lnot` -> `!0` === true, NOT false.
 // The earlier reconstruction read `lnot` as a plain negation of the literal and
@@ -116,7 +117,7 @@ export async function loadLyricConfig(): Promise<void> {
         if (storedMode === 'line' || storedMode === 'word') mode = storedMode;
 
         const storedMotion = await storage.get(KEY_MOTION);
-        if (storedMotion === 'smooth' || storedMotion === 'lite') motion = storedMotion;
+        if (storedMotion === 'fine' || storedMotion === 'smooth' || storedMotion === 'lite') motion = storedMotion;
     } catch (err) {
         // [RECOVERED] atom[26]
         console.log('[lyricConfig] load error:', err);
@@ -163,7 +164,7 @@ export async function saveLyricMode(value: any): Promise<void> {
 /** Not part of the recovered module: added so the karaoke motion can be chosen
  *  at runtime (the recovered build hard-coded the smooth variant). */
 export async function saveLyricMotion(value: any): Promise<void> {
-    motion = value === 'lite' ? 'lite' : 'smooth';
+    motion = value === 'lite' ? 'lite' : (value === 'fine' ? 'fine' : 'smooth');
     try {
         await storage.set(KEY_MOTION, motion);
     } catch (err) {

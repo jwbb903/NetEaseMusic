@@ -3,9 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.62';
+export const CURRENT_VERSION = '1.0.63';
 export const UPDATE_LOG = [
-    '1.0.62: 「歌词动效」两种模式都保留动画，只有刷新与抬字档位不同：流畅=50ms 时钟+逐像素抬字，省电=120ms 时钟+3 档抬字；歌词页改设置立即生效',
+    '1.0.63: 「歌词动效」新增「细腻」档（33ms 时钟 + 半像素抬字）；现在三档：细腻/流畅/省电，都保留动画，点一下循环切换',
     '1.0.60: 歌词不再卡顿——去掉歌词容器的滚动动画、行缩放动画与逐字过渡（这些在无合成器的运行时里每帧都要重新布局），逐字抬字改为 3 级量化，时钟周期 80ms→120ms',
     '1.0.58: 清理死代码（3 个无入口页面、lyricParser/updateService、26 个未用图标、10 个无引用函数），包体减小',
 
