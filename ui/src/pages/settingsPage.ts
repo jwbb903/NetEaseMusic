@@ -83,6 +83,9 @@ import {
     getAlignLeft,
     getLyricMode,
     loadLyricConfig,
+    getLyricMotion,
+    saveLyricMotion,
+    LyricMotion,
     saveShowTranslation,
     saveAlignLeft,
     saveLyricMode,
@@ -112,6 +115,7 @@ export default defineComponent({
             backgroundPlayback: true, // [RECOVERED] exact (new)
             releaseAudioBeforePlay: true, // [NetEaseMusic] 播放前释放音频
             lyricMode: 'line' as LyricMode, // [RECOVERED] exact (new)
+            lyricMotion: 'smooth' as LyricMotion,
             lyricAlignLeft: false, // [RECOVERED] exact (new)
             lyricTranslation: true, // [RECOVERED] exact (new)
             audioDevices: [] as { name: string; description: string; isBluetooth: boolean; mac?: string }[],
@@ -135,6 +139,7 @@ export default defineComponent({
         this.lyricMode = getLyricMode(); // [RECOVERED] exact
         this.lyricAlignLeft = getAlignLeft(); // [RECOVERED] exact
         this.lyricTranslation = getShowTranslation(); // [RECOVERED] exact
+        this.lyricMotion = getLyricMotion();
         await this.loadAudioDevices();
         this.onEditFinished();
     },
@@ -331,6 +336,12 @@ export default defineComponent({
             this.lyricMode = this.lyricMode === 'word' ? 'line' : 'word';
             await saveLyricMode(this.lyricMode);
             this.showStatus(this.lyricMode === 'word' ? '歌词模式：逐字升高' : '歌词模式：逐行高亮');
+        },
+        /** 流畅 / 省电 — trades the karaoke easing for fewer relayouts. */
+        async toggleLyricMotion() {
+            this.lyricMotion = this.lyricMotion === 'lite' ? 'smooth' : 'lite';
+            await saveLyricMotion(this.lyricMotion);
+            this.showStatus(this.lyricMotion === 'lite' ? '歌词动效：省电' : '歌词动效：流畅');
         },
         // [RECOVERED] exact (new in v1.6.56).
         async toggleLyricAlign() {

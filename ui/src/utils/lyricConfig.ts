@@ -41,8 +41,22 @@ import { storage } from './musicService';
 const KEY_TRANSLATION = 'lyric_show_translation';
 const KEY_ALIGN = 'lyric_align_left';
 const KEY_MODE = 'lyric_mode';
+const KEY_MOTION = 'lyric_motion';
 
 export type LyricMode = 'line' | 'word';
+
+/** How the karaoke is animated.
+ *
+ *  `smooth` keeps CSS transitions on the character lift and on the line scroll,
+ *  which reads as continuous motion but re-lays-out the active line on every
+ *  tick (this runtime turns `translateY` into a `position:relative` offset, so
+ *  there is no compositor to fall back on).
+ *
+ *  `lite` drops those transitions and quantises the lift to three steps: fewer
+ *  relayouts, an intentionally discrete look. Both are a user choice — the
+ *  setting exists because "smoother" and "cheaper" pull in opposite directions
+ *  on this hardware and only the listener can say which matters more. */
+export type LyricMotion = 'smooth' | 'lite';
 
 // [FIXED] original bytecode is `push_0 0; lnot` -> `!0` === true, NOT false.
 // The earlier reconstruction read `lnot` as a plain negation of the literal and
@@ -51,6 +65,7 @@ export type LyricMode = 'line' | 'word';
 let showTranslation = true;  // [RECOVERED] `push_0; lnot`
 let alignLeft = false;       // [RECOVERED] `push_1; lnot`
 let mode: LyricMode = 'line';
+let motion: LyricMotion = 'smooth';
 
 export function getShowTranslation(): boolean {
     return showTranslation;
@@ -67,6 +82,15 @@ export function getLyricMode(): LyricMode {
 /** [RECOVERED] `y` — the only predicate in the module. */
 export function isWordMode(): boolean {
     return mode === 'word';
+}
+
+export function getLyricMotion(): LyricMotion {
+    return motion;
+}
+
+/** True when the cheap, steppy rendering is selected. */
+export function isLiteMotion(): boolean {
+    return motion === 'lite';
 }
 
 /**
@@ -88,6 +112,9 @@ export async function loadLyricConfig(): Promise<void> {
 
         const storedMode = await storage.get(KEY_MODE);
         if (storedMode === 'line' || storedMode === 'word') mode = storedMode;
+
+        const storedMotion = await storage.get(KEY_MOTION);
+        if (storedMotion === 'smooth' || storedMotion === 'lite') motion = storedMotion;
     } catch (err) {
         // [RECOVERED] atom[26]
         console.log('[lyricConfig] load error:', err);
@@ -128,5 +155,16 @@ export async function saveLyricMode(value: any): Promise<void> {
         await storage.set(KEY_MODE, mode);
     } catch (err) {
         console.log('[lyricConfig] save mode error:', err); // atom[29]
+    }
+}
+
+/** Not part of the recovered module: added so the karaoke motion can be chosen
+ *  at runtime (the recovered build hard-coded the smooth variant). */
+export async function saveLyricMotion(value: any): Promise<void> {
+    motion = value === 'lite' ? 'lite' : 'smooth';
+    try {
+        await storage.set(KEY_MOTION, motion);
+    } catch (err) {
+        console.log('[lyricConfig] save motion error:', err);
     }
 }

@@ -141,7 +141,7 @@
                              was playing at all (e.g. right after a cold start). -->
                         <text class="lyric-empty" v-if="!playerState.currentTrackName">还没有在播的歌曲</text>
                         <text class="lyric-empty" v-else-if="!playerState.lyricLines.length">暂无歌词</text>
-                        <div class="lyrics-wrapper" :style="{ transform: 'translateY(' + lyricTranslate() + 'px)' }">
+                        <div class="lyrics-wrapper" :class="motionClass()" :style="{ transform: 'translateY(' + lyricTranslate() + 'px)' }">
                             <div
                                 v-for="line in playerState.lyricLines"
                                 :key="line.absIndex"
@@ -151,7 +151,7 @@
                             >
                                 <template v-if="line.lyricMode === 'word' && line.wordTimings && line.wordTimings.length">
                                     <div
-                                        :class="(line.lineClass || (line.active ? 'lyric-line lyric-line-active' : 'lyric-line')) + ' lyric-word-line' + (lyricAlignLeft ? ' ly-line-left ly-word-left' : '')"
+                                        :class="(line.lineClass || (line.active ? 'lyric-line lyric-line-active' : 'lyric-line')) + ' lyric-word-line' + (lyricAlignLeft ? ' ly-line-left ly-word-left' : '') + motionClass()"
                                         :style="{ fontSize: line.fontSize + 'px', lineHeight: line.lineHeight + 'px' }"
                                     >
                                         <view v-for="(group, groupIndex) in line.wordTimings" :key="groupIndex" class="lyric-word-group">
@@ -163,7 +163,7 @@
                                     <text
                                         v-for="(segment, segmentIndex) in line.displayLines"
                                         :key="segmentIndex"
-                                        :class="(line.lineClass || (line.active ? 'lyric-line lyric-line-active' : 'lyric-line')) + (lyricAlignLeft ? ' ly-line-left' : '')"
+                                        :class="(line.lineClass || (line.active ? 'lyric-line lyric-line-active' : 'lyric-line')) + (lyricAlignLeft ? ' ly-line-left' : '') + motionClass()"
                                         :style="{ fontSize: line.fontSize + 'px', lineHeight: line.lineHeight + 'px' }"
                                     >{{ segment }}</text>
                                 </template>
