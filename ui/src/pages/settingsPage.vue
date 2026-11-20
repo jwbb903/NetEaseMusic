@@ -72,7 +72,7 @@
                 <div class="setting-row" @click="toggleLyricMotion">
                     <div class="setting-left">
                         <text class="setting-label">歌词动效</text>
-                        <text class="setting-hint">流畅：逐字渐亮带缓动，最接近官方；省电：直接跳到下一档，更少卡顿</text>
+                        <text class="setting-hint">流畅：逐字渐亮更细腻、抬字逐像素；省电：抬字分三档、刷新更慢，动画都保留</text>
                     </div>
                     <text class="setting-value">{{ lyricMotion === 'lite' ? '省电' : '流畅' }}</text>
                 </div>

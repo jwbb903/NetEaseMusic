@@ -47,15 +47,17 @@ export type LyricMode = 'line' | 'word';
 
 /** How the karaoke is animated.
  *
- *  `smooth` keeps CSS transitions on the character lift and on the line scroll,
- *  which reads as continuous motion but re-lays-out the active line on every
- *  tick (this runtime turns `translateY` into a `position:relative` offset, so
- *  there is no compositor to fall back on).
+ *  Both modes keep the CSS transitions on the character lift and on the line
+ *  scroll — the motion is the whole point of the effect. They differ in how
+ *  often the clock runs and how finely the lift is quantised:
  *
- *  `lite` drops those transitions and quantises the lift to three steps: fewer
- *  relayouts, an intentionally discrete look. Both are a user choice — the
- *  setting exists because "smoother" and "cheaper" pull in opposite directions
- *  on this hardware and only the listener can say which matters more. */
+ *    smooth  50 ms tick, every pixel of the 6px travel (20 Hz sampling, so the
+ *            transitions chain into continuous movement)
+ *    lite   120 ms tick, lift snapped to 3 steps (fewer style writes per second
+ *            on a CPU where each distinct offset is a layout pass)
+ *
+ *  The setting exists because on this hardware "smoother" and "cheaper" pull in
+ *  opposite directions and only the listener can say which matters more. */
 export type LyricMotion = 'smooth' | 'lite';
 
 // [FIXED] original bytecode is `push_0 0; lnot` -> `!0` === true, NOT false.

@@ -998,12 +998,6 @@ export default defineComponent({
                 lyricOffset: offset
             };
         },
-        /** Suffix appended to line classes in `lite` mode: no easing on the
-         *  fade or on the row's scale, so nothing animates while the clock
-         *  drives the karaoke. */
-        motionClass(): string {
-            return this.lyricMotion === 'lite' ? ' lyric-motion-static' : '';
-        },
         /** [RECOVERED] `lyricRowHeight` — the active row grows by 12px in word mode. */
         lyricRowHeight(line: DisplayLyricLine): number {
             if (this.lyricWordLift && line.active) {
@@ -1014,16 +1008,13 @@ export default defineComponent({
         /** [RECOVERED] `getWordClass(word, currentTime)`. */
         getWordClass(word: WordTiming, currentTime: number): string {
             const threshold = currentTime + LYRIC_TIME_OFFSET;
-            // In `lite` mode the karaoke transitions are switched off, so each
-            // character snaps to its step instead of easing into it.
-            const suffix = this.lyricMotion === 'lite' ? ' lyric-word-static' : '';
             if (threshold >= word.endTime) {
-                return 'lyric-word lyric-word-complete' + suffix;
+                return 'lyric-word lyric-word-complete';
             }
             if (threshold >= word.startTime) {
-                return 'lyric-word lyric-word-current' + suffix;
+                return 'lyric-word lyric-word-current';
             }
-            return 'lyric-word' + suffix;
+            return 'lyric-word';
         },
         /**
          * [RECOVERED] `getWordStyle(word, currentTime)`.

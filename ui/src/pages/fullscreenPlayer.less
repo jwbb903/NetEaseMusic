@@ -324,17 +324,8 @@
     transition-timing-function: cubic-bezier(0.25, 1.18, 0.4, 1);
 }
 
-/* `歌词动效 = 省电`: no scroll easing, no per-row easing, no per-character
- * easing. Kept as separate single-class rules (Falcon has no descendant
- * selectors) that come after the base block, so they win on source order. */
-.lyric-motion-static {
-    transition-duration: 0ms;
-}
-
-.lyric-word-static {
-    transition-duration: 0ms;
-}
-
+/* 歌词动效: both modes keep the easing — only the clock period and the number
+ * of lift steps differ, so "省电" is still animated, just coarser and cheaper. */
 .lyric-item {
     width: 100%;
     min-height: 62px;
