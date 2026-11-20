@@ -102,6 +102,16 @@ import {
 import { musicConfig } from './musicConfig';
 
 const PLAYER_STATE_KEY = 'player_last_state';
+
+/** Endless feeds keep appending; past this length the played head is dropped.
+ *
+ *  Each entry can carry a resolved `streamUrl` and the whole lyric text, so an
+ *  unbounded 私人FM queue was the app's largest long-lived allocation. */
+const MAX_QUEUE_LENGTH = 120;
+
+/** Tracks kept before the current one when the head is trimmed, so 上一首 still
+ *  has somewhere to go. */
+const QUEUE_KEEP_BEFORE = 20;
 /**
  * [NetEaseMusic] Diagnostics that must reach the device log.
  *
@@ -1278,7 +1288,21 @@ class MusicPlayerService {
             if (!fresh.length) {
                 return;
             }
-            this.updateState({ playlist: [...this.state.playlist, ...fresh] });
+            let nextPlaylist = [...this.state.playlist, ...fresh];
+            let nextIndex = this.state.playlistIndex;
+            // Endless feeds (私人FM) otherwise grow the queue forever, and every
+            // entry can hold a resolved streamUrl plus lyric text — on a 2 GB
+            // device that is the biggest single allocation in the app. Drop the
+            // already-played head once it is well past the window, keeping both
+            // the current index and a few skipped-back tracks valid.
+            if (nextPlaylist.length > MAX_QUEUE_LENGTH) {
+                const cut = nextIndex - QUEUE_KEEP_BEFORE;
+                if (cut > 0) {
+                    nextPlaylist = nextPlaylist.slice(cut);
+                    nextIndex -= cut;
+                }
+            }
+            this.updateState({ playlist: nextPlaylist, playlistIndex: nextIndex });
             this.emit('playlistExtended', this.getState());
             mpLog('[MP] queue extended by', fresh.length, 'tracks');
         } catch (error) {
@@ -1972,11 +1996,20 @@ class MusicPlayerService {
     async playNext(): Promise<boolean> {
         const nextIndex = this.resolveNextPlaylistIndex(1);
         if (nextIndex < 0) {
+            mpLog('[MP] next: no index', JSON.stringify({ index: this.state.playlistIndex, len: this.state.playlist.length, mode: this.state.playMode }));
             return false;
         }
         const nextTrack = this.state.playlist[nextIndex];
-        this.updateState({ playlistIndex: nextIndex });
-        const ok = await this.play(nextTrack);
+        mpLog('[MP] next', JSON.stringify({
+            from: this.state.playlistIndex, to: nextIndex, len: this.state.playlist.length,
+            mode: this.state.playMode, track: String(nextTrack.name || '').substring(0, 24),
+            src: String(nextTrack.path || '').substring(0, 48)
+        }));
+        // Commit the index only after the track actually starts. It used to be set
+        // before `play()`, so a local file that failed to open left the highlight
+        // on the old song while the index walked forward — pressing 下一首 then
+        // looked like it did nothing at all.
+        const ok = await this.play(nextTrack, { playlistIndex: nextIndex });
         if (ok) {
             this.savePlayerState();
         }
@@ -1989,15 +2022,14 @@ class MusicPlayerService {
             return false;
         }
         const previousTrack = this.state.playlist[previousIndex];
-        this.updateState({ playlistIndex: previousIndex });
-        const ok = await this.play(previousTrack);
+        const ok = await this.play(previousTrack, { playlistIndex: previousIndex });
         if (ok) {
             this.savePlayerState();
         }
         return ok;
     }
 
-    async play(track: PlayableTrack): Promise<boolean> {
+    async play(track: PlayableTrack, options?: { playlistIndex?: number }): Promise<boolean> {
         this.init();
         const requestId = ++this.playbackRequestId;
         this.playInvokeCount += 1;
@@ -2042,7 +2074,15 @@ class MusicPlayerService {
             let played = false;
             let duration = 0;
             const source = String(normalizedTrack.streamUrl || normalizedTrack.path);
-            const candidates = [source, ...(normalizedTrack.streamFallbackUrls || [])]
+            // Local files come from `listDirectory` as bare absolute paths; the
+            // native player accepts either form, so try both instead of betting on
+            // one (a failure there is indistinguishable from "nothing happened").
+            const fileUri = normalizedTrack.sourceType !== 'stream'
+                && source.indexOf('/') === 0
+                && source.indexOf('file://') !== 0
+                ? `file://${source}`
+                : '';
+            const candidates = [source, fileUri, ...(normalizedTrack.streamFallbackUrls || [])]
                 .filter((value, index, all) => !!value && all.indexOf(value) === index);
             this.activeCandidates = candidates;
             this.activeTrack = normalizedTrack;
@@ -2108,10 +2148,22 @@ class MusicPlayerService {
 
             if (requestId !== this.playbackRequestId) return false;
 
-            const playlistIndex = this.state.playlist.findIndex((item) => item.path === normalizedTrack.path || item.streamUrl === normalizedTrack.streamUrl);
+            const playlistIndex = options && typeof options.playlistIndex === 'number' && options.playlistIndex >= 0
+                ? options.playlistIndex
+                : this.state.playlist.findIndex((item) => item.path === normalizedTrack.path || item.streamUrl === normalizedTrack.streamUrl);
             const nextPlaylist = this.state.playlist.slice();
             if (playlistIndex >= 0) {
                 nextPlaylist[playlistIndex] = normalizedTrack;
+            }
+            // Only the playing track needs its lyric text in memory; the rest are
+            // re-read from the sidecar when they start. Keeping every parsed lyric
+            // alive was a steady leak in long sessions.
+            for (let i = 0; i < nextPlaylist.length; i += 1) {
+                if (i === playlistIndex) continue;
+                const entry = nextPlaylist[i];
+                if (entry && entry.lyricText) {
+                    nextPlaylist[i] = { ...entry, lyricText: '' };
+                }
             }
             this.resetPlaybackReport(normalizedTrack);
             this.playbackPrepared = true;

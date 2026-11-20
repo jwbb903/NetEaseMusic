@@ -3,8 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.63';
+export const CURRENT_VERSION = '1.0.64';
 export const UPDATE_LOG = [
+    '1.0.64: 修复本地音乐按「下一首」没反应（播放成功后才切换高亮）；给本地文件补 file:// 候选地址；FM 等无限队列加了长度上限、非当前歌曲不再常驻歌词文本，长时间播放不再越用越卡',
     '1.0.63: 「歌词动效」新增「细腻」档（33ms 时钟 + 半像素抬字）；现在三档：细腻/流畅/省电，都保留动画，点一下循环切换',
     '1.0.60: 歌词不再卡顿——去掉歌词容器的滚动动画、行缩放动画与逐字过渡（这些在无合成器的运行时里每帧都要重新布局），逐字抬字改为 3 级量化，时钟周期 80ms→120ms',
     '1.0.58: 清理死代码（3 个无入口页面、lyricParser/updateService、26 个未用图标、10 个无引用函数），包体减小',
