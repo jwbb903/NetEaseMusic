@@ -23,5 +23,8 @@
         "styles"
       ]
     }
+  },
+  "providers": {
+    "mediaPlayerListProvider": "providers/mediaPlayerListProvider.ts"
   }
 }
