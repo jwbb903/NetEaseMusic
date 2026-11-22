@@ -225,18 +225,39 @@ class SystemPlayer {
      * "store the album, then launch the app".
      */
     launchPlayer(): boolean {
-        try {
-            const anyFalcon = $falcon as any;
-            if (typeof anyFalcon.navTo === 'function') {
-                anyFalcon.navTo('falcon://' + SYSTEM_APP_ID + '/index');
-                sysLog('launched player app');
-                return true;
+        const anyFalcon = $falcon as any;
+        // `libfalcon.so` exposes three launch-ish entry points and the guest
+        // code cannot tell which one the system honours:
+        //   $falcon.launchApp      — JS binding registered in libfalcon
+        //   $falcon.navTo          — page-to-page navigation, also accepts
+        //                            `falcon://<appid>/<page>` for other apps
+        //   FalconStack::startApp  — C++ only, gated by an authorisation
+        //                            interceptor ("startAppService not
+        //                            authorized"), not reachable from JS
+        // Every attempt is logged with its own outcome so one reproduction run
+        // tells us which one actually moves the player off its dead service.
+        const attempts: Array<[string, () => any]> = [
+            ['launchApp(appid)', () => anyFalcon.launchApp(SYSTEM_APP_ID)],
+            ['launchApp(falcon uri)', () => anyFalcon.launchApp('falcon://' + SYSTEM_APP_ID + '/index')],
+            ['launchApp({appid,page})', () => anyFalcon.launchApp({ appid: SYSTEM_APP_ID, page: 'index' })],
+            ['navTo(falcon uri)', () => anyFalcon.navTo('falcon://' + SYSTEM_APP_ID + '/index')]
+        ];
+        let started = false;
+        attempts.forEach((entry) => {
+            const name = entry[0];
+            if (typeof anyFalcon.launchApp !== 'function' && name.indexOf('launchApp') === 0) {
+                return;
             }
-            sysLog('navTo unavailable');
-        } catch (error) {
-            sysLog('launch failed', String(error));
-        }
-        return false;
+            try {
+                const result = entry[1]();
+                sysLog('launch try', name, 'ok', String(result === undefined ? 'undefined' : result));
+                started = true;
+            } catch (error) {
+                sysLog('launch try', name, 'threw', String(error));
+            }
+        });
+        if (!started) sysLog('launch: no entry point available');
+        return started;
     }
 
     /** Fire the hand-off and log the outcome. Used by the settings probe. */
