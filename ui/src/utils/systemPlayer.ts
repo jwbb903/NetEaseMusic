@@ -26,14 +26,13 @@
 import ServiceProxy from '$service_proxy';
 import type { PlayableTrack } from './musicPlayer';
 import { storage } from './musicService';
-import { PROVIDER_LIST_NAME, PROVIDER_PATH } from '../providers/mediaPlayerListProvider';
+import { PROVIDER_LIST_NAME, PROVIDER_PATH, SYSTEM_PLAYER_APP_ID as PLAYER_APP_ID, APP_ID } from './providerContract';
 
 export type PlayerEngine = 'inapp' | 'system';
 
 const ENGINE_KEY = 'player_engine';
-const SYSTEM_PLAYER_APPID = '8001650599023931';
-/** Our own appid, needed in `album_info.appId`. */
-const SYSTEM_APP_ID = '8001749691786668';
+const SYSTEM_PLAYER_APPID = PLAYER_APP_ID;
+const SYSTEM_APP_ID = APP_ID;
 const SERVICE = 'mediaPlayerService';
 
 /** `[SYS]` lines go to `console.warn` because `console.log` is not persisted on

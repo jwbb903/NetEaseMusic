@@ -43,6 +43,7 @@
 import type { PlayableTrack } from '../utils/musicPlayer';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getSongUrlInfo } from '../utils/musicApi';
+import { PROVIDER_LIST_NAME, PROVIDER_PATH } from '../utils/providerContract';
 
 /** The runtime installs this class globally (`@types/falcon.d.ts:96`), and its
  *  declaration — `getPoviderName()`, `sendProviderReady()`, `onCommand(action,
@@ -50,9 +51,6 @@ import { getSongUrlInfo } from '../utils/musicApi';
  *  independent confirmation of the contract above. */
 const Base: any = ServiceProvider;
 const ALBUM_KEY = 'nemusic-now-playing';
-/** Must match `provider_info.name` in the `playAlbum` request (see systemPlayer). */
-export const PROVIDER_LIST_NAME = 'nemusic_media_list';
-export const PROVIDER_PATH = 'falcon://8001749691786668/mediaPlayerListProvider';
 
 /** `console.log` is not persisted on the pen; only warn/error reach applog. */
 function plog(...args: any[]) {
