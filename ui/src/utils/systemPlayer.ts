@@ -188,6 +188,9 @@ class SystemPlayer {
         const request = this.buildRequest(track);
         sysLog('playAlbum', request.playInfo.slice(0, 240));
         this.send('playAlbum', request);
+        // The player consumes the album on its next boot, so give it a moment
+        // to store it before the app process starts.
+        setTimeout(() => this.launchPlayer(), 500);
         this.send('showMediaPlayer');
         return true;
     }
@@ -209,6 +212,31 @@ class SystemPlayer {
         this.pending = null;
         sysLog('channel ready, sending playAlbum');
         this.play(pending.track);
+    }
+
+    /**
+     * Bring the player's own UI up.
+     *
+     * The service endpoint accepts commands even when the player's process is
+     * dead (the `sendCommand` promise resolves `ok`), which is what made the
+     * first three attempts look like a protocol problem: the payload was fine,
+     * nothing was listening. The player only reads a handed-over album during
+     * its boot-time `checkAndResume`, so the sequence has to be
+     * "store the album, then launch the app".
+     */
+    launchPlayer(): boolean {
+        try {
+            const anyFalcon = $falcon as any;
+            if (typeof anyFalcon.navTo === 'function') {
+                anyFalcon.navTo('falcon://' + SYSTEM_APP_ID + '/index');
+                sysLog('launched player app');
+                return true;
+            }
+            sysLog('navTo unavailable');
+        } catch (error) {
+            sysLog('launch failed', String(error));
+        }
+        return false;
     }
 
     /** Fire the hand-off and log the outcome. Used by the settings probe. */
