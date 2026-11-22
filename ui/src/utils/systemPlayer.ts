@@ -26,11 +26,14 @@
 import ServiceProxy from '$service_proxy';
 import type { PlayableTrack } from './musicPlayer';
 import { storage } from './musicService';
+import { PROVIDER_LIST_NAME, PROVIDER_PATH } from '../providers/mediaPlayerListProvider';
 
 export type PlayerEngine = 'inapp' | 'system';
 
 const ENGINE_KEY = 'player_engine';
 const SYSTEM_PLAYER_APPID = '8001650599023931';
+/** Our own appid, needed in `album_info.appId`. */
+const SYSTEM_APP_ID = '8001749691786668';
 const SERVICE = 'mediaPlayerService';
 
 /** `[SYS]` lines go to `console.warn` because `console.log` is not persisted on
@@ -60,19 +63,15 @@ export async function savePlayerEngine(engine: PlayerEngine): Promise<void> {
     }
 }
 
-/** One probe attempt: the payload the service is asked to accept. */
-interface ProbeAttempt {
-    name: string;
-    command: string;
-    params: any;
-}
-
 class SystemPlayer {
     private proxy: any = null;
 
     private connecting = false;
 
     private connected = false;
+
+    /** Hand-off waiting for the channel to come up. */
+    private pending: { track: PlayableTrack; attempts: number } | null = null;
 
     /** Lazily create + connect the channel. Safe to call repeatedly. */
     connect(): boolean {
@@ -125,48 +124,50 @@ class SystemPlayer {
     }
 
     /**
-     * Candidate payloads, most likely first.
+     * The single request the player actually understands.
      *
-     * `media_id_key` carries either a local path (what the player's own local
-     * list uses) or a cloud song id; `album_key` groups them into the player's
-     * list view. All four fields are required by the player's own
-     * `MediaplayerServiceProxy.playMedia` — it copies them verbatim into a JSON
-     * string under `mediaInfo`.
+     * `playAlbum(params, cb)` → `pauseCurrentProvider()` → `startNextProvider()`
+     * → `parsePlayInformation(params.playInfo)` → `$falcon.startProvider(path)`
+     * (read from the player's own `mediaPlayerService.js`). Both `playOptions`
+     * and `playInfo` are JSON **strings**, not objects — the service calls
+     * `JSON.parse` on each. `provider_info.path` is what makes the player pull
+     * *our* provider in; without it the player has nothing to browse, which is
+     * why simply opening the player never showed our library.
      */
-    private attempts(track: PlayableTrack): ProbeAttempt[] {
-        const path = String(track.path || '');
-        const songId = String(track.sourceId || '');
-        const title = String(track.name || '');
-        const artist = String(track.artist || '');
-        const cover = String(track.cover || '');
-        const duration = Number((track as any).duration || 0);
-        // The player's own media descriptors use these keys (read from its
-        // `index.js` atom table): media_id_key, media_title, media_image_url,
-        // media_image_file, media_duration, playing_status.
-        const descriptor = {
-            media_id_key: path || songId,
+    private buildRequest(track: PlayableTrack): { playOptions: string; playInfo: string } {
+        const anyTrack = track as any;
+        const id = String(anyTrack.sourceId || anyTrack.songId || anyTrack.id || track.path || '');
+        const title = String(anyTrack.name || anyTrack.title || '');
+        const local = track.sourceType === 'local';
+        const media = {
+            media_id_key: id,
             media_title: title,
-            media_image_url: cover,
-            media_duration: duration
+            media_source: 'nemusic',
+            media_url: String(anyTrack.streamUrl || ''),
+            media_file: local ? String(track.path || '') : '',
+            media_image_url: String(anyTrack.coverUrl || track.cover || ''),
+            media_duration: String(Math.round(Number(anyTrack.duration || 0))),
+            media_file_size: String(track.size || 0)
         };
-        const info = (source: string, listType: string, extra: any = {}) => JSON.stringify({
-            media_source: source,
-            media_list_type: listType,
-            media_id_key: path || songId,
-            album_key: extra.album_key || '',
-            media_title: title,
-            media_image_url: cover,
-            media_duration: duration,
-            medias: [descriptor]
-        });
-        void artist;
-        return [
-            { name: 'local/local', command: 'playMedia', params: { mediaInfo: info('local', 'local') } },
-            { name: 'local/album', command: 'playMedia', params: { mediaInfo: info('local', 'album', { album_key: 'local' }) } },
-            { name: 'file/local', command: 'playMedia', params: { mediaInfo: info('file', 'local') } },
-            { name: 'cloudmusic/song', command: 'playMedia', params: { mediaInfo: info('cloudmusic', 'song') } },
-            { name: 'bare-descriptor', command: 'playMedia', params: { mediaInfo: JSON.stringify(descriptor) } }
-        ];
+        const playInfo = {
+            media_list_type: PROVIDER_LIST_NAME,
+            provider_info: { type: 'mediaplayer_list', name: PROVIDER_LIST_NAME, path: PROVIDER_PATH },
+            album_info: {
+                album_title: '网易云音乐',
+                dir_id: '',
+                media_cnt: '0',
+                appName: '网易云音乐',
+                appId: SYSTEM_APP_ID
+            },
+            media_info: media
+        };
+        const playOptions = {
+            from: 'netease',
+            supportPlayMode: '[0,1,2]',
+            subTitleShowAllOption: '1',
+            supportRebootResumeMedia: '1'
+        };
+        return { playOptions: JSON.stringify(playOptions), playInfo: JSON.stringify(playInfo) };
     }
 
     /**
@@ -178,18 +179,40 @@ class SystemPlayer {
         const ready = this.isReady();
         if (!ready) {
             this.connect();
-            sysLog('not connected yet, will retry on next play');
+            // The channel open is asynchronous, so hand the request over on a
+            // later tick instead of making the user tap twice.
+            this.pending = { track, attempts: 0 };
+            sysLog('channel opening, retrying hand-off');
+            setTimeout(() => this.flushPending(), 1200);
             return false;
         }
-        const list = this.attempts(track);
-        const attempt = list[0];
-        sysLog('play', attempt.name, JSON.stringify(attempt.params).slice(0, 240));
-        this.send(attempt.command, attempt.params);
+        const request = this.buildRequest(track);
+        sysLog('playAlbum', request.playInfo.slice(0, 240));
+        this.send('playAlbum', request);
         this.send('showMediaPlayer');
         return true;
     }
 
-    /** Fire every candidate and log the outcome. Used by the settings probe. */
+    /** Retry the hand-off once the channel reports connected. */
+    private flushPending() {
+        const pending = this.pending;
+        if (!pending) return;
+        if (!this.isReady()) {
+            if (pending.attempts < 4) {
+                pending.attempts += 1;
+                setTimeout(() => this.flushPending(), 1000);
+            } else {
+                sysLog('give up: channel never connected');
+                this.pending = null;
+            }
+            return;
+        }
+        this.pending = null;
+        sysLog('channel ready, sending playAlbum');
+        this.play(pending.track);
+    }
+
+    /** Fire the hand-off and log the outcome. Used by the settings probe. */
     probe(track: PlayableTrack): void {
         if (!this.isReady()) {
             this.connect();
@@ -197,14 +220,11 @@ class SystemPlayer {
             setTimeout(() => this.probe(track), 1200);
             return;
         }
-        const list = this.attempts(track);
-        list.forEach((attempt, index) => {
-            setTimeout(() => {
-                sysLog('probe', index, attempt.name, JSON.stringify(attempt.params).slice(0, 300));
-                this.send(attempt.command, attempt.params);
-            }, index * 900);
-        });
-        setTimeout(() => this.send('showMediaPlayer'), list.length * 900 + 400);
+        const request = this.buildRequest(track);
+        sysLog('probe playAlbum', request.playInfo.slice(0, 300));
+        this.send('playAlbum', request);
+        setTimeout(() => this.send('showMediaPlayer'), 900);
+        setTimeout(() => this.send('playAlbum', request), 2600);
     }
 
     stop(): void {

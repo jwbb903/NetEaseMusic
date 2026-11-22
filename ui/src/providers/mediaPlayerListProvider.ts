@@ -50,6 +50,9 @@ import { getSongUrlInfo } from '../utils/musicApi';
  *  independent confirmation of the contract above. */
 const Base: any = ServiceProvider;
 const ALBUM_KEY = 'nemusic-now-playing';
+/** Must match `provider_info.name` in the `playAlbum` request (see systemPlayer). */
+export const PROVIDER_LIST_NAME = 'nemusic_media_list';
+export const PROVIDER_PATH = 'falcon://8001749691786668/mediaPlayerListProvider';
 
 /** `console.log` is not persisted on the pen; only warn/error reach applog. */
 function plog(...args: any[]) {
@@ -61,30 +64,56 @@ function plog(...args: any[]) {
 }
 
 interface ProviderMedia {
+    [key: string]: any;
     media_id_key: string;
     media_title: string;
-    media_image_url: string;
-    media_duration: number;
-    // The player needs a playable URL from somewhere; ship every spelling we
-    // have seen in its atom table so it can pick whichever it reads.
-    media_url?: string;
-    media_src?: string;
-    url?: string;
 }
 
+/**
+ * Media descriptor. The key order and the string-typed numbers are copied from
+ * the descriptor 有道随身听 feeds the same player, captured from the device log
+ * (`checkAndResume === parseResumeAlbumInfo === paramsObj: ...`), because the
+ * player reads these fields out of a flat object and silently treats a missing
+ * one as empty.
+ */
 function toMedia(track: PlayableTrack, url: string): ProviderMedia {
-    const media: ProviderMedia = {
-        media_id_key: String((track as any).sourceId || (track as any).songId || (track as any).id || track.path || ''),
-        media_title: String((track as any).name || (track as any).title || ''),
-        media_image_url: String((track as any).coverUrl || track.cover || ''),
-        media_duration: Number((track as any).duration || 0)
+    const anyTrack = track as any;
+    const id = String(anyTrack.sourceId || anyTrack.songId || anyTrack.id || track.path || '');
+    const title = String(anyTrack.name || anyTrack.title || '');
+    const localPath = track.sourceType === 'local' ? String(track.path || '') : '';
+    return {
+        id,
+        type: 'media',
+        name: title,
+        dir_id: '',
+        path: localPath,
+        timestamp: '',
+        album_key: ALBUM_KEY,
+        media_id_key: id,
+        audio_name: title,
+        media_source: 'nemusic',
+        media_type: '',
+        media_title: title,
+        media_description: String(anyTrack.artist || ''),
+        media_image_url: String(anyTrack.coverUrl || track.cover || ''),
+        media_image_file: '',
+        // Streaming: the player fetches this itself. Local: it opens the file.
+        media_url: url || '',
+        media_file_dir: '',
+        media_file: localPath,
+        media_lrc_type: '',
+        media_lrc_url: '',
+        media_lrc_file: '',
+        media_file_size: String(track.size || 0),
+        media_duration: String(Math.round(Number(anyTrack.duration || 0))),
+        download_state: '1',
+        download_time: '0',
+        lrc_download_state: '0',
+        lrc_download_time: '0',
+        album_in_medias: '0',
+        itemType: 'media',
+        playing_status: '0'
     };
-    if (url) {
-        media.media_url = url;
-        media.media_src = url;
-        media.url = url;
-    }
-    return media;
 }
 
 (function registerMediaPlayerListProvider() {
@@ -138,7 +167,7 @@ function toMedia(track: PlayableTrack, url: string): ProviderMedia {
 
         /** Spelled "Povider" on purpose — see the file header. */
         getPoviderName() {
-            return 'nemusic-MediaPlayerListProvider';
+            return PROVIDER_LIST_NAME;
         }
 
         sendProviderReady() {
@@ -239,7 +268,8 @@ function toMedia(track: PlayableTrack, url: string): ProviderMedia {
                 album_title: '网易云音乐',
                 album_image_url: String(((musicPlayer as any).state?.currentTrack || {}).cover || ''),
                 media_list: list.map((track) => toMedia(track, String((track as any).streamUrl || ''))),
-                playInfo: this.newOptions && this.newOptions.playInfo ? this.newOptions.playInfo : {},
+                provider_info: { type: 'mediaplayer_list', name: PROVIDER_LIST_NAME, path: PROVIDER_PATH },
+                media_list_type: PROVIDER_LIST_NAME,
                 playOptions: this.newOptions && this.newOptions.playOptions
                     ? this.newOptions.playOptions
                     : { playModeType: 0, playType: 0 }
