@@ -2099,6 +2099,7 @@ class MusicPlayerService {
             // service channel is up, so the first tap after switching the
             // setting still plays in-app and the next one goes to the player.
             if ((await loadPlayerEngine()) === 'system') {
+                systemPlayer.setQueueCount((this.state.playlist || []).length || 1);
                 if (systemPlayer.play(normalizedTrack)) {
                     this.updateState({
                         isPlaying: true,

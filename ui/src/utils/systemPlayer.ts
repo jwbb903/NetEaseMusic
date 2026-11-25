@@ -32,6 +32,9 @@ export type PlayerEngine = 'inapp' | 'system';
 
 const ENGINE_KEY = 'player_engine';
 const SYSTEM_PLAYER_APPID = PLAYER_APP_ID;
+
+import sixi from 'sixi';
+
 const SYSTEM_APP_ID = APP_ID;
 const SERVICE = 'mediaPlayerService';
 
@@ -63,6 +66,17 @@ export async function savePlayerEngine(engine: PlayerEngine): Promise<void> {
 }
 
 class SystemPlayer {
+    /** Track count of the queue being handed over. `album_info.media_cnt` used to
+     *  be the literal string '0', so even a successful hand-off described an
+     *  empty album to the player. */
+    private queueCount = 0;
+
+    private lastHandOff = 0;
+
+    setQueueCount(count: number) {
+        this.queueCount = Math.max(0, Math.floor(Number(count) || 0));
+    }
+
     private proxy: any = null;
 
     private connecting = false;
@@ -154,7 +168,7 @@ class SystemPlayer {
             album_info: {
                 album_title: '网易云音乐',
                 dir_id: '',
-                media_cnt: '0',
+                media_cnt: String(this.queueCount),
                 appName: '网易云音乐',
                 appId: SYSTEM_APP_ID
             },
@@ -175,6 +189,15 @@ class SystemPlayer {
      * caller falls back to in-app playback and the next tap uses the service.
      */
     play(track: PlayableTrack): boolean {
+        // The app can re-enter playback from a watchdog retry; handing over more
+        // than once per few seconds just spams the dead service and relaunches
+        // the player repeatedly (observed at 6s intervals in the pen's log).
+        const now = Date.now();
+        if (now - this.lastHandOff < 5000) {
+            sysLog('hand-off throttled');
+            return true;
+        }
+        this.lastHandOff = now;
         const ready = this.isReady();
         if (!ready) {
             this.connect();
@@ -226,38 +249,30 @@ class SystemPlayer {
      */
     launchPlayer(): boolean {
         const anyFalcon = $falcon as any;
-        // `libfalcon.so` exposes three launch-ish entry points and the guest
-        // code cannot tell which one the system honours:
-        //   $falcon.launchApp      — JS binding registered in libfalcon
-        //   $falcon.navTo          — page-to-page navigation, also accepts
-        //                            `falcon://<appid>/<page>` for other apps
-        //   FalconStack::startApp  — C++ only, gated by an authorisation
-        //                            interceptor ("startAppService not
-        //                            authorized"), not reachable from JS
-        // Every attempt is logged with its own outcome so one reproduction run
-        // tells us which one actually moves the player off its dead service.
-        const attempts: Array<[string, () => any]> = [
-            ['launchApp(appid)', () => anyFalcon.launchApp(SYSTEM_APP_ID)],
-            ['launchApp(falcon uri)', () => anyFalcon.launchApp('falcon://' + SYSTEM_APP_ID + '/index')],
-            ['launchApp({appid,page})', () => anyFalcon.launchApp({ appid: SYSTEM_APP_ID, page: 'index' })],
-            ['navTo(falcon uri)', () => anyFalcon.navTo('falcon://' + SYSTEM_APP_ID + '/index')]
-        ];
-        let started = false;
-        attempts.forEach((entry) => {
-            const name = entry[0];
-            if (typeof anyFalcon.launchApp !== 'function' && name.indexOf('launchApp') === 0) {
-                return;
+        // How the pen actually launches another app, taken from the one shipped
+        // app that does it (`8001782559140681` apps_manage.js, `launchApp(){
+        //   shell.exec('miniapp_cli start "' + appid + '" > /dev/null 2>&1 &')
+        // }`) — its bytecode is the only real-world caller on this firmware.
+        // `$falcon.launchApp` exists but its binding rejects every argument
+        // shape with `TypeError: cannot convert to object`, and `navTo` only
+        // walks our own page stack, so the CLI is the supported route.
+        try {
+            const shell = (sixi as any).Shell;
+            if (shell && typeof shell.exec === 'function') {
+                const command = 'miniapp_cli start "' + SYSTEM_APP_ID + '" > /dev/null 2>&1 &';
+                sysLog('launch via cli', command);
+                const result = shell.exec(command);
+                if (result && typeof result.then === 'function') {
+                    result.then((out: any) => sysLog('cli launch result', String(out).slice(0, 80)))
+                        .catch((error: any) => sysLog('cli launch failed', String(error)));
+                }
+                return true;
             }
-            try {
-                const result = entry[1]();
-                sysLog('launch try', name, 'ok', String(result === undefined ? 'undefined' : result));
-                started = true;
-            } catch (error) {
-                sysLog('launch try', name, 'threw', String(error));
-            }
-        });
-        if (!started) sysLog('launch: no entry point available');
-        return started;
+            sysLog('launch: Shell.exec unavailable');
+        } catch (error) {
+            sysLog('launch via cli threw', String(error));
+        }
+        return false;
     }
 
     /** Fire the hand-off and log the outcome. Used by the settings probe. */
