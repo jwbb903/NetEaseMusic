@@ -896,6 +896,23 @@ export default defineComponent({
         },
         /** `autoPlay` makes the detail page start playback on arrival, so a
          *  tap on a home card is one action instead of 首页 → 详情 → 播放. */
+        /** Tap a card to start playing immediately.
+         *
+         *  Playing a song used to be 首页 → 歌曲详情页 → 点播放: three taps for the
+         *  single most common action on the page. The queue and the first track
+         *  are the same objects either way, so the intermediate page is
+         *  skipped; it stays reachable from the fullscreen player's title. */
+        playFromCard(song: Song, queue?: Song[]) {
+            const source = queue && queue.length ? queue : this.queueForCurrentFeed();
+            const index = source.findIndex((item) => item.mid === song.mid);
+            if (!source.length || index < 0) {
+                void this.openSongPage(song, true);
+                return;
+            }
+            const tracks = source.map(toPlayableTrack);
+            musicPlayer.setPlaylist(tracks, `netease:${song.mid}`);
+            void musicPlayer.play(tracks[index], { playlistIndex: index });
+        },
         async openSongPage(song: Song, queue?: Song[] | boolean, extender?: (() => Promise<any[]>) | null) {
             const startPlaying = typeof queue === 'boolean' ? queue : false;
             if (typeof queue === 'boolean') queue = undefined;

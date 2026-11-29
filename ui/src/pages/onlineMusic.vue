@@ -27,7 +27,7 @@
                         <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
                     </div>
                 </div>
-                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song, true)">
+                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="playFromCard(song)">
                     <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
                     <div v-else class="card-cover-empty">
                         <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
@@ -132,7 +132,7 @@
                     </div>
                     <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
                     <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
-                        <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="openSongPage(song)">
+                        <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="playFromCard(song)">
                             <image v-if="song.albumImg" class="song-cell-cover" :src="song.albumImg" resize="cover" />
                             <div v-else class="song-cell-cover-empty">
                                 <image class="song-cell-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />

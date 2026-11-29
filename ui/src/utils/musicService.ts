@@ -45,7 +45,39 @@ export interface DownloadOptions {
     onError?: (error: string) => void;
 }
 
-const MUSIC_DIR = '/userdisk/Music';
+/** Where downloads land. `MUSIC_DIR` is a `let` (not `const`) so the user can
+ *  point the downloader at a different folder: every use site below reads the
+ *  variable at call time, so changing it takes effect for the next download
+ *  without touching any of them. */
+const DEFAULT_MUSIC_DIR = '/userdisk/Music';
+const MUSIC_DIR_KEY = 'music_download_dir';
+let MUSIC_DIR = DEFAULT_MUSIC_DIR;
+
+/** Folders offered in 设置 → 下载目录. All are writable by the app. */
+export const MUSIC_DIR_CHOICES = [
+    '/userdisk/Music',
+    '/userdisk/Favorite/netease/music',
+    '/userdisk/Download/music'
+];
+
+export function getMusicDir(): string {
+    return MUSIC_DIR;
+}
+
+export async function setMusicDir(dir: string): Promise<void> {
+    const target = MUSIC_DIR_CHOICES.indexOf(dir) >= 0 ? dir : DEFAULT_MUSIC_DIR;
+    MUSIC_DIR = target;
+    try {
+        await storage.set(MUSIC_DIR_KEY, target);
+    } catch (error) {
+        console.log('[MusicDownloader] persist dir failed:', error);
+    }
+    try {
+        if (shellInstance) await shellInstance.makeDirs(target);
+    } catch (error) {
+        console.log('[MusicDownloader] makeDirs failed:', error);
+    }
+}
 
 const LOCAL_DURATIONS_KEY = 'local_track_durations';
 
@@ -95,6 +127,14 @@ class MusicDownloader {
         try {
             if (shellInstance) {
                 await shellInstance.initialize();
+                try {
+                    const saved = await storage.get(MUSIC_DIR_KEY);
+                    if (saved && MUSIC_DIR_CHOICES.indexOf(String(saved)) >= 0) {
+                        MUSIC_DIR = String(saved);
+                    }
+                } catch (error) {
+                    /* keep the default */
+                }
                 await shellInstance.makeDirs(MUSIC_DIR);
                 console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
             }

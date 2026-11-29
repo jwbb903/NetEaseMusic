@@ -39,6 +39,16 @@
                 <text class="setting-value">{{ isSectionExpanded('music') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('music')">
+                <!-- Download folder: three writable candidates, cycled on tap.
+                     The device has no directory picker, so a free-text path
+                     would just be a way to create unwritable folders. -->
+                <div class="setting-row" @click="cycleMusicDir">
+                    <div class="setting-left">
+                        <text class="setting-label">下载目录</text>
+                        <text class="setting-hint">{{ musicDirPath() }}</text>
+                    </div>
+                    <text class="setting-value">切换</text>
+                </div>
                 <div class="setting-row" @click="editNeteaseCookie">
                     <div class="setting-left">
                         <text class="setting-label">账号 Cookie</text>

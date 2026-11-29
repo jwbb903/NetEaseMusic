@@ -72,6 +72,7 @@ import {
     loginWithNeteaseCookie,
     DEFAULT_NETEASE_API_BASE
 } from '../utils/musicApi';
+import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir } from '../utils/musicService';
 import { storage } from '../utils/musicService';
 import { loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled } from '../utils/musicPlayer';
 import {
@@ -398,6 +399,15 @@ export default defineComponent({
             this.qualityPickerOpen = false; // [RECOVERED] exact (new in v1.6.56)
             await storage.set(NETEASE_QUALITY_KEY, quality);
             this.showStatus('网易云播放音质已更新');
+        },
+        musicDirPath(): string {
+            return getMusicDir();
+        },
+        async cycleMusicDir() {
+            const current = MUSIC_DIR_CHOICES.indexOf(getMusicDir());
+            const next = MUSIC_DIR_CHOICES[(current + 1) % MUSIC_DIR_CHOICES.length];
+            await setMusicDir(next);
+            this.showStatus('下载目录已改为 ' + next);
         },
         openAboutPage() {
             $falcon.navTo('aboutPage', {});
