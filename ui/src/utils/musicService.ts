@@ -319,8 +319,19 @@ class MusicDownloader {
             const finalSinger = urlInfo.singerName || singer;
             const safeName = this.sanitizeFileName(finalName);
             const safeSinger = this.sanitizeFileName(finalSinger);
-            const baseFilePath = `${MUSIC_DIR}/${safeName} - ${safeSinger}`;
+            const baseFilePath = `${MUSIC_DIR}/${safeSinger} - ${safeName}/${safeSinger} - ${safeName}`;
             const filePath = `${baseFilePath}.${urlInfo.format}`;
+
+            // One folder per song: the audio, its `.lrc` and its `.json` sidecar
+            // used to sit flat in `/userdisk/Music` next to everything else, which
+            // made the folder unreadable once a few dozen tracks were in it.
+            if (shellInstance) {
+                try {
+                    await shellInstance.makeDirs(`${MUSIC_DIR}/${safeSinger} - ${safeName}`);
+                } catch (error) {
+                    console.log('[MusicDownloader] makeDirs error:', error);
+                }
+            }
 
             console.log('[MusicDownloader] downloading to:', filePath);
             console.log('[MusicDownloader] url:', urlInfo.url);
@@ -500,17 +511,39 @@ class MusicDownloader {
     async getAllLocalFiles(): Promise<{ name: string; path: string; size: number; isDirectory: boolean }[]> {
         await this.init();
         if (!shellInstance) return [];
+        const listing = async (dir: string): Promise<any[]> => {
+            try {
+                const files = await shellInstance!.listDirectory(dir);
+                return Array.isArray(files) ? files : [];
+            } catch (error) {
+                console.log('[MusicDownloader] listDirectory error:', dir, error);
+                return [];
+            }
+        };
         try {
-            const files = await shellInstance.listDirectory(MUSIC_DIR);
-            if (!Array.isArray(files)) return [];
-            return files.map((file: any) => ({
-                name: String(file?.name || ''),
-                path: String(file?.path || ''),
-                size: Number(file?.size || 0),
-                isDirectory: String(file?.type || '') === 'directory'
-            }));
+            const top = await listing(MUSIC_DIR);
+            const result: { name: string; path: string; size: number; isDirectory: boolean }[] = [];
+            const descend = async (entries: any[]) => {
+                for (const file of entries) {
+                    const isDirectory = String(file?.type || '') === 'directory';
+                    result.push({
+                        name: String(file?.name || ''),
+                        path: String(file?.path || ''),
+                        size: Number(file?.size || 0),
+                        isDirectory
+                    });
+                    // Downloads now land in one folder per song, so the audio lives
+                    // one level down. Scanning only the top level made every track
+                    // downloaded after that change invisible in 本地音乐.
+                    if (isDirectory && file?.path) {
+                        await descend(await listing(String(file.path)));
+                    }
+                }
+            };
+            await descend(top);
+            return result;
         } catch (e) {
-            console.log('[MusicDownloader] listDirectory error:', e);
+            console.log('[MusicDownloader] getAllLocalFiles error:', e);
             return [];
         }
     }
@@ -560,15 +593,55 @@ class MusicDownloader {
 
         try {
             await shellInstance.removeFile(path);
-            const lrcPath = path.replace(/\.[^.]+$/, '.lrc');
-            if (await shellInstance.fileExists(lrcPath)) {
-                await shellInstance.removeFile(lrcPath);
+            const stem = path.replace(/\.[^.]+$/, '');
+            // Siblings written at download time: timings/cover sidecar and the
+            // lyric file. Leaving them behind would show up as orphan entries.
+            for (const sibling of [stem + '.lrc', stem + '.json']) {
+                try {
+                    if (await shellInstance.fileExists(sibling)) {
+                        await shellInstance.removeFile(sibling);
+                    }
+                } catch (error) {
+                    /* best effort */
+                }
             }
             return true;
         } catch (e) {
             console.log('[MusicDownloader] deleteMusic error:', e);
             return false;
         }
+    }
+
+    /**
+     * Delete a downloaded track by task id.
+     *
+     * Removes the audio file, its sidecar and its lyric, then drops the task from
+     * the in-memory list so the page stops showing it. Tasks that never finished
+     * have no `path`, so they are only un-listed.
+     */
+    async deleteTask(mid: string): Promise<boolean> {
+        const task = this.tasks.get(mid);
+        if (!task) return false;
+        let removed = true;
+        const path = String(task.savedPath || '');
+        if (path) {
+            removed = await this.deleteMusic(path);
+        }
+        this.tasks.delete(mid);
+        this._notify('taskUpdated', task);
+        return removed;
+    }
+
+    async deleteTasks(mids: string[]): Promise<number> {
+        let done = 0;
+        for (const mid of mids) {
+            try {
+                if (await this.deleteTask(mid)) done += 1;
+            } catch (error) {
+                console.log('[MusicDownloader] deleteTasks error:', error);
+            }
+        }
+        return done;
     }
 
     on(event: string, callback: Function) {

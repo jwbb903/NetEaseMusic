@@ -32,6 +32,9 @@ export default defineComponent({
             qualityOptions: NETEASE_QUALITY_OPTIONS,
             statusText: '',
             statusTimer: 0 as any,
+            /** Selection mode: tap a row to tick it instead of playing it. */
+            selectMode: false,
+            selected: [] as string[],
             unsubscribe: null as null | (() => void)
         };
     },
@@ -182,7 +185,59 @@ export default defineComponent({
             this.showStatus(removed ? `已清除 ${removed} 条记录` : '没有可清除的记录');
         },
         goBack() {
+            if (this.selectMode) {
+                this.exitSelect();
+                return;
+            }
             $falcon.back();
-        }
+        },
+
+        /** Manual selection only — no auto-select, the user picks what goes. */
+        toggleSelectMode() {
+            if (this.selectMode) {
+                this.exitSelect();
+                return;
+            }
+            this.selectMode = true;
+            this.selected = [];
+        },
+        exitSelect() {
+            this.selectMode = false;
+            this.selected = [];
+        },
+        isSelected(mid: string) {
+            return this.selected.indexOf(mid) >= 0;
+        },
+        toggleSelect(task: DownloadTask) {
+            if (!this.selectMode) return;
+            const at = this.selected.indexOf(task.mid);
+            if (at >= 0) this.selected = this.selected.filter((mid: string) => mid !== task.mid);
+            else this.selected = this.selected.concat([task.mid]);
+        },
+        selectAllVisible() {
+            const all = this.visibleTasks().map((task: DownloadTask) => task.mid);
+            this.selected = this.selected.length === all.length ? [] : all;
+        },
+        selectionLabel() {
+            return this.selected.length ? `删除 ${this.selected.length} 首` : '请选择';
+        },
+        async deleteSelected() {
+            if (!this.selected.length) {
+                this.showStatus('先勾选要删除的歌曲');
+                return;
+            }
+            const count = this.selected.length;
+            const removed = await musicDownloader.deleteTasks(this.selected.slice());
+            this.selected = [];
+            this.refresh();
+            // Files live outside the app sandbox, so deletion can fail on a
+            // read-only mount; report that instead of pretending it worked.
+            this.showStatus(removed === count ? `已删除 ${count} 首` : `已删除 ${removed}/${count} 首`);
+        },
+        async deleteOne(task: DownloadTask) {
+            const ok = await musicDownloader.deleteTask(task.mid);
+            this.refresh();
+            this.showStatus(ok ? `已删除「${task.name}」` : `删除「${task.name}」失败`);
+        },
     }
 });

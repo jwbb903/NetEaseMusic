@@ -7,7 +7,16 @@
                 <text class="page-back" @click="goBack">返回</text>
                 <text class="page-title">下载管理</text>
                 <text class="page-stat">{{ statsText() }}</text>
-                <text class="page-action" @click="clearFinished">清除已完成</text>
+                <text class="page-action" @click="toggleSelectMode">{{ selectMode ? '取消' : '选择' }}</text>
+                <text class="page-action" v-if="!selectMode" @click="clearFinished">清除已完成</text>
+            </div>
+            <!-- Selection bar. Ticks are manual: the previous behaviour
+                 auto-ticked the newest 50 tasks, which is the opposite of what
+                 "delete the ones I don't want" means. -->
+            <div class="select-bar" v-if="selectMode">
+                <text class="select-all" @click="selectAllVisible()">{{ selected.length ? '取消全选' : '全选' }}</text>
+                <text class="select-count">已选 {{ selected.length }} 首</text>
+                <text class="select-delete" :class="selected.length ? 'select-delete-on' : ''" @click="deleteSelected()">删除</text>
             </div>
             <text class="page-status" v-if="statusText">{{ statusText }}</text>
 
@@ -39,7 +48,10 @@
                 <text class="status-text">没有匹配「{{ keyword }}」的下载</text>
             </div>
 
-            <div class="task-row" v-for="task in visibleTasks()" :key="task.mid" @click="openTask(task)">
+            <div class="task-row" v-for="task in visibleTasks()" :key="task.mid" @click="selectMode ? toggleSelect(task) : openTask(task)">
+                <div class="task-check" v-if="selectMode" :class="isSelected(task.mid) ? 'task-check-on' : ''">
+                    <text class="task-check-mark" v-if="isSelected(task.mid)">✓</text>
+                </div>
                 <div class="task-main">
                     <text class="task-name">{{ task.name }}</text>
                     <text class="task-singer">{{ task.singer }}</text>
@@ -51,6 +63,7 @@
                     <text class="task-stage" :class="stageClass(task)">{{ stageLabel(task) }}</text>
                     <text class="task-meta">{{ metaLabel(task) }}</text>
                 </div>
+                <text class="task-del" v-if="!selectMode" @click.stop="deleteOne(task)">删除</text>
             </div>
 
             <div class="bottom-gap"></div>

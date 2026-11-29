@@ -92,7 +92,8 @@ import {
     reportNeteasePlayback
 } from './musicApi';
 import { storage, saveLocalTrackDuration } from './musicService';
-import { systemPlayer, loadPlayerEngine } from './systemPlayer';
+import { loadPlayerEngine } from './systemPlayer';
+import { systemPlayback } from './systemPlayback';
 import {
     AUDIO_OUTPUT_DEVICE_KEY,
     AudioRouteEvent,
@@ -2094,23 +2095,33 @@ class MusicPlayerService {
             this.activeTrack = normalizedTrack;
             await this.refreshBackgroundResolver();
 
-            // Experimental: hand playback to the pen's built-in player app
-            // (`$service_proxy` → mediaPlayerService). Only engages once the
-            // service channel is up, so the first tap after switching the
-            // setting still plays in-app and the next one goes to the player.
+            // System media card hand-off. The firmware's media service takes
+            // ownership of playback: audio survives backgrounding, the hardware
+            // keys drive it, and the drop-down card shows the current lyric.
             if ((await loadPlayerEngine()) === 'system') {
-                systemPlayer.setQueueCount((this.state.playlist || []).length || 1);
-                if (systemPlayer.play(normalizedTrack)) {
+                try {
+                    const items = (this.state.playlist || []).map((entry) => ({
+                        id: String((entry as any).sourceId || (entry as any).songId || entry.path || ''),
+                        source: 'nemusic',
+                        title: String(entry.name || ''),
+                        artist: String(entry.artist || ''),
+                        durationMs: Math.round(Number((entry as any).duration || 0) * 1000),
+                        mediaUrl: String((entry as any).streamUrl || ''),
+                        lyricText: String((entry as any).lyricText || '')
+                    }));
+                    const at = Math.max(0, (this.state.playlist || []).indexOf(normalizedTrack));
+                    await systemPlayback.play(items, at, source);
                     this.updateState({
                         isPlaying: true,
                         error: '',
                         currentTrack: normalizedTrack,
                         position: 0
                     });
-                    mpLog('[MP] handed off to system player');
+                    mpLog('[MP] handed off to system media service, album', systemPlayback['albumKey']);
                     return true;
+                } catch (error) {
+                    mpLog('[MP] system hand-off failed, playing in-app', String(error));
                 }
-                mpLog('[MP] system player not ready, playing in-app');
             }
 
             let lastError: any = null;

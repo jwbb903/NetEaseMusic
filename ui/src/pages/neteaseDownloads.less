@@ -242,3 +242,132 @@
     background-color: @accent;
     font-weight: bold;
 }
+
+/* --- manual selection ------------------------------------------------ */
+.select-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 0 12px;
+    height: 30px;
+    background-color: #16161a;
+    border-bottom-width: 1px;
+    border-bottom-color: #232329;
+}
+
+.select-all {
+    font-size: 12px;
+    color: #38c6e4;
+    margin-right: 12px;
+}
+
+.select-count {
+    flex: 1;
+    font-size: 12px;
+    color: #8a8c94;
+}
+
+.select-delete {
+    font-size: 12px;
+    color: #55565c;
+    padding: 0 4px;
+}
+
+.select-delete-on {
+    color: #ec4141;
+    font-weight: bold;
+}
+
+.task-check {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: #3a3b42;
+    align-items: center;
+    justify-content: center;
+}
+
+.task-check-on {
+    background-color: #38c6e4;
+    border-color: #38c6e4;
+}
+
+.task-check-mark {
+    font-size: 11px;
+    color: #0b0b0d;
+    font-weight: bold;
+}
+
+.task-del {
+    font-size: 11px;
+    color: #ec4141;
+    padding: 0 6px;
+    margin-left: 6px;
+}
+
+/* ------------------------------------------------------- selection mode */
+/* Ticks are manual (see the note in the template). The bar replaces the
+   "清除已完成" action while active so the two never compete for the same tap. */
+.select-bar {
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    height: 30px;
+    background-color: #17171a;
+}
+
+.select-all {
+    font-size: 12px;
+    color: @accent;
+}
+
+.select-count {
+    flex: 1;
+    font-size: 12px;
+    color: #8a8c94;
+    margin-left: 12px;
+}
+
+.select-delete {
+    font-size: 12px;
+    color: #6a6c74;
+    padding-left: 14px;
+    padding-right: 2px;
+}
+
+.select-delete-on {
+    color: #ec4141;
+    font-weight: bold;
+}
+
+/* 18px box; the mark is centred by the flex container because percentage
+   offsets are not resolved by the renderer. */
+.task-check {
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: #4a4c54;
+    align-items: center;
+    justify-content: center;
+    margin-right: 10px;
+}
+
+.task-check-on {
+    background-color: @accent;
+    border-color: @accent;
+}
+
+.task-check-mark {
+    font-size: 11px;
+    color: #0a0a0c;
+    font-weight: bold;
+}
+
+.task-del {
+    font-size: 11px;
+    color: #ec4141;
+    margin-left: 10px;
+}

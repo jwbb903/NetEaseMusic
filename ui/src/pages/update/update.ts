@@ -3,7 +3,7 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.75';
+export const CURRENT_VERSION = '1.0.76';
 export const UPDATE_LOG = [
     '1.0.65: 设置页与关于页新增反馈 QQ 群 768030535；修正关于页里写错的数据目录',
     '1.0.64: 修复本地音乐按「下一首」没反应（播放成功后才切换高亮）；给本地文件补 file:// 候选地址；FM 等无限队列加了长度上限、非当前歌曲不再常驻歌词文本，长时间播放不再越用越卡',
