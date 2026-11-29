@@ -152,6 +152,7 @@ export default defineComponent({
              * first. Opening the sheet is a plain flag flip; nothing is
              * cleared until `doLogout()` runs. */
             confirmLogout: false,
+            confirmGuest: false,
             /** [UI] Bumped on every tab switch and used as the scroller's `key`.
              *  Same node + patched children leaves the previous tab's large
              *  colour fields on screen (the cyan "TODAY" card used to bleed
@@ -764,7 +765,16 @@ export default defineComponent({
         openFullscreenPlayer() {
             $falcon.navTo('fullscreenPlayer', { sourcePage: 'onlineMusic' });
         },
+        /** Guest mode replaces whatever session is stored, and losing a
+         *  QR-login account means scanning again — so it asks first. */
+        askGuestMode() {
+            this.confirmGuest = true;
+        },
+        cancelGuestMode() {
+            this.confirmGuest = false;
+        },
         async loginGuest() {
+            this.confirmGuest = false;
             const session = await loginAnonymously();
             if (session) {
                 this.session = session;
@@ -853,6 +863,18 @@ export default defineComponent({
                 this.searchHistory = [];
             }
         },
+        /** Wipes the stored keyword list. The chips are the only place the
+         *  history shows up, so the same button lives at the end of each of the
+         *  three scrollers (songs / artists / albums). */
+        async clearSearchHistory() {
+            this.searchHistory = [];
+            try {
+                await storage.set(SEARCH_HISTORY_KEY, []);
+                this.showStatus('搜索记录已清除');
+            } catch (error) {
+                console.log('[onlineMusic] clearSearchHistory error:', error);
+            }
+        },
         /** Re-run a stored keyword without the keyboard. */
         pickHistory(keyword: string) {
             const next = String(keyword || '').trim();
@@ -872,7 +894,11 @@ export default defineComponent({
                 name: playlist.name
             });
         },
-        async openSongPage(song: Song, queue?: Song[], extender?: (() => Promise<any[]>) | null) {
+        /** `autoPlay` makes the detail page start playback on arrival, so a
+         *  tap on a home card is one action instead of 首页 → 详情 → 播放. */
+        async openSongPage(song: Song, queue?: Song[] | boolean, extender?: (() => Promise<any[]>) | null) {
+            const startPlaying = typeof queue === 'boolean' ? queue : false;
+            if (typeof queue === 'boolean') queue = undefined;
             // [FIXED] The queue used to be hard-wired to `recommendSongs`, so a
             // private-FM row queued the daily-recommend list instead of the FM
             // list — playback stopped after one track and the queue panel showed
@@ -894,7 +920,8 @@ export default defineComponent({
                 fee: song.fee || 0,
                 contextType: this.feedMode === 'fm' ? 'personalFm' : 'homeRecommend',
                 contextName: this.feedMode === 'fm' ? '私人FM' : '推荐歌曲',
-                contextSongs: source
+                contextSongs: source,
+                autoPlay: startPlaying
             });
         },
         /** Songs that make up the queue for the feed currently on screen. */

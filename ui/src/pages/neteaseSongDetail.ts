@@ -62,6 +62,24 @@ export default defineComponent({
         // on-mount navigation params are actually loaded.
         await this.refreshFromNavigation(true);
     },
+    /**
+     * Reopening this page for a different song must not show the previous one.
+     *
+     * `openSong()` on the artist page emits `netease_song_detail_refresh`, but
+     * the album / playlist / search / home callers just `navTo()`, and when the
+     * runtime reuses the existing page instance `mounted()` never runs again —
+     * so navigating 正在播放 → 歌手 → 专辑 → 点歌 kept showing the song that was
+     * already playing. `onShow` fires on every re-entry and re-reads the
+     * navigation options, which covers every caller without touching each one.
+     */
+    onShow() {
+        const options = (this.$page.options || {}) as any;
+        const requested = String(options.id || options.mid || '');
+        const current = this.song ? String((this.song as Song).mid || '') : '';
+        if (requested && requested !== current) {
+            void this.loadRequestedSong(options);
+        }
+    },
     beforeDestroy() {
         // [RECOVERED] Unregister refresh handler
         if (this.songRefreshHandler) {
@@ -114,7 +132,14 @@ export default defineComponent({
         // [RECOVERED] refreshFromNavigation - called on mount
         async refreshFromNavigation(force?: boolean) {
             if (force) {
-                await this.loadRequestedSong(this.$page.options || {});
+                const options = (this.$page.options || {}) as any;
+                await this.loadRequestedSong(options);
+                /* Fast path from a list: `navTo('neteaseSongDetail', {mid,
+                 * autoPlay: true})` starts playback without the extra tap on
+                 * 播放. Guarded so a failed load never triggers it. */
+                if (options && options.autoPlay && this.song) {
+                    await this.playSong();
+                }
             }
         },
 

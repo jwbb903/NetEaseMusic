@@ -27,7 +27,7 @@
                         <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
                     </div>
                 </div>
-                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song)">
+                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="openSongPage(song, true)">
                     <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
                     <div v-else class="card-cover-empty">
                         <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
@@ -121,6 +121,7 @@
                     <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
                     </scroller>
                     <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
                     <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
@@ -150,6 +151,7 @@
                     </div>
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
                     </scroller>
                     <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
                     <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
@@ -180,6 +182,7 @@
                     </div>
                     <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
                         <text class="history-chip" v-for="kw in searchHistory" :key="'hq' + kw" @click="pickHistory(kw)">{{ kw }}</text>
+                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
                     </scroller>
                     <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
                         <text class="hot-label">热门搜索</text>
@@ -260,7 +263,7 @@
                             <text class="mine-row-title">退出登录</text>
                             <text class="mine-row-go">›</text>
                         </div>
-                        <div class="mine-row" v-else @click="loginGuest">
+                        <div class="mine-row" v-else @click="askGuestMode">
                             <image class="mine-row-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
                             <text class="mine-row-title">游客模式</text>
                             <text class="mine-row-go">›</text>
@@ -292,6 +295,22 @@
         <!-- Logout confirmation. Rendered last so it sits above the tab bar
              (z-index in this runtime only orders absolutely positioned
              siblings that come after their background). -->
+        <!-- Guest mode also overwrites the stored session. -->
+        <div class="modal-mask" v-if="confirmGuest" @click="cancelGuestMode">
+            <div class="modal-card" @click.stop="">
+                <text class="modal-title">进入游客模式</text>
+                <text class="modal-body">游客模式会替换当前登录状态，之后需要重新扫码登录。确定继续？</text>
+                <div class="modal-actions">
+                    <div class="modal-btn modal-cancel" @click="cancelGuestMode">
+                        <text class="modal-btn-text">取消</text>
+                    </div>
+                    <div class="modal-btn modal-ok" @click="loginGuest">
+                        <text class="modal-btn-text modal-ok-text">继续</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="modal-mask" v-if="confirmLogout" @click="cancelLogout">
             <div class="modal-card" @click.stop="">
                 <text class="modal-title">退出登录</text>
