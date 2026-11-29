@@ -3,7 +3,7 @@
         <!-- Side navigation rail. The bottom bar cost 44 of 233 design px (19%)
              on every screen; a 46px left rail leaves the full height for lists.
              Labels are stacked vertically so each entry is still readable. -->
-        <div class="rail" v-if="activeTab !== 'search'">
+        <scroller class="rail" scroll-direction="vertical" v-if="activeTab !== 'search'">
             <div class="rail-item" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
                 <div class="rail-dot" :class="activeTab === tab.tab ? 'rail-dot-on' : ''"></div>
                 <image v-if="tab.tab === 'daily'" class="rail-icon" :src="require('../images/icons/music.png')" resize="contain" />
@@ -15,7 +15,7 @@
             <div class="rail-fab" :style="{ opacity: fabPulse }" @click="openFullscreenPlayer">
                 <image class="rail-fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
             </div>
-        </div>
+        </scroller>
         <div class="main-col">
         <div class="feed-bar" v-if="activeTab !== 'search'">
             <!-- [NetEaseMusic] The home top bar is a feed switcher instead of a
@@ -40,9 +40,16 @@
                 <div class="list-inner">
                     <!-- Editorial lead: the day's count, then the list. -->
                     <div class="hero" @click="playAllRecommended()">
-                        <text class="hero-kicker">TODAY</text>
-                        <text class="hero-number">{{ recommendSongs.length }}</text>
-                        <text class="hero-sub">首为你挑选</text>
+                        <!-- PenMusic `.mf-card-head`: text column, then the action
+                             pushed to the trailing edge with margin-left:auto. The
+                             play button was absolutely positioned before, which the
+                             runtime laid out in-flow and it grew to the card's full
+                             height, pushing every song off screen. -->
+                        <div class="hero-copy">
+                            <text class="hero-kicker">TODAY</text>
+                            <text class="hero-number">{{ recommendSongs.length }}</text>
+                            <text class="hero-sub">首为你挑选</text>
+                        </div>
                         <div class="hero-cta">
                             <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
                         </div>

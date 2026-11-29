@@ -84,6 +84,11 @@
     background-color: @surface;
     align-items: center;
     justify-content: center;
+    /* Four 22vh tiles plus gaps exceed the 233px canvas, and in a flex column
+     * Yoga shrank each tile to ~30px tall to fit — wide squares became slivers.
+     * Keep them square; the rail is a scroller, so the fourth tile scrolls into
+     * view instead (which is exactly PenMusic's "there is more below" cue). */
+    flex-shrink: 0;
 }
 
 .rail-dot {
@@ -124,6 +129,7 @@
     height: @rail-btn;
     margin-top: auto;
     margin-bottom: 2vh;
+    flex-shrink: 0;
     border-radius: 7vh;
     background-color: @brand;
     align-items: center;
@@ -225,6 +231,7 @@
 .tile {
     width: 40vh;
     margin-right: 4vh;
+    flex-shrink: 0;
 }
 
 .tile-cover {
@@ -280,6 +287,68 @@
     padding-top: 1vh;
 }
 
+/* ---- hero: the day's count, PenMusic `.mf-card` ------------------------- */
+.hero {
+    /* A full-width @surface tile that scrolls away with the list (it lives
+     * inside the scroller, not a fixed bar). Row: copy column, trailing action. */
+    width: 100%;
+    margin-bottom: 3.5vh;
+    padding: 4vh 6vh;
+    border-radius: @r-card;
+    background-color: @surface;
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.hero-copy {
+    display: flex;
+    flex-direction: column;
+}
+
+.hero-kicker {
+    font-size: 4.6vh;
+    line-height: 5.6vh;
+    color: @text-3;
+    letter-spacing: 1px;
+}
+
+.hero-number {
+    font-size: 12vh;
+    line-height: 14vh;
+    font-weight: bold;
+    color: @text;
+    margin-top: 0.5vh;
+}
+
+.hero-sub {
+    font-size: 5.2vh;
+    line-height: 6.4vh;
+    color: @text-2;
+    margin-top: 0.8vh;
+}
+
+.hero-cta {
+    /* Trailing action, in flow: `margin-left: auto` pins it to the right edge
+     * of the row without absolute positioning (which the runtime laid out
+     * in-flow, growing it to the card's full height). */
+    margin-left: auto;
+    width: 12vh;
+    height: 12vh;
+    border-radius: @r-chip;
+    /* Dark scrim, not a white wash: the icon inside is a white PNG. */
+    background-color: rgba(8, 8, 10, 0.42);
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.hero-cta-icon {
+    width: 45%;
+    height: 45%;
+    flex-shrink: 0;
+}
+
 /* ---- PenMusic SongRow -------------------------------------------------- */
 .srow {
     position: relative;
@@ -291,6 +360,7 @@
     border-radius: @r-card;
     background-color: @surface;
     overflow: hidden;
+    flex-shrink: 0;
 }
 
 /* Currently playing: the deep accent fill is the "you are here" marker, so no
@@ -412,6 +482,7 @@
 .song-row {
     flex-direction: row;
     margin-bottom: 6px;
+    flex-shrink: 0;
 }
 
 .song-cell {
