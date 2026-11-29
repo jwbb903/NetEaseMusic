@@ -1,9 +1,13 @@
 import { defineComponent } from 'vue';
 import { ArtistSummary, AlbumSummary, Song, getArtistDetailPage, getArtistSongPage, getArtistAlbums, formatDuration } from '../utils/musicApi';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the artist header; only used for the end-of-list test. */
-const LIST_VIEWPORT_HEIGHT = 180;
+// Height of the scroller body in design px; the 180/200 constants were
+// measured on the 960×266 strip and mis-fire the end-of-list test on the
+// taller 800×254 X3S panel.
+const LIST_VIEWPORT_HEIGHT = pageBodyHeight();
 
 export default defineComponent({
     data() {

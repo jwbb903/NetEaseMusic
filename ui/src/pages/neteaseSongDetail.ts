@@ -145,7 +145,12 @@ export default defineComponent({
 
         // [RECOVERED] loadRequestedSong - loads song from navigation options
         async loadRequestedSong(options?: any) {
-            const id = String(options?.id || '');
+            // Callers disagree on the key: the home/player pages pass `id`,
+            // album/playlist/search pass `mid`. Only `id` was read, so a `mid`
+            // navigation hit the empty-id guard below and left the previous
+            // song on screen — the "tap another album's song, still see the
+            // current one" report.
+            const id = String(options?.id || options?.mid || '');
             // [FIXED] The empty-id case fell through into the block and assigned
             // `this.songId = ''`, wiping a perfectly good loaded song: every
             // `if (!this.songId)` guard then fired and the page showed 缺少歌曲 ID.

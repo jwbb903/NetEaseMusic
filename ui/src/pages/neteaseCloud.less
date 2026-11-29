@@ -1,0 +1,287 @@
+@import '../styles/common.less';
+
+@surface: @bg-secondary;
+@card:    @bg-card;
+@card-hi: @bg-card;
+@line:    @border-color;
+@text:    @text-primary;
+@text-2:  @text-secondary;
+@text-3:  @text-tertiary;
+@accent:  @accent-primary;
+@brand:   #ec4141;
+@r-card:  @radius-md;
+@r-chip:  @radius-pill;
+
+.container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background-color: @bg-deep;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------------------------------------------------------------- top bar */
+.page-bar {
+    height: 34px;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 14px;
+    padding-right: 14px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.page-back {
+    font-size: 13px;
+    color: @text-2;
+    padding-right: 12px;
+}
+
+.page-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+    flex: 1;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.page-action {
+    font-size: 12px;
+    color: @accent;
+    background-color: @accent-primary-soft;
+    border-radius: @r-chip;
+    padding: 5px 11px;
+    margin-left: 8px;
+}
+
+.page-action-gap {
+    margin-left: 8px;
+}
+
+.page-status {
+    margin: 6px 14px 0 14px;
+    font-size: 12px;
+    color: @accent;
+}
+
+.main-scroller {
+    flex: 1;
+    flex-direction: column;
+}
+
+.status-box {
+    padding-top: 26px;
+    padding-left: 20px;
+    padding-right: 20px;
+    align-items: center;
+}
+
+.status-text {
+    font-size: 13px;
+    color: @text-2;
+}
+
+.status-sub {
+    margin-top: 6px;
+    font-size: 11px;
+    color: @text-3;
+    text-align: center;
+}
+
+/* ------------------------------------------------------------- usage line */
+.usage-bar {
+    padding: 8px 16px 2px 16px;
+}
+
+.usage-text {
+    font-size: 11px;
+    color: @text-3;
+}
+
+/* ------------------------------------------------------------------ rows */
+.cloud-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 7px 16px;
+    border-bottom-width: 1px;
+    border-bottom-color: @line;
+}
+
+.cloud-check {
+    width: 18px;
+    height: 18px;
+    border-radius: @r-chip;
+    border-width: 1px;
+    border-color: @text-3;
+    margin-right: 10px;
+    align-items: center;
+    justify-content: center;
+}
+
+.cloud-check-on {
+    background-color: @brand;
+    border-color: @brand;
+}
+
+.cloud-check-mark {
+    font-size: 11px;
+    color: #ffffff;
+    font-weight: bold;
+}
+
+.cloud-cover {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    background-color: #1a1a1e;
+}
+
+.cloud-cover-fallback {
+    align-items: center;
+    justify-content: center;
+}
+
+.cloud-cover-badge {
+    font-size: 11px;
+    color: @text-3;
+    font-weight: bold;
+}
+
+.cloud-main {
+    flex: 1;
+    margin-left: 12px;
+    /* The runtime does not give inline `flex:1` children the remaining width
+     * in a row (see 1.0.16), so the width is stated explicitly: 840 minus
+     * paddings, cover, side column and the download affordance. */
+    width: 540px;
+}
+
+.cloud-title {
+    font-size: 13px;
+    line-height: 18px;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.cloud-title-dim {
+    color: @text-2;
+}
+
+.cloud-sub {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 15px;
+    color: @text-3;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.cloud-note {
+    margin-top: 1px;
+    font-size: 10px;
+    line-height: 13px;
+    color: #c9a24a;
+}
+
+.cloud-side {
+    width: 64px;
+    align-items: flex-end;
+}
+
+.cloud-duration {
+    font-size: 12px;
+    color: @text-2;
+}
+
+.cloud-size {
+    margin-top: 2px;
+    font-size: 10px;
+    color: @text-3;
+}
+
+.cloud-down {
+    margin-left: 12px;
+    font-size: 12px;
+    color: @accent;
+    padding: 5px 9px;
+    background-color: @accent-primary-soft;
+    border-radius: @r-chip;
+}
+
+.bottom-gap {
+    height: 44px;
+}
+
+/* ------------------------------------------------------ delete confirmation */
+.modal-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.66);
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-card {
+    width: 320px;
+    padding: 16px 18px 14px 18px;
+    background-color: @card;
+    border-radius: @r-card;
+    border-width: 1px;
+    border-color: @line;
+    align-items: center;
+}
+
+.modal-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+}
+
+.modal-body {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 17px;
+    color: @text-2;
+    text-align: center;
+    lines: 2;
+}
+
+.modal-actions {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    margin-top: 14px;
+}
+
+.modal-btn {
+    flex: 1;
+    height: 34px;
+    border-radius: @r-chip;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-cancel {
+    background-color: @card-hi;
+    margin-right: 10px;
+}
+
+.modal-ok {
+    background-color: @brand;
+}
+
+.modal-btn-text {
+    font-size: 13px;
+    color: @text;
+}
+
+.modal-ok-text {
+    color: #ffffff;
+    font-weight: bold;
+}

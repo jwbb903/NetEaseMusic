@@ -188,6 +188,26 @@ export async function officialRequest(
                 order: params.order || 'hot'
             });
 
+        // --------------------------------------------------------------- cloud
+        // NetEase cloud disk (音乐云盘). `simpleSong` carries a normal `songId`, so
+        // the regular lyric / play-url endpoints work with it — only the listing
+        // is cloud-specific. `songId == 0` entries are files NetEase could not
+        // match; they are still playable through `/cloud/song/url` but have no
+        // lyrics or metadata, and the page says so.
+        case '/cloud/list':
+            return call('/api/v1/cloud/get', {
+                limit: Math.max(1, Math.min(500, num(params.limit, 100))),
+                offset: num(params.offset, 0)
+            });
+        case '/cloud/song/url':
+            return call('/api/song/enhance/player/url/v1', {
+                ids: `[${String(params.id || '')}]`,
+                br: num(params.br, 320000),
+                encodeType: 'aac'
+            });
+        case '/cloud/delete':
+            return call('/api/cloud/del', { songIds: `[${String(params.id || '')}]` });
+
         // ---------------------------------------------------------------- albums
         case '/album':
             // One call returns both the album metadata and its track list.

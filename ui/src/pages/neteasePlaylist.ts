@@ -3,9 +3,13 @@ import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPag
 import { musicPlayer } from '../utils/musicPlayer';
 import { storage, musicDownloader } from '../utils/musicService';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the playlist header; only used for the end-of-list test. */
-const LIST_VIEWPORT_HEIGHT = 180;
+// Height of the scroller body in design px; the 180/200 constants were
+// measured on the 960×266 strip and mis-fire the end-of-list test on the
+// taller 800×254 X3S panel.
+const LIST_VIEWPORT_HEIGHT = pageBodyHeight();
 
 // [RECOVERED] exact — function signature from bytecode
 function buildStreamTrack(song: Song, url: string, lyric: string, sourceId?: string, streamFallbackUrls?: string[]) {

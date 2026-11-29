@@ -1,5 +1,22 @@
 <template>
     <div class="container">
+        <!-- Side navigation rail. The bottom bar cost 44 of 233 design px (19%)
+             on every screen; a 46px left rail leaves the full height for lists.
+             Labels are stacked vertically so each entry is still readable. -->
+        <div class="rail" v-if="activeTab !== 'search'">
+            <div class="rail-item" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
+                <div class="rail-dot" :class="activeTab === tab.tab ? 'rail-dot-on' : ''"></div>
+                <image v-if="tab.tab === 'daily'" class="rail-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                <image v-else-if="tab.tab === 'playlists'" class="rail-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+                <image v-else-if="tab.tab === 'search'" class="rail-icon" :src="require('../images/icons/search.png')" resize="contain" />
+                <image v-else class="rail-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
+                <text class="rail-label" :class="activeTab === tab.tab ? 'rail-label-active' : ''">{{ tab.label }}</text>
+            </div>
+            <div class="rail-fab" :style="{ opacity: fabPulse }" @click="openFullscreenPlayer">
+                <image class="rail-fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
+            </div>
+        </div>
+        <div class="main-col">
         <div class="feed-bar" v-if="activeTab !== 'search'">
             <!-- [NetEaseMusic] The home top bar is a feed switcher instead of a
                  static title: 每日推荐 / 推荐歌单 / 私人FM all render in the same
@@ -19,7 +36,7 @@
             <!-- 推荐：每日推荐歌曲 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
                 <!-- Editorial lead card: the day's count, then the covers. -->
-                <div class="hero" @click="playAllRecommended()">
+                <div class="hero" :style="heroStyle" @click="playAllRecommended()">
                     <text class="hero-kicker">TODAY</text>
                     <text class="hero-number">{{ recommendSongs.length }}</text>
                     <text class="hero-sub">首为你挑选</text>
@@ -27,9 +44,9 @@
                         <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
                     </div>
                 </div>
-                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="playFromCard(song)">
-                    <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
-                    <div v-else class="card-cover-empty">
+                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="cardTap(song)" @longpress="cardHold(song)">
+                    <image v-if="song.albumImg" class="card-cover" :style="coverStyle" :src="song.albumImg" resize="cover" />
+                    <div v-else class="card-cover-empty" :style="coverStyle">
                         <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
                     </div>
                     <text class="card-title">{{ song.name }}</text>
@@ -41,8 +58,8 @@
             <!-- 推荐：个性化推荐歌单 -->
             <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'playlists'">
                 <div class="card" v-for="playlist in feedPlaylists" :key="'fp' + playlist.id" @click="openPlaylistPage(playlist)">
-                    <image v-if="playlist.coverImgUrl" class="card-cover" :src="playlist.coverImgUrl" resize="cover" />
-                    <div v-else class="card-cover-empty">
+                    <image v-if="playlist.coverImgUrl" class="card-cover" :style="coverStyle" :src="playlist.coverImgUrl" resize="cover" />
+                    <div v-else class="card-cover-empty" :style="coverStyle">
                         <image class="card-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                     </div>
                     <text class="card-title">{{ playlist.name }}</text>
@@ -54,8 +71,8 @@
             <!-- 推荐：私人 FM -->
             <scroller class="card-scroller" scroll-direction="horizontal" @scroll="handleFmScroll" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
                 <div class="card" v-for="song in fmSongs" :key="'fm' + song.mid" @click="openFmSong(song)">
-                    <image v-if="song.albumImg" class="card-cover" :src="song.albumImg" resize="cover" />
-                    <div v-else class="card-cover-empty">
+                    <image v-if="song.albumImg" class="card-cover" :style="coverStyle" :src="song.albumImg" resize="cover" />
+                    <div v-else class="card-cover-empty" :style="coverStyle">
                         <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
                     </div>
                     <text class="card-title">{{ song.name }}</text>
@@ -132,7 +149,7 @@
                     </div>
                     <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
                     <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
-                        <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="playFromCard(song)">
+                        <div class="song-cell" v-for="song in row" :key="'s' + song.mid" @click="cardTap(song)" @longpress="cardHold(song)">
                             <image v-if="song.albumImg" class="song-cell-cover" :src="song.albumImg" resize="cover" />
                             <div v-else class="song-cell-cover-empty">
                                 <image class="song-cell-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
@@ -241,6 +258,12 @@
                             <text class="mine-row-sub">{{ localSongs.length }} 首</text>
                             <text class="mine-row-go">›</text>
                         </div>
+                        <div class="mine-row" v-if="isLoggedIn" @click="openCloudPage">
+                            <image class="mine-row-icon" :src="require('../images/icons/cloud.png')" resize="contain" />
+                            <text class="mine-row-title">音乐云盘</text>
+                            <text class="mine-row-sub">我的上传</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
                         <div class="mine-row" @click="openDownloadsPage">
                             <image class="mine-row-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                             <text class="mine-row-title">下载管理</text>
@@ -272,24 +295,6 @@
                     <div class="bottom-gap"></div>
                 </div>
             </scroller>
-        </div>
-
-        <div class="tab-bar" v-if="activeTab !== 'search'">
-            <div class="tab-item" v-for="tab in hubTabs" :key="tab.tab" @click="selectTab(tab.tab)">
-                <!-- Always rendered so the icon never shifts when the tab
-                     becomes active; only the colour changes. `left: 50%` is not
-                     available here (percentages in absolute offsets are not
-                     resolved), so the dot is centred by the flex container. -->
-                <div class="tab-dot" :class="activeTab === tab.tab ? 'tab-dot-on' : ''"></div>
-                <image v-if="tab.tab === 'daily'" class="tab-icon" :src="require('../images/icons/music.png')" resize="contain" />
-                <image v-else-if="tab.tab === 'playlists'" class="tab-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
-                <image v-else-if="tab.tab === 'search'" class="tab-icon" :src="require('../images/icons/search.png')" resize="contain" />
-                <image v-else class="tab-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
-                <text class="tab-label" :class="activeTab === tab.tab ? 'tab-label-active' : ''">{{ tab.label }}</text>
-            </div>
-            <div class="fab" :style="{ opacity: fabPulse }" v-if="activeTab !== 'search'" @click="openFullscreenPlayer">
-                <image class="fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
-            </div>
         </div>
 
         <!-- Logout confirmation. Rendered last so it sits above the tab bar
@@ -326,6 +331,7 @@
             </div>
         </div>
 
+        </div>
     </div>
 </template>
 

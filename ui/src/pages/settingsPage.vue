@@ -148,6 +148,32 @@
                     </div>
                     <text v-if="currentAudioDevice === 'default'" class="setting-check">当前</text>
                 </div>
+                <!-- Wired route. This is the mixer's `Playback Path` (SPK/HP), which
+                     is a different axis from the sink list below: a pinned route
+                     survives the platform parking it on OFF, and is what makes a
+                     3.5mm headset usable when the device will not route to it by
+                     itself. -->
+                <div class="setting-row" @click="setWiredMode('auto')">
+                    <div class="setting-left">
+                        <text class="setting-label">有线/扬声器：自动</text>
+                        <text class="setting-hint">跟随系统选择，只修复无声的通道</text>
+                    </div>
+                    <text v-if="wiredMode === 'auto'" class="setting-check">已选</text>
+                </div>
+                <div class="setting-row" @click="setWiredMode('speaker')">
+                    <div class="setting-left">
+                        <text class="setting-label">有线/扬声器：扬声器</text>
+                        <text class="setting-hint">始终从机身扬声器出声</text>
+                    </div>
+                    <text v-if="wiredMode === 'speaker'" class="setting-check">已选</text>
+                </div>
+                <div class="setting-row" @click="setWiredMode('wired')">
+                    <div class="setting-left">
+                        <text class="setting-label">有线/扬声器：有线耳机</text>
+                        <text class="setting-hint">插入 3.5mm 耳机时选择此项</text>
+                    </div>
+                    <text v-if="wiredMode === 'wired'" class="setting-check">已选</text>
+                </div>
                 <div class="setting-row" @click="setBluetoothPolicy('ask')">
                     <div class="setting-left">
                         <text class="setting-label">连接蓝牙时询问</text>
@@ -178,6 +204,18 @@
                 </div>
                 <div v-if="audioDevices.length === 0" class="setting-row">
                     <text class="setting-hint">未检测到额外音频设备（仅 ALSA 设备会列出）</text>
+                </div>
+                <!-- Wired headsets: when one is plugged in it appears above as
+                     the `HP` route. Bluetooth buttons are a different story:
+                     the pen's bluealsa runs with `--profile=a2dp-source` only and
+                     exposes no AVRCP input device, so a headset's play/pause
+                     key has no path to any miniapp. Say that here rather than
+                     ship a toggle that silently does nothing. -->
+                <div class="setting-row">
+                    <div class="setting-left">
+                        <text class="setting-label">蓝牙耳机按键</text>
+                        <text class="setting-hint">当前固件未开放耳机按键事件，暂不支持单点暂停</text>
+                    </div>
                 </div>
             </div>
 

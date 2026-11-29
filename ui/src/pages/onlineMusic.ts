@@ -47,15 +47,18 @@ import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 import { chunkRows, chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { feedCardSize, viewport } from '../utils/viewport';
 
 /** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
- *  viewport field, so these come from the page layout (234px band minus chrome).
- *  Over-estimating only makes the next page load slightly earlier. */
-const SEARCH_VIEWPORT_HEIGHT = 200;
-const FM_VIEWPORT_WIDTH = 840;
+ *  viewport field, so these come from the page layout. Over-estimating only
+ *  makes the next page load slightly earlier, so they are rounded UP from the
+ *  derived design height rather than hard-coded for the 233px strip. */
+const SEARCH_VIEWPORT_HEIGHT = viewport().height + 10;
+/** The feed band is the design width minus the 46px side rail and its border. */
+const FM_VIEWPORT_WIDTH = viewport().width - 46;
 /** 推荐歌单 is a card grid inside `.feed-scroller`, which owns the whole band
  *  under the 38px feed bar. */
-const PLAYLIST_VIEWPORT_HEIGHT = 190;
+const PLAYLIST_VIEWPORT_HEIGHT = viewport().height;
 const PLAYLIST_PAGE_SIZE = 20;
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
@@ -147,6 +150,8 @@ export default defineComponent({
             /** Opacity of the content band, animated on tab switch. */
             /* Content band opacity, faded in on tab switch. */
             panelFade: 1,
+            /** Timestamp of the last long-press; see `cardTap`. */
+            holdAt: 0,
             /* [UI] Logging out wipes the stored session and the account's
              * playlists, and the only way back in is the QR flow — so ask
              * first. Opening the sheet is a plain flag flip; nothing is
@@ -214,6 +219,18 @@ export default defineComponent({
         this.searchInputUuid = '';
     },
     computed: {
+        /* Fitted to the band so the row fills it on a 960x266 strip AND on an
+         * 800x254 X3S panel (whose design height is ~267, not 233). See
+         * utils/viewport.ts. Widths are px: the runtime ignores vh-derived sizes
+         * over 100vh and silently truncates them. */
+        heroStyle(): Record<string, string> {
+            const { hero } = feedCardSize();
+            return { width: hero.w + 'px', height: hero.h + 'px' };
+        },
+        coverStyle(): Record<string, string> {
+            const size = feedCardSize().cover;
+            return { width: size + 'px', height: size + 'px' };
+        },
         /** "12/30 完成" style summary for the 下载管理 row. */
         downloadSummary() {
             const stats = musicDownloader.getStats();
@@ -375,6 +392,9 @@ export default defineComponent({
                 return (kb / 1024).toFixed(1) + 'MB';
             }
             return Math.max(1, Math.round(kb)) + 'KB';
+        },
+        openCloudPage() {
+            $falcon.navTo('neteaseCloud', { sourcePage: 'onlineMusic' });
         },
         openLocalMusicPage() {
             $falcon.navTo('neteaseLocalMusic', { sourcePage: 'onlineMusic' });
@@ -902,6 +922,24 @@ export default defineComponent({
          *  single most common action on the page. The queue and the first track
          *  are the same objects either way, so the intermediate page is
          *  skipped; it stays reachable from the fullscreen player's title. */
+        /**
+         * Long-press opens the song page; tap plays.
+         *
+         * `@longpress` is supported by the runtime (500 ms hold), with two
+         * traps taken from the reference pen app: the handler must not be bound
+         * under a reserved gesture name (`tap`/`longpress`/`swipe`) on a custom
+         * component, and the native layer still emits a click after the hold —
+         * which used to start playback on the way to the detail page. The click
+         * right after a hold is therefore swallowed for 3 s.
+         */
+        cardTap(song: Song) {
+            if (Date.now() - (this.holdAt || 0) < 3000) return;
+            this.playFromCard(song);
+        },
+        cardHold(song: Song) {
+            this.holdAt = Date.now();
+            this.openSongPage(song, false);
+        },
         playFromCard(song: Song, queue?: Song[]) {
             const source = queue && queue.length ? queue : this.queueForCurrentFeed();
             const index = source.findIndex((item) => item.mid === song.mid);

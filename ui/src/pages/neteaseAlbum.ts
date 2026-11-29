@@ -18,8 +18,10 @@ function pad2(value: number): string {
     return value < 10 ? '0' + value : String(value);
 }
 
-/** Same shape the playlist page builds for stream playback. */
-function buildStreamTrack(song: Song, url: string, lyric: string, streamFallbackUrls?: string[]) {
+/** Same shape the playlist page builds for stream playback.
+ *  `sourceId` is the official play-record key from the song-url response; it
+ *  rides along so the player can credit the listen to 听歌记录. */
+function buildStreamTrack(song: Song, url: string, lyric: string, streamFallbackUrls?: string[], sourceId?: string) {
     return {
         name: song.name,
         path: `netease:${song.mid}`,
@@ -31,7 +33,7 @@ function buildStreamTrack(song: Song, url: string, lyric: string, streamFallback
         alias: song.subtitle || '',
         cover: song.albumImg,
         lyricText: lyric || '',
-        sourceId: song.sourceId || '',
+        sourceId: sourceId || song.sourceId || '',
         duration: song.duration || 0,
         sourceType: 'stream' as const
     };
@@ -146,7 +148,7 @@ export default defineComponent({
                     return;
                 }
                 const lyric = await getLyric(song.mid, 'netease');
-                const track = buildStreamTrack(song, info.url, lyric, (info as any).fallbackUrls);
+                const track = buildStreamTrack(song, info.url, lyric, (info as any).fallbackUrls, info.sourceId);
                 // Keep the album as the queue so 下一首 walks the track list.
                 const queue = this.songs.map((item: Song) => buildStreamTrack(item, '', ''));
                 queue[index] = track;

@@ -20,6 +20,8 @@ export default defineComponent({
             qrPollingTimer: null as number | null,
             userStatus: null as NeteaseUserStatus | null,
             isLoggingIn: false,
+            /** Guest-mode confirmation sheet. */
+            confirmGuest: false,
             /** Confirmation sheet for 退出登录: nothing is cleared until 退出. */
             confirmLogout: false,
             isLoadingStatus: false,
@@ -126,7 +128,23 @@ export default defineComponent({
                 this.qrPollingTimer = null;
             }
         },
+        /** Guest mode replaces the stored session, and on this device the only
+         *  way back in is a QR scan — so it must not be a single stray tap. */
         async enterGuestMode() {
+            if (this.session && !this.session.isAnonymous) {
+                this.confirmGuest = true;
+                return;
+            }
+            await this.doEnterGuestMode();
+        },
+        cancelGuest() {
+            this.confirmGuest = false;
+        },
+        async confirmEnterGuest() {
+            this.confirmGuest = false;
+            await this.doEnterGuestMode();
+        },
+        async doEnterGuestMode() {
             this.isLoggingIn = true;
             try {
                 const session = await loginAnonymously();

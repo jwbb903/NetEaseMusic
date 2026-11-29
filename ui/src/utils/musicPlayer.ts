@@ -508,22 +508,61 @@ async function logAudioDeviceHolders(tag: string): Promise<void> {
  * into a dead route — the classic "某一时刻突然没声音" with no error anywhere. Only
  * an OFF route is corrected here: RCV/SPK/HP/BT are left alone so headphones and
  * Bluetooth keep working. */
+/** Where the user wants sound to go. `auto` keeps whatever route the
+ *  platform/Bluetooth already selected and only repairs an OFF route (the
+ *  historical behaviour); the other two pin the mixer route explicitly. */
+export type WiredOutputMode = 'auto' | 'speaker' | 'wired';
+
+const WIRED_OUTPUT_KEY = 'wired_output_mode';
+let wiredOutputMode: WiredOutputMode = 'auto';
+
+export function setWiredOutputMode(mode: WiredOutputMode): void {
+    wiredOutputMode = mode;
+}
+
+export function getWiredOutputMode(): WiredOutputMode {
+    return wiredOutputMode;
+}
+
+/** Mixer value for `Playback Path` that matches the chosen mode, or '' to leave
+ *  the route alone. */
+function routeForMode(mode: WiredOutputMode): string {
+    if (mode === 'speaker') return 'SPK';
+    if (mode === 'wired') return 'HP';
+    return '';
+}
+
+async function readPlaybackPath(): Promise<string> {
+    return String(await shellInstance.exec(
+        'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
+    ) || '').trim();
+}
+
 async function ensureSpeakerRoute(): Promise<void> {
     try {
-        const current = String(await shellInstance.exec(
-            'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
-        ) || '');
+        const current = await readPlaybackPath();
         if (!current) {
             return; // amixer missing: nothing we can do, do not spam logs
+        }
+        const wanted = routeForMode(wiredOutputMode);
+        if (wanted) {
+            // Pinned: only act when the route is not already the pinned one, so a
+            // headset unplugged/replugged by the platform does not fight us every
+            // tick. Bluetooth is a separate sink (bluealsa), not a `Playback Path`.
+            if (current.indexOf("'" + wanted + "'") < 0) {
+                await shellInstance.exec(
+                    'amixer -c 0 sset \'Playback Path\' ' + wanted + ' 2>/dev/null'
+                );
+                mpLog('[MP] audio route pinned ->', wanted);
+            }
+            return;
         }
         if (current.indexOf("'OFF'") < 0) {
             return;
         }
         await shellInstance.exec('amixer -c 0 sset \'Playback Path\' SPK 2>/dev/null');
-        const after = String(await shellInstance.exec(
-            'amixer -c 0 sget \'Playback Path\' 2>/dev/null | tail -1'
-        ) || '');
-        mpLog('[MP] audio route was OFF ->', JSON.stringify(after.trim()));
+        const after = await readPlaybackPath();
+        mpLog('[MP] audio route was OFF ->', JSON.stringify(after));
     } catch (error) {
         mpLog('[MP] audio route check failed:', String(error));
     }
@@ -577,6 +616,32 @@ class MusicPlayerService {
     /** Counts progress ticks between `Playback Path` re-checks (see ensureSpeakerRoute). */
     private routeCheckTicks = 0;
 
+    /** Load the pinned wired-output preference. Called once from `init()`. */
+    private async loadWiredOutputMode(): Promise<void> {
+        try {
+            const saved = String((await storage.get(WIRED_OUTPUT_KEY)) || 'auto');
+            if (saved === 'speaker' || saved === 'wired' || saved === 'auto') {
+                wiredOutputMode = saved;
+                if (saved !== 'auto') {
+                    void ensureSpeakerRoute();
+                }
+            }
+        } catch (error) {
+            mpLog('[MP] wired output mode load failed:', String(error));
+        }
+    }
+
+    /** Persist and apply the wired-output preference. */
+    async setWiredOutput(mode: WiredOutputMode): Promise<void> {
+        setWiredOutputMode(mode);
+        try {
+            await storage.set(WIRED_OUTPUT_KEY, mode);
+        } catch (error) {
+            mpLog('[MP] wired output mode save failed:', String(error));
+        }
+        await ensureSpeakerRoute();
+    }
+
     /** Consecutive auto-advances where the track died almost instantly.
      *
      * Measured on device: with a dead sink (`Playback Path` = OFF) every track
@@ -606,6 +671,20 @@ class MusicPlayerService {
     private playInvokeCount = 0;
     private lastAutoAdvanceAt = 0;
     private skipAutoAdvanceUntil = 0;
+    /**
+     * [NetEaseMusic] Output-failure circuit breaker.
+     *
+     * When the audio device is taken (the system player, 随身听, another
+     * miniapp), every `play()` throws. The progress tick saw "ended early",
+     * asked for the next candidate, that threw too, the tick fired again 80 ms
+     * later, and so on: a tight loop of eapi requests + gst pipeline builds
+     * that eventually took the whole runtime down. Failures are now counted
+     * within a sliding window; past the limit, auto-advance and candidate
+     * retries stop until the user presses play (which resets the counter).
+     */
+    private outputFailures: number[] = [];
+    private static readonly OUTPUT_FAILURE_LIMIT = 4;
+    private static readonly OUTPUT_FAILURE_WINDOW_MS = 20000;
     private tickLogCount = 0;
 
     /** [PERF] last whole second pushed through `updateState`. The lyric clock
@@ -941,6 +1020,27 @@ class MusicPlayerService {
         this.playbackReportPending = false;
     }
 
+    /** True once the track has been listened to enough to count as a play. */
+    private listeningThresholdReached(): boolean {
+        const position = Number(this.state.position) || 0;
+        const duration = Number(this.state.duration) || 0;
+        if (duration > 0 && position >= duration * 0.5) return true;
+        return position >= 60;
+    }
+
+    /** Sends the scrobble when the threshold is crossed. Idempotent: the
+     *  `playbackReportSentSeconds` guard keeps a long track from being reported
+     *  on every tick after the halfway point. */
+    private maybeReportListening(): void {
+        const track = this.state.currentTrack;
+        if (!track || !this.state.isPlaying) return;
+        if (track.sourceType !== 'stream' || !track.path.startsWith('netease:')) return;
+        if (this.playbackReportSentSeconds > 0 || this.playbackReportPending) return;
+        if (this.playbackReportTrackPath !== track.path) return;
+        if (!this.listeningThresholdReached()) return;
+        this.reportNeteaseFullDuration(track, this.state.duration);
+    }
+
     /** [RECOVERED] reports the full netease duration once per track. */
     reportNeteaseFullDuration(track: PlayableTrack, fallbackDuration?: number) {
         if (track.sourceType !== 'stream' || !track.path.startsWith('netease:')) return;
@@ -976,6 +1076,12 @@ class MusicPlayerService {
                 this.routeCheckTicks = 0;
                 void ensureSpeakerRoute();
             }
+
+            // Listening-history sync: the official clients only credit a play
+            // after 60 s or half the track, so a skip is not a "listen". The
+            // report is sent once the threshold is crossed (and the call at
+            // play-start remains as the fallback for tracks shorter than a tick).
+            this.maybeReportListening();
 
             const player = this.soundPlayer;
             if (player) {
@@ -1086,8 +1192,31 @@ class MusicPlayerService {
         return true;
     }
 
+    /** Sliding-window record of `play()` failures; see `outputFailures`. */
+    private noteOutputFailure(): void {
+        const now = Date.now();
+        this.outputFailures.push(now);
+        this.outputFailures = this.outputFailures.filter((t) => now - t < MusicPlayerService.OUTPUT_FAILURE_WINDOW_MS);
+        mpLog('[MP] output failure', JSON.stringify({ count: this.outputFailures.length }));
+    }
+
+    private noteOutputSuccess(): void {
+        this.outputFailures = [];
+    }
+
+    private outputTripped(): boolean {
+        const now = Date.now();
+        this.outputFailures = this.outputFailures.filter((t) => now - t < MusicPlayerService.OUTPUT_FAILURE_WINDOW_MS);
+        return this.outputFailures.length >= MusicPlayerService.OUTPUT_FAILURE_LIMIT;
+    }
+
     /** [RECOVERED] returns true when the stream legitimately reached its end. */
     private retryAfterEarlyEnd(duration: number, position: number): boolean {
+        if (this.outputTripped()) {
+            this.stopProgressTimer();
+            this.updateState({ isPlaying: false, error: '音频输出被占用，已停止自动重试' });
+            return true;
+        }
         if (!(this.activeTrack && duration > 20 && position >= duration - 15)) {
             mpLog('[MusicPlayerService] audio ended early, restarting the stream', JSON.stringify({
                 position,
@@ -1405,6 +1534,7 @@ class MusicPlayerService {
      */
     init(): void {
         this.startAudioRouteWatcher();
+        void this.loadWiredOutputMode();
     }
 
     /** Called by `bluetoothAudioPrompt` after the user decided. */
@@ -1434,6 +1564,97 @@ class MusicPlayerService {
         startAudioRouteMonitor((event: AudioRouteEvent) => {
             void this.onAudioRouteChanged(event);
         });
+        this.startMediaKeyListener();
+        this.startWiredJackListener();
+    }
+
+    /** Wired jack: the pen exposes a `Typec_Headphone` input device and the
+     *  runtime re-emits the route change as a global `audioDeviceTypeChanged`
+     *  event. When a plug is detected the route is forced to HP even in `auto`
+     *  mode — the platform leaves it on SPK and the user hears nothing, which is
+     *  the usual "插了耳机还是外放" complaint. Unplugging returns to the chosen
+     *  mode (SPK unless pinned to wired). */
+    private startWiredJackListener() {
+        if (this.wiredJackListenerStarted) return;
+        this.wiredJackListenerStarted = true;
+        try {
+            ($falcon as any).on('audioDeviceTypeChanged', (event: any) => {
+                void this.onAudioDeviceTypeChanged(event);
+            });
+        } catch (error) {
+            mpLog('[MP] audioDeviceTypeChanged listen failed:', String(error));
+        }
+    }
+
+    private wiredJackListenerStarted = false;
+
+    private async onAudioDeviceTypeChanged(event: any): Promise<void> {
+        const raw = event && event.data !== undefined ? event.data : event;
+        const text = JSON.stringify(raw);
+        // Wired detection is reported as a device type string by the runtime
+        // (e.g. "wired"/"headphone"/"TYPE_WIRED") — anything but BT counts.
+        const isBluetooth = /blue|a2dp|bt\b/i.test(text);
+        const wired = /wire|headphone|earphone|hp\b|jack|3\.5/i.test(text);
+        mpLog('[MP] audioDeviceTypeChanged', text.slice(0, 120));
+        if (isBluetooth) return; // handled by the Bluetooth route monitor
+        if (wired && wiredOutputMode !== 'speaker') {
+            const previous = wiredOutputMode;
+            // Temporarily pin so the route guard writes HP on its next tick.
+            wiredOutputMode = 'wired';
+            await ensureSpeakerRoute();
+            wiredOutputMode = previous;
+            this.updateState({ error: '' });
+        } else if (!wired && wiredOutputMode === 'auto') {
+            await ensureSpeakerRoute();
+        }
+    }
+
+    /** Headset buttons. `keydown`/`keyup` are dispatched to the focused window
+     *  (our page), with `keyCode`. Bluetooth AVRCP and wired inline remotes both
+     *  arrive here when the firmware forwards them; this device's bluealsa runs
+     *  without `--avrcp`, so BT buttons may never show up — the listener is
+     *  harmless when they do not. */
+    private mediaKeyListenerStarted = false;
+    private lastMediaKeyAt = 0;
+
+    private startMediaKeyListener() {
+        if (this.mediaKeyListenerStarted) return;
+        this.mediaKeyListenerStarted = true;
+        try {
+            ($falcon as any).on('keydown', (event: any) => {
+                const code = Number(event && (event.keyCode ?? event.data?.keyCode)) || 0;
+                // Only act on the initial press of a repeat stream.
+                const repeat = Number(event && (event.repeatCount ?? event.data?.repeatCount)) || 0;
+                if (repeat > 0) return;
+                this.handleMediaKey(code);
+            });
+        } catch (error) {
+            mpLog('[MP] keydown listen failed:', String(error));
+        }
+    }
+
+    /** Android/Linux media key codes: 85 play/pause, 86 stop, 87 next, 88 prev,
+     *  164 play, 165 pause, 226 rewind. */
+    private handleMediaKey(code: number): void {
+        const now = Date.now();
+        if (code !== 85 && code !== 164 && code !== 165 && code !== 86
+            && code !== 87 && code !== 88 && code !== 226) {
+            return;
+        }
+        if (now - this.lastMediaKeyAt < 250) return; // debounce chatter
+        this.lastMediaKeyAt = now;
+        mpLog('[MP] media key', code);
+        if (code === 87) {
+            void this.playNext();
+        } else if (code === 88 || code === 226) {
+            void this.playPrevious();
+        } else if (code === 164) {
+            void this.resume();
+        } else if (code === 165 || code === 86) {
+            this.pause();
+        } else {
+            this.toggle();
+        }
     }
 
     private async onAudioRouteChanged(event: AudioRouteEvent) {
@@ -1506,13 +1727,19 @@ class MusicPlayerService {
             mpLog('[MP] auto-advance suppressed', JSON.stringify({ waitMs: this.skipAutoAdvanceUntil - now }));
             return;
         }
+        if (this.outputTripped()) {
+            mpLog('[MP] auto-advance blocked: output circuit open');
+            this.stopProgressTimer();
+            this.updateState({ isPlaying: false, error: '音频输出被占用，已停止自动重试' });
+            return;
+        }
         this.skipAutoAdvanceUntil = now + 1500;
         this.lastAutoAdvanceAt = now;
         // Endless feeds (private FM) top the queue up before the tail is hit.
         await this.maybeExtendQueue();
         if (this.state.playMode === 'single') {
             if (this.state.currentTrack) {
-                await this.play(this.state.currentTrack);
+                await this.play(this.state.currentTrack, { autoAdvance: true });
             } else {
                 this.stop();
             }
@@ -1807,7 +2034,9 @@ class MusicPlayerService {
         // at ~5787 as `Number(bridge.getDuration?.() || 0) / 1000`, i.e. DURATION — the
         // recovered call passed `position` here, which reported playback at a bogus
         // second and made the server-side play-count report wrong.
-        this.reportNeteaseFullDuration(newTrack, duration);
+        // Reported from the progress tick once the track has actually been listened
+        // to (see maybeReportListening) instead of at t=0, so skips do not inflate
+        // the play count — this is what "同步听歌记录" means to the server.
         // Local files have no tag reader available, so the player is the only
         // source of truth for their length — record it for the library list.
         if (newTrack.sourceType !== 'stream' && duration > 0 && newTrack.path) {
@@ -1989,8 +2218,20 @@ class MusicPlayerService {
             track = {
                 ...track,
                 streamFallbackUrls: (info as any).fallbackUrls || [],
-                streamQuality: info.quality
+                streamQuality: info.quality,
+                // This is where auto-advance lands: queue entries other than the
+                // one the user tapped were built without a sourceId (only the
+                // tapped song's URL was resolved up front). The URL response
+                // carries it, so take it here or the play is never credited.
+                sourceId: track.sourceId || info.sourceId || ''
             };
+        }
+        // The bookkeeping was reset when this track became current, possibly
+        // BEFORE the sourceId was known (it arrives with the URL). Re-sync it so
+        // `maybeReportListening` does not bail on the stale empty value.
+        if (track.sourceId && this.playbackReportSourceId !== track.sourceId
+            && this.playbackReportTrackPath === track.path) {
+            this.playbackReportSourceId = track.sourceId;
         }
         const lyric = track.lyricText || await getLyric(mid, 'netease');
         return {
@@ -2016,7 +2257,7 @@ class MusicPlayerService {
         // before `play()`, so a local file that failed to open left the highlight
         // on the old song while the index walked forward — pressing 下一首 then
         // looked like it did nothing at all.
-        const ok = await this.play(nextTrack, { playlistIndex: nextIndex });
+        const ok = await this.play(nextTrack, { playlistIndex: nextIndex, autoAdvance: true });
         if (ok) {
             this.savePlayerState();
         }
@@ -2036,7 +2277,13 @@ class MusicPlayerService {
         return ok;
     }
 
-    async play(track: PlayableTrack, options?: { playlistIndex?: number }): Promise<boolean> {
+    async play(track: PlayableTrack, options?: { playlistIndex?: number; autoAdvance?: boolean }): Promise<boolean> {
+        // A deliberate press is the user's say-so: close the breaker so a
+        // device that has come back is retried immediately. Automatic advances
+        // must not reset it, or the breaker would never hold.
+        if (!(options && options.autoAdvance)) {
+            this.outputFailures = [];
+        }
         this.init();
         const requestId = ++this.playbackRequestId;
         this.playInvokeCount += 1;
@@ -2194,8 +2441,10 @@ class MusicPlayerService {
                     track: normalizedTrack.path.substring(0, 32),
                     lastError: lastError ? String(lastError) : ''
                 }));
+                this.noteOutputFailure();
                 throw (lastError || new Error('播放失败'));
             }
+            this.noteOutputSuccess();
 
             if (requestId !== this.playbackRequestId) return false;
 
@@ -2230,7 +2479,6 @@ class MusicPlayerService {
                 playlistIndex: playlistIndex >= 0 ? playlistIndex : this.state.playlistIndex,
                 error: ''
             });
-            this.reportNeteaseFullDuration(normalizedTrack, duration);
             this.startProgressTimer();
             if (this.pendingSeekAfterPlay > 0) {
                 const seekPosition = this.pendingSeekAfterPlay;

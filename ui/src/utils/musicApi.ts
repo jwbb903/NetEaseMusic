@@ -124,6 +124,11 @@ export interface SongUrlInfo {
     // so the resolver's contract carries it. Optional so callers that build the
     // object without a fallback stay assignable.
     usedFallback?: boolean;
+    /** Official play-record key from the song-url response; what `/scrobble`
+     *  needs. Empty when the backend omits it. */
+    sourceId?: string;
+    /** Absolute ms timestamp when the URL stops being accepted, if known. */
+    expiresAt?: number;
 }
 
 export interface NeteaseProfile {
@@ -511,6 +516,14 @@ function parseSongUrl(data: any): SongUrlInfo | null {
     const size = Number(data?.size || data?.data?.size || data?.data?.[0]?.size || 0);
     const type = String(data?.type || data?.data?.type || data?.data?.[0]?.type || '').toLowerCase();
     const format = type || getExtensionFromUrl(rawUrl);
+    // [FIXED] `sourceId` rides on THIS response and nowhere else reliable. It is
+    // the key `/scrobble` needs to credit a play to the official listening
+    // history; the catalogue endpoints do not carry it, so every play used to be
+    // dropped by `reportNeteaseFullDuration` (`!sourceId` guard) and the user's
+    // 听歌记录 never synced.
+    const sourceId = String(
+        data?.sourceId ?? data?.sourceid ?? data?.data?.sourceId ?? data?.data?.sourceid ?? ''
+    );
     return {
         url: rawUrl,
         quality: data?.level || data?.quality || data?.br || '',
@@ -519,6 +532,9 @@ function parseSongUrl(data: any): SongUrlInfo | null {
         format,
         songName: data?.song || data?.name || '',
         singerName: data?.singer || data?.artist || '',
+        // Expiry in ms, when present; used to refresh a URL before it lapses.
+        expiresAt: Number(data?.time || data?.data?.time || data?.data?.[0]?.time || 0) || 0,
+        sourceId,
         fallbackUrls: []
     };
 }
@@ -1614,4 +1630,108 @@ export function formatFileSize(bytes: number): string {
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
     if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
     return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+}
+
+// ------------------------------------------------------------------ cloud disk
+// [NetEaseMusic] 音乐云盘：the user's own uploaded files. These are ordinary
+// songs from the client's point of view (`simpleSong.songId` is a real song id,
+// so lyrics and play URLs resolve through the regular endpoints) — the only
+// cloud-specific call is the listing. Entries with `songId === 0` are files
+// NetEase failed to match; they still play (via the cloud URL endpoint) but have
+// no lyrics, which is the one honest case where "云盘歌词显示不出来" is a
+// server-side limitation rather than a bug.
+
+export interface CloudSong {
+    /** Cloud file id — what the listing is keyed on and what deletion needs. */
+    songId: string;
+    /** Matched catalogue id, '' when NetEase could not match the upload. */
+    catalogId: string;
+    name: string;
+    artist: string;
+    album: string;
+    albumImg: string;
+    /** Seconds. */
+    duration: number;
+    /** Bytes; 0 when the listing omits it. */
+    size: number;
+    /** True when the upload could not be matched (no lyrics / no metadata). */
+    unmatched: boolean;
+    /** Add time, ms since epoch; 0 when unknown. */
+    addedAt: number;
+    /** Normalised song shape the rest of the app consumes. */
+    song: Song;
+}
+
+export interface CloudPage {
+    songs: CloudSong[];
+    total: number;
+    offset: number;
+    limit: number;
+    hasMore: boolean;
+    /** Bytes used / allowed on the disk. */
+    used: number;
+    capacity: number;
+}
+
+function normalizeCloudSong(item: any): CloudSong {
+    const simple = item?.simpleSong || {};
+    const songId = String(item?.songId ?? simple.songId ?? '');
+    const catalogId = String(simple.songId ?? '');
+    const song = normalizeSong(simple);
+    // The listing names uploads by filename when unmatched; prefer that name so
+    // the user recognises their file over a generic "未知歌曲".
+    const name = String(item?.name || simple.name || song.name || '');
+    const artist = song.singer && song.singer !== '未知歌手' ? song.singer : String(item?.artist || '');
+    const matchedSong: Song = {
+        ...song,
+        mid: catalogId || songId,
+        name,
+        singer: artist,
+        album: textField(item?.album) || song.album,
+        albumImg: normalizeImageUrl(item?.cover || item?.simpleSong?.al?.picUrl || song.albumImg || ''),
+        duration: Number(item?.dt || simple.dt || 0) / 1000 || song.duration
+    };
+    return {
+        songId,
+        catalogId,
+        name,
+        artist,
+        album: matchedSong.album,
+        albumImg: matchedSong.albumImg,
+        duration: Number(item?.dt || simple.dt || 0) / 1000 || Number(simple.dt || 0) / 1000 || 0,
+        size: Number(item?.fileSize || item?.size || 0),
+        unmatched: !catalogId || catalogId === '0',
+        addedAt: Number(item?.addTime || item?.createTime || 0),
+        song: matchedSong
+    };
+}
+
+/** One page of the user's cloud disk. Requires a logged-in session. */
+export async function getCloudDisk(limit: number = 100, offset: number = 0): Promise<CloudPage> {
+    const safeLimit = Math.max(1, Math.min(200, Number(limit || 100)));
+    const safeOffset = Math.max(0, Number(offset || 0));
+    const result = await requestJson('/cloud/list', {
+        params: { limit: safeLimit, offset: safeOffset }
+    });
+    if (!result || Number(result.code) !== 200) {
+        return { songs: [], total: 0, offset: safeOffset, limit: safeLimit, hasMore: false, used: 0, capacity: 0 };
+    }
+    const songs = Array.isArray(result.data) ? result.data.map(normalizeCloudSong) : [];
+    const total = Number(result.count || songs.length || 0);
+    return {
+        songs,
+        total,
+        offset: safeOffset,
+        limit: safeLimit,
+        hasMore: !!result.hasMore || (safeOffset + songs.length) < total,
+        used: Number(result.size || 0),
+        capacity: Number(result.maxSize || 0)
+    };
+}
+
+/** Delete an upload from the cloud disk. Irreversible; the caller confirms. */
+export async function deleteCloudSong(songId: string): Promise<boolean> {
+    if (!songId) return false;
+    const result = await requestJson('/cloud/delete', { params: { id: songId } });
+    return Number(result?.code) === 200;
 }

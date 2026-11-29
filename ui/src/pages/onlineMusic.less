@@ -35,8 +35,85 @@
     width: 100vw;
     height: 100vh;
     display: flex;
-    flex-direction: column;
+    /* rail | main column */
+    flex-direction: row;
     background-color: @bg;
+}
+
+/* Everything that is not the rail. The previous bottom-bar layout was a
+ * single column; keeping a column here means the child panels keep their
+ * `flex: 1` sizing and only this wrapper cares about the rail. */
+.main-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------------------------------------------------------- side nav rail */
+.rail {
+    width: 46px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background-color: @surface;
+    border-right-width: 1px;
+    border-right-color: @line;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.rail-item {
+    width: 100%;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+}
+
+.rail-dot {
+    width: 3px;
+    height: 14px;
+    border-radius: @r-chip;
+    background-color: transparent;
+    /* The marker sits on the rail's inner edge: the active tab is legible by
+     * colour alone, and the pill shows it when the icon is monochrome. */
+    margin-bottom: 4px;
+}
+
+.rail-dot-on {
+    background-color: @accent;
+}
+
+.rail-icon {
+    width: 17px;
+    height: 17px;
+}
+
+.rail-label {
+    font-size: 10px;
+    color: @text-3;
+    margin-top: 3px;
+}
+
+.rail-label-active {
+    color: @accent;
+    font-weight: bold;
+}
+
+/* Now-playing shortcut at the foot of the rail. */
+.rail-fab {
+    width: 30px;
+    height: 30px;
+    margin-top: 4px;
+    border-radius: @r-chip;
+    background-color: @brand;
+    align-items: center;
+    justify-content: center;
+}
+
+.rail-fab-icon {
+    width: 14px;
+    height: 14px;
 }
 
 /* ------------------------------------------------------------ header bar */
@@ -467,9 +544,9 @@
 .mine-inner {
     padding-left: 16px;
     padding-right: 16px;
-    /* The content band runs under the tab bar, so the tail of the page needs
-     * enough room to scroll clear of it. */
-    padding-bottom: 58px;
+    /* No bottom bar any more: the rail is on the left, so the page only
+     * needs breathing room at the end of the list. */
+    padding-bottom: 14px;
 }
 
 .mine-hero {
@@ -600,86 +677,7 @@
 }
 
 .bottom-gap {
-    height: 56px;
-}
-
-/* ------------------------------------------------------------- play FAB */
-/* Docked into the tab bar instead of floating above the feed: as an overlay it
- * sat on top of the last cover card and hid its title. `bottom: 5px` puts it
- * inside the 48px bar; the bar reserves `padding-right` for it. */
-.fab {
-    position: absolute;
-    right: 10px;
-    top: 3px;
-    width: 34px;
-    height: 34px;
-    border-radius: @r-chip;
-    background-color: @brand;
-    align-items: center;
-    justify-content: center;
-}
-
-.fab-icon {
-    width: 16px;
     height: 16px;
-}
-
-/* -------------------------------------------------------------- tab bar */
-/* Scrim: content slides under the bar instead of being sliced by a hard edge.
- * The host now understands linear-gradient(), so this is a real fade. */
-.tab-bar {
-    /* In flow at the end of the column: the runtime resolves bottom:0 as
-     * (parent - element height) twice, which left the bar floating a bar-height
-     * above the screen edge. A flex column cannot be off by that. */
-    position: relative;
-    width: 100%;
-    height: 44px;
-    flex-direction: row;
-    align-items: center;
-    background-color: @surface;
-    border-top-width: 1px;
-    border-top-color: @line;
-    /* Room for the play button docked at the right end. */
-    padding-right: 60px;
-}
-
-.tab-item {
-    flex: 1;
-    height: 48px;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-}
-
-.tab-icon {
-    width: 15px;
-    height: 15px;
-    margin-bottom: 1px;
-}
-
-/* Active marker: a 4px pill above the icon. In normal flow (not absolute) so
- * the flex container centres it — percentage offsets are not resolved by the
- * renderer, and `left: 50%` collapsed the dot to x=-2. */
-.tab-dot {
-    width: 4px;
-    height: 3px;
-    border-radius: @r-chip;
-    background-color: transparent;
-    margin-bottom: 3px;
-}
-
-.tab-dot-on {
-    background-color: @accent;
-}
-
-.tab-label {
-    font-size: 11px;
-    color: @text-3;
-}
-
-.tab-label-active {
-    color: @accent;
-    font-weight: bold;
 }
 
 /* ------------------------------------------------------- logout confirm sheet */

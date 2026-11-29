@@ -62,6 +62,24 @@
         </div>
     </div>
 
+
+        <!-- Guest-mode confirmation: replacing a real session means a QR
+             re-login, so it cannot be a single stray tap. -->
+        <div class="modal-mask" v-if="confirmGuest" @click="cancelGuest">
+            <div class="modal-card" @click.stop="">
+                <text class="modal-title">进入游客模式</text>
+                <text class="modal-body">当前已登录。进入游客模式会替换登录状态，之后需要重新扫码登录，确定继续？</text>
+                <div class="modal-actions">
+                    <div class="modal-btn modal-cancel" @click="cancelGuest">
+                        <text class="modal-btn-text">取消</text>
+                    </div>
+                    <div class="modal-btn modal-ok" @click="confirmEnterGuest">
+                        <text class="modal-btn-text modal-ok-text">继续</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
 </template>
 
 <style lang="less" scoped>

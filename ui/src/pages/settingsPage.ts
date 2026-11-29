@@ -96,7 +96,7 @@ import { getGlobalModule } from '../utils/keyboard';
 import { Shell } from 'sixi';
 import { applyAudioDevice, getBluetoothAudioPolicy, getCurrentAudioDevice, listAudioDevices, setBluetoothAudioPolicy, BluetoothAudioPolicy } from '../utils/bluetoothAudio';
 import { PlayerEngine, loadPlayerEngine, savePlayerEngine, systemPlayer } from '../utils/systemPlayer';
-import { musicPlayer } from '../utils/musicPlayer';
+import { musicPlayer, WiredOutputMode, getWiredOutputMode } from '../utils/musicPlayer';
 import { CURRENT_VERSION } from './update/update';
 // [INFERRED] the bytecode registers these three modules with no import binding,
 // i.e. they are side-effect imports in the original source.
@@ -125,6 +125,7 @@ export default defineComponent({
             audioDevices: [] as { name: string; description: string; isBluetooth: boolean; mac?: string }[],
             currentAudioDevice: 'default',
             bluetoothAudioPolicy: 'ask' as BluetoothAudioPolicy,
+            wiredMode: getWiredOutputMode() as WiredOutputMode,
             expandedSection: 'music',
             settingsField: '',
             neteaseQualityOptions: NETEASE_QUALITY_OPTIONS,
@@ -205,6 +206,11 @@ export default defineComponent({
             this.bluetoothAudioPolicy = policy;
             await setBluetoothAudioPolicy(policy);
             this.showStatus(policy === 'always' ? '已默认切换蓝牙' : policy === 'never' ? '已默认不用蓝牙' : '连接时会询问');
+        },
+        async setWiredMode(mode: WiredOutputMode) {
+            this.wiredMode = mode;
+            await musicPlayer.setWiredOutput(mode);
+            this.showStatus(mode === 'auto' ? '已恢复自动选择' : mode === 'speaker' ? '已固定为扬声器' : '已固定为有线耳机');
         },
         onEditFinished() {
             const gm = getGlobalModule();
