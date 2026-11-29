@@ -45,5 +45,11 @@
     </div>
 </template>
 
-<script lang="ts" src="./neteaseRecent.ts"></script>
-<style lang="less" src="./neteaseRecent.less"></style>
+<style lang="less" scoped>
+@import url('neteaseRecent.less');
+</style>
+
+<script>
+import neteaseRecent from './neteaseRecent';
+export default neteaseRecent;
+</script>
