@@ -64,23 +64,6 @@
                     <text v-if="backgroundPlayback" class="setting-check">已开启</text>
                     <text v-else class="setting-value">已关闭</text>
                 </div>
-                <!-- Experimental: the pen ships a player app that other miniapps
-                     can drive over Falcon's service channel. See
-                     utils/systemPlayer.ts for the protocol. -->
-                <div class="setting-row" @click="togglePlayerEngine">
-                    <div class="setting-left">
-                        <text class="setting-label">播放器引擎</text>
-                        <text class="setting-hint">内置：应用自己解码。系统播放器（实验）：交给笔自带播放器接管队列、进度与字幕</text>
-                    </div>
-                    <text :class="playerEngine === 'system' ? 'setting-check' : 'setting-value'">{{ playerEngine === 'system' ? '系统播放器' : '内置' }}</text>
-                </div>
-                <div class="setting-row" v-if="playerEngine === 'system'" @click="probeSystemPlayer">
-                    <div class="setting-left">
-                        <text class="setting-label">系统播放器探针</text>
-                        <text class="setting-hint">先用内置引擎播一首，再运行：依次试 5 种载荷，结果写入 [SYS] 日志</text>
-                    </div>
-                    <text class="setting-value">运行</text>
-                </div>
                 <div class="setting-row" @click="toggleLyricMode">
                     <div class="setting-left">
                         <text class="setting-label">歌词模式</text>

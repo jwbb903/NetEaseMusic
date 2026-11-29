@@ -47,7 +47,7 @@ import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 import { chunkRows, chunkRowsFor, reachedListEnd } from '../utils/listLayout';
-import { feedCardSize, viewport } from '../utils/viewport';
+import { viewport } from '../utils/viewport';
 
 /** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
  *  viewport field, so these come from the page layout. Over-estimating only
@@ -55,7 +55,8 @@ import { feedCardSize, viewport } from '../utils/viewport';
  *  derived design height rather than hard-coded for the 233px strip. */
 const SEARCH_VIEWPORT_HEIGHT = viewport().height + 10;
 /** The feed band is the design width minus the 46px side rail and its border. */
-const FM_VIEWPORT_WIDTH = viewport().width - 46;
+/** Height of the FM list viewport: the canvas minus the 12vh head. */
+const FM_VIEWPORT_HEIGHT = viewport().height - Math.round(viewport().height * 0.2);
 /** 推荐歌单 is a card grid inside `.feed-scroller`, which owns the whole band
  *  under the 38px feed bar. */
 const PLAYLIST_VIEWPORT_HEIGHT = viewport().height;
@@ -171,6 +172,9 @@ export default defineComponent({
             playerPulseHandler: null as any,
             /** Length of the live play queue, shown on the 我的 page. */
             queueLength: 0,
+            /** mid of the track that is playing now; drives the PenMusic-style
+             *  "current row" fill and the ♪ marker on the hub list. */
+            currentMid: '', 
             removeDownloadListener: null as (() => void) | null
         };
     },
@@ -223,14 +227,6 @@ export default defineComponent({
          * 800x254 X3S panel (whose design height is ~267, not 233). See
          * utils/viewport.ts. Widths are px: the runtime ignores vh-derived sizes
          * over 100vh and silently truncates them. */
-        heroStyle(): Record<string, string> {
-            const { hero } = feedCardSize();
-            return { width: hero.w + 'px', height: hero.h + 'px' };
-        },
-        coverStyle(): Record<string, string> {
-            const size = feedCardSize().cover;
-            return { width: size + 'px', height: size + 'px' };
-        },
         /** "12/30 完成" style summary for the 下载管理 row. */
         downloadSummary() {
             const stats = musicDownloader.getStats();
@@ -305,8 +301,13 @@ export default defineComponent({
                 if (length !== this.queueLength) {
                     this.queueLength = length;
                 }
+                const mid = String((state && state.currentTrack && state.currentTrack.sourceId) || '');
+                if (mid !== this.currentMid) {
+                    this.currentMid = mid;
+                }
             };
             this.playerPulseHandler = handler;
+            this.currentMid = String((musicPlayer.getState().currentTrack || {}).sourceId || '');
             musicPlayer.on('stateChanged', handler);
             apply(!!musicPlayer.getState().isPlaying);
             this.queueLength = musicPlayer.getState().playlist.length;
@@ -775,9 +776,9 @@ export default defineComponent({
             if (this.fmLoadingMore) {
                 return;
             }
-            // The FM rail is horizontal, so the scroll axis is X and the viewport
-            // is the band width (840 design px).
-            if (reachedListEnd(event, FM_VIEWPORT_WIDTH, 200, 'x')) {
+            // FM is a vertical PenMusic song list now, so the axis is Y and the
+            // viewport is the content height (canvas height minus the head).
+            if (reachedListEnd(event, FM_VIEWPORT_HEIGHT, 160, 'y')) {
                 void this.loadMoreFm();
             }
         },
@@ -932,6 +933,9 @@ export default defineComponent({
          * which used to start playback on the way to the detail page. The click
          * right after a hold is therefore swallowed for 3 s.
          */
+        isCurrent(song: Song): boolean {
+            return !!this.currentMid && song.mid === this.currentMid;
+        },
         cardTap(song: Song) {
             if (Date.now() - (this.holdAt || 0) < 3000) return;
             this.playFromCard(song);

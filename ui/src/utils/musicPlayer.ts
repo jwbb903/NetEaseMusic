@@ -92,8 +92,6 @@ import {
     reportNeteasePlayback
 } from './musicApi';
 import { storage, saveLocalTrackDuration } from './musicService';
-import { loadPlayerEngine } from './systemPlayer';
-import { systemPlayback } from './systemPlayback';
 import {
     AUDIO_OUTPUT_DEVICE_KEY,
     AudioRouteEvent,
@@ -2157,19 +2155,37 @@ class MusicPlayerService {
                 return;
             }
 
+            // The platform player is silent. Retrying the SAME player is what used to
+            // loop here and stall the app: the device is either held or the sink is
+            // wedged, and neither changes by calling `play()` again. The native gst
+            // bridge builds a fresh pipeline and can target a non-default ALSA
+            // device, so it is the one path that can actually produce sound here —
+            // hand the stream to it instead of retrying. (See the engine notes at
+            // `play()`.)
             try {
-                // Some sinks need an explicit close before they accept the stream
-                // again (the previous pipeline stayed attached to the device).
                 if (typeof player.stop === 'function') {
                     player.stop();
                 }
+                this.silentProbeToken++;
+                await new Promise<void>((resolve) => setTimeout(resolve, 150));
+                if (!this.state.isPlaying || this.state.currentTrack?.name !== expectedName) {
+                    return;
+                }
+                const bridge = await this.tryAudioBridgePlayback(source, track);
+                this.audioBridgeObservedPlaying = false;
+                this.armBridgeStartWatchdog(source, track, attempt + 1);
+                if (bridge.played) {
+                    console.warn('[MusicPlayerService] silent playback: handed to audio bridge');
+                    return;
+                }
+                // Bridge refused too (no `playAudio`, or it could not open the
+                // device either) — then and only now retry the platform player once
+                // after a real release, which is the historical recovery for a
+                // previous pipeline left attached to the sink.
                 if (this.audioBridge && this.audioBridge.setAudioDevice) {
                     this.audioBridge.setAudioDevice('default');
                 }
-                await new Promise<void>((resolve) => setTimeout(resolve, 150));
-                if (token !== this.silentProbeToken) {
-                    return;
-                }
+                await releaseAudioDevice();
                 await player.play(source);
                 this.armSilentPlaybackWatchdog(source, player, track, attempt + 1);
             } catch (error) {
@@ -2177,6 +2193,33 @@ class MusicPlayerService {
                 this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
             }
         }, 1400);
+    }
+
+    /** Confirms the bridge actually started producing audio, mirroring the
+     *  platform-player watchdog. `playAudio()` returning true only means the
+     *  pipeline was built; if the head never moves the device was not obtained. */
+    private armBridgeStartWatchdog(source: string, track: PlayableTrack, attempt: number) {
+        if (!this.audioBridge || typeof this.audioBridge.getPosition !== 'function') {
+            return;
+        }
+        const token = ++this.silentProbeToken;
+        const start = Number(this.audioBridge.getPosition() || 0);
+        setTimeout(() => {
+            if (token !== this.silentProbeToken || !this.state.isPlaying) {
+                return;
+            }
+            if (this.state.currentTrack?.name !== track.name) {
+                return;
+            }
+            const now = Number(this.audioBridge.getPosition?.() || 0);
+            if (now - start >= 0.3) {
+                this.audioBridgeObservedPlaying = true;
+                return;
+            }
+            const last = String(this.audioBridge.getLastError?.() || '');
+            console.warn('[MusicPlayerService] audio bridge did not start:', track.name, `attempt=${attempt}`, last);
+            this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+        }, 1600);
     }
 
     /** [RECOVERED] lets external modules (e.g. bilibiliAudio) resolve streams. */
@@ -2342,43 +2385,45 @@ class MusicPlayerService {
             this.activeTrack = normalizedTrack;
             await this.refreshBackgroundResolver();
 
-            // System media card hand-off. The firmware's media service takes
-            // ownership of playback: audio survives backgrounding, the hardware
-            // keys drive it, and the drop-down card shows the current lyric.
-            if ((await loadPlayerEngine()) === 'system') {
-                try {
-                    const items = (this.state.playlist || []).map((entry) => ({
-                        id: String((entry as any).sourceId || (entry as any).songId || entry.path || ''),
-                        source: 'nemusic',
-                        title: String(entry.name || ''),
-                        artist: String(entry.artist || ''),
-                        durationMs: Math.round(Number((entry as any).duration || 0) * 1000),
-                        mediaUrl: String((entry as any).streamUrl || ''),
-                        lyricText: String((entry as any).lyricText || '')
-                    }));
-                    const at = Math.max(0, (this.state.playlist || []).indexOf(normalizedTrack));
-                    await systemPlayback.play(items, at, source);
-                    this.updateState({
-                        isPlaying: true,
-                        error: '',
-                        currentTrack: normalizedTrack,
-                        position: 0
-                    });
-                    mpLog('[MP] handed off to system media service, album', systemPlayback['albumKey']);
-                    return true;
-                } catch (error) {
-                    mpLog('[MP] system hand-off failed, playing in-app', String(error));
+            // [REMOVED] The system media service hand-off that lived here was cancelled:
+            // the protocol could be reverse-engineered but never made the pen's media
+            // player show up from inside a miniapp, across a dozen attempts.
+            // What must NOT go away is the cleanup: anyone who flipped the setting to
+            // `system` before removal would otherwise upgrade into an app whose only
+            // engine is the in-app one while a stale preference still reads `system`.
+            // Erase it once so the setting simply stops existing.
+            try {
+                if (await storage.get('player_engine') != null) {
+                    await storage.set('player_engine', 'inapp');
                 }
-            }
+            } catch (_) { /* non-fatal: the value is never read again anyway */ }
 
             let lastError: any = null;
-            // Local files are decoded straight off disk. `soundPlayer` is built for
-            // http(s) URLs and throws (or plays nothing) on `/userdisk/...`, which
-            // is why local playback failed intermittently while streaming worked.
-            // Try the gst bridge first for local sources, the platform player first
-            // for streams.
-            const preferBridge = normalizedTrack.sourceType !== 'stream'
-                && !!(this.audioBridge && this.audioBridge.playAudio);
+            // Which engine gets first try, and why (all verified on the device):
+            //
+            // The speaker (`hw:1,0`) exposes ONE subdevice and the firmware ships
+            // WITHOUT the `pcm_dmix` plugin (`/usr/lib/alsa-lib/` has only
+            // ctl_oss / pcm_a52 / pcm_bluealsa), so nothing can be mixed in
+            // software either. `libfalcon.so` installs its own `alsasink`
+            // (`JQuick::gst::VideoPlayer::installAlsasink()`) INSIDE the miniapp
+            // runtime process, which opens the device exclusively and holds it for
+            // the life of the process. Our native gst bridge lives in the same
+            // process but on its own pipeline, so it can only get the device when
+            // the platform player is not using it — and `$falcon.soundPlayer`
+            // itself never loses it, which is why streaming always worked.
+            //
+            // Earlier this preferred the bridge for LOCAL files on the theory that
+            // `soundPlayer` only takes http URLs. That was wrong: `soundPlayer` is
+            // a `uridecodebin`, which accepts `file://` too, and the local failures
+            // were the device being busy, not the path scheme.
+            //
+            // So: platform player first for everything (it owns the device); the
+            // bridge is the fallback, tried only when the platform player yields
+            // nothing — and when the user has explicitly picked a non-default
+            // output (wired/Bluetooth), which only the bridge can route to.
+            const explicitDevice = !!(this.audioBridge && this.audioBridge.playAudio
+                && String(this.audioBridge.getAudioDevice?.() || 'default') !== 'default');
+            const preferBridge = explicitDevice;
             for (const candidate of candidates) {
                 try {
                     let result = { played: false, duration: 0 };

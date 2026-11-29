@@ -33,52 +33,71 @@
         <!-- Content band fades in on tab switch (`panelFade`); one node, opacity
              only, so no layout work happens per frame. -->
         <div :class="feedBodyClass()" :style="{ opacity: panelFade }" :key="'band' + tabEpoch">
-            <!-- 推荐：每日推荐歌曲 -->
-            <scroller class="card-scroller" scroll-direction="horizontal" v-if="activeTab === 'daily' && feedMode === 'songs'">
-                <!-- Editorial lead card: the day's count, then the covers. -->
-                <div class="hero" :style="heroStyle" @click="playAllRecommended()">
-                    <text class="hero-kicker">TODAY</text>
-                    <text class="hero-number">{{ recommendSongs.length }}</text>
-                    <text class="hero-sub">首为你挑选</text>
-                    <div class="hero-cta">
-                        <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
+            <!-- 推荐：每日推荐歌曲 — PenMusic's vertical song list. Each row is a
+                 24vh tile (40px cover, 20px bold title, artist below, order on
+                 the right); the currently-playing one is filled @accent-deep. -->
+            <scroller class="row-scroller" scroll-direction="vertical" v-if="activeTab === 'daily' && feedMode === 'songs'">
+                <div class="list-inner">
+                    <!-- Editorial lead: the day's count, then the list. -->
+                    <div class="hero" @click="playAllRecommended()">
+                        <text class="hero-kicker">TODAY</text>
+                        <text class="hero-number">{{ recommendSongs.length }}</text>
+                        <text class="hero-sub">首为你挑选</text>
+                        <div class="hero-cta">
+                            <image class="hero-cta-icon" :src="require('../images/icons/play.png')" resize="contain" />
+                        </div>
                     </div>
-                </div>
-                <div class="card" v-for="song in recommendSongs" :key="song.mid" @click="cardTap(song)" @longpress="cardHold(song)">
-                    <image v-if="song.albumImg" class="card-cover" :style="coverStyle" :src="song.albumImg" resize="cover" />
-                    <div v-else class="card-cover-empty" :style="coverStyle">
-                        <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                    <div class="srow" v-for="(song, index) in recommendSongs" :key="song.mid"
+                         :class="isCurrent(song) ? 'srow-current' : ''"
+                         @click="cardTap(song)" @longpress="cardHold(song)">
+                        <image v-if="song.albumImg" class="song-cover" :src="song.albumImg" resize="cover" />
+                        <div v-else class="song-cover song-cover-empty">
+                            <image class="song-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                        </div>
+                        <div class="song-copy">
+                            <text class="song-title" :class="isCurrent(song) ? 'song-title-current' : ''">{{ song.name }}</text>
+                            <text class="song-artist">{{ song.singer }}</text>
+                        </div>
+                        <text class="song-order" :class="isCurrent(song) ? 'song-order-current' : ''">{{ isCurrent(song) ? '♪' : index + 1 }}</text>
                     </div>
-                    <text class="card-title">{{ song.name }}</text>
-                    <text class="card-sub">{{ song.singer }}</text>
+                    <text class="feed-empty" v-if="recommendSongs.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌曲' }}</text>
+                    <div class="bottom-gap"></div>
                 </div>
-                <text class="feed-empty" v-if="recommendSongs.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌曲' }}</text>
             </scroller>
 
-            <!-- 推荐：个性化推荐歌单 -->
-            <scroller class="card-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'playlists'">
-                <div class="card" v-for="playlist in feedPlaylists" :key="'fp' + playlist.id" @click="openPlaylistPage(playlist)">
-                    <image v-if="playlist.coverImgUrl" class="card-cover" :style="coverStyle" :src="playlist.coverImgUrl" resize="cover" />
-                    <div v-else class="card-cover-empty" :style="coverStyle">
-                        <image class="card-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
+            <!-- 推荐：个性化推荐歌单 — horizontal tiles (a collection is a cover,
+                 so a wide card reads better than a list row here). -->
+            <scroller class="tile-scroller" scroll-direction="horizontal" v-else-if="activeTab === 'daily' && feedMode === 'playlists'">
+                <div class="tile" v-for="playlist in feedPlaylists" :key="'fp' + playlist.id" @click="openPlaylistPage(playlist)">
+                    <image v-if="playlist.coverImgUrl" class="tile-cover" :src="playlist.coverImgUrl" resize="cover" />
+                    <div v-else class="tile-cover tile-cover-empty">
+                        <image class="tile-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                     </div>
-                    <text class="card-title">{{ playlist.name }}</text>
-                    <text class="card-sub">{{ playlist.trackCount }} 首</text>
+                    <text class="tile-title">{{ playlist.name }}</text>
+                    <text class="tile-sub">{{ playlist.trackCount }} 首</text>
                 </div>
                 <text class="feed-empty" v-if="feedPlaylists.length === 0">{{ isLoading ? '正在加载...' : '暂无推荐歌单' }}</text>
             </scroller>
 
-            <!-- 推荐：私人 FM -->
-            <scroller class="card-scroller" scroll-direction="horizontal" @scroll="handleFmScroll" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
-                <div class="card" v-for="song in fmSongs" :key="'fm' + song.mid" @click="openFmSong(song)">
-                    <image v-if="song.albumImg" class="card-cover" :style="coverStyle" :src="song.albumImg" resize="cover" />
-                    <div v-else class="card-cover-empty" :style="coverStyle">
-                        <image class="card-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+            <!-- 推荐：私人 FM — the same PenMusic song rows as 每日推荐; the
+                 scroll handler is what fetches more when the list runs out. -->
+            <scroller class="row-scroller" scroll-direction="vertical" @scroll="handleFmScroll" v-else-if="activeTab === 'daily' && feedMode === 'fm'">
+                <div class="list-inner">
+                    <div class="srow" v-for="(song, index) in fmSongs" :key="'fm' + song.mid"
+                         :class="isCurrent(song) ? 'srow-current' : ''" @click="openFmSong(song)">
+                        <image v-if="song.albumImg" class="song-cover" :src="song.albumImg" resize="cover" />
+                        <div v-else class="song-cover song-cover-empty">
+                            <image class="song-cover-icon" :src="require('../images/icons/music.png')" resize="contain" />
+                        </div>
+                        <div class="song-copy">
+                            <text class="song-title" :class="isCurrent(song) ? 'song-title-current' : ''">{{ song.name }}</text>
+                            <text class="song-artist">{{ song.singer }}</text>
+                        </div>
+                        <text class="song-order" :class="isCurrent(song) ? 'song-order-current' : ''">{{ isCurrent(song) ? '♪' : index + 1 }}</text>
                     </div>
-                    <text class="card-title">{{ song.name }}</text>
-                    <text class="card-sub">{{ song.singer }}</text>
+                    <text class="feed-empty" v-if="fmSongs.length === 0">正在加载私人 FM...</text>
+                    <div class="bottom-gap"></div>
                 </div>
-                <text class="feed-empty" v-if="fmSongs.length === 0">正在加载私人 FM...</text>
             </scroller>
 
             <!-- 歌单：我的歌单 + 推荐歌单，都在本页 -->

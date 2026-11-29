@@ -129,8 +129,6 @@ declare module 'soundPlayer' {
     }
 }
 
-declare module '$service_proxy' {}
-
 declare module 'pm' {}
 
 type FalconPage<T> = {
