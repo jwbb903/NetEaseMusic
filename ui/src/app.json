@@ -12,6 +12,7 @@
     "neteaseDownloads": "pages/neteaseDownloads.vue",
     "neteaseLocalMusic": "pages/neteaseLocalMusic.vue",
     "neteaseCloud": "pages/neteaseCloud.vue",
+    "neteaseRecent": "pages/neteaseRecent.vue",
     "neteaseCommentFloor": "pages/neteaseCommentFloor.vue",
     "fullscreenPlayer": "pages/fullscreenPlayer.vue",
     "settingsPage": "pages/settingsPage.vue",

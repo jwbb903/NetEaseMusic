@@ -40,6 +40,10 @@
 
 import { eapiRequest, legacyRequest, readCookieValue, takeResponseCookie } from './neteaseEapi';
 
+/** The play log (scrobble) is served by a different cluster from the interface
+ *  API. Taken from the official client's `clDomian` setting. */
+const CLIENTLOG_DOMAIN = 'https://clientlog.music.163.com';
+
 export interface OfficialRequestOptions {
     method?: 'GET' | 'POST';
     params?: Record<string, any>;
@@ -405,15 +409,46 @@ export async function officialRequest(
             return { code: 200, cookie: '' };
 
         // -------------------------------------------------------------- scrobble
+        // The official client does NOT post to a single "playrecord" endpoint.
+        // It writes two `feedback/weblog` records, and they feed two different
+        // features: `startplay` is what puts the song into 「最近播放」 (the
+        // listening history), `play` is what bumps the 「听歌排行」 play count.
+        // Posting only the second one — which is what this route used to do —
+        // incremented the count but the history never filled, which is the
+        // "历史不同步" bug. Both go to the clientlog cluster, not interfacepc.
         case '/scrobble':
-        case '/scrobble/v1':
-            return call('/api/scrobble/upload/playrecord', {
-                id: String(params.id || ''),
-                sourceid: String(params.sourceid || ''),
-                time: num(params.time, 0),
-                type: 'song',
-                timestamp: num(params.timestamp, Date.now())
+        case '/scrobble/v1': {
+            const id = String(params.id || '');
+            const sourceId = String(params.sourceid || params.sourceId || '');
+            const time = num(params.time, 0);
+            if (!id) {
+                return { code: 400, msg: '缺少歌曲 id' };
+            }
+            const weblog = (uri: string, action: string, json: Record<string, any>) =>
+                call(uri, { logs: JSON.stringify([{ action, json }]) }, { domain: CLIENTLOG_DOMAIN, timeout: 10 });
+            const startplay = await weblog('/api/feedback/weblog', 'startplay', {
+                id, type: 'song', mainsite: '1', mainsiteWeb: '1', content: `id=${sourceId}`
             });
+            let play: any = null;
+            // The `play` record needs a real duration; skip it for a zero-length
+            // scrobble rather than sending a nonsense time.
+            if (time > 0) {
+                play = await weblog('/api/feedback/weblog', 'play', {
+                    download: 0, end: 'playend', id, sourceId, time, type: 'song', wifi: 0,
+                    source: 'list', mainsite: '1', mainsiteWeb: '1', content: `id=${sourceId}`
+                });
+            }
+            return { code: 200, data: 'success', details: { startplay, play } };
+        }
+
+        // ------------------------------------------------- listening history
+        // 「最近播放」: time-ordered history, the list the official app shows under
+        // that name. (`/api/v1/play/record` is a different feature — play counts
+        // ranked, for the profile page.)
+        case '/record/recent/song':
+            return call('/api/play-record/song/list', {
+                limit: Math.max(1, Math.min(300, num(params.limit, 100)))
+            }, { timeout: 20 });
     }
 
     console.log('[neteaseOfficial] unmapped path:', path);

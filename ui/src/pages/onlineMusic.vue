@@ -277,6 +277,15 @@
                             <text class="mine-row-sub">{{ localSongs.length }} 首</text>
                             <text class="mine-row-go">›</text>
                         </div>
+                        <!-- Listening history straight from the account, so it is
+                             the same list the phone app shows. Only meaningful when
+                             logged in: the record lives on the server. -->
+                        <div class="mine-row" v-if="isLoggedIn" @click="openRecentPage">
+                            <image class="mine-row-icon" :src="require('../images/icons/history.png')" resize="contain" />
+                            <text class="mine-row-title">最近播放</text>
+                            <text class="mine-row-sub">听歌历史</text>
+                            <text class="mine-row-go">›</text>
+                        </div>
                         <div class="mine-row" v-if="isLoggedIn" @click="openCloudPage">
                             <image class="mine-row-icon" :src="require('../images/icons/cloud.png')" resize="contain" />
                             <text class="mine-row-title">音乐云盘</text>

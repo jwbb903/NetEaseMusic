@@ -142,6 +142,10 @@ export interface EapiRequestOptions {
     cookie?: string;
     /** Seconds; default 10 — the pen's network is slow, 20 for heavy payloads. */
     timeout?: number;
+    /** Host to post to. Defaults to `EAPI_DOMAIN` (interfacepc). The play
+     *  log lives on a different cluster — `clientlog.music.163.com` — so the
+     *  scrobble passes that here; everything else uses the default. */
+    domain?: string;
 }
 
 export interface EapiResponse {
@@ -169,7 +173,7 @@ export async function eapiRequest(
     const header = buildHeader(sessionCookie);
     const text = JSON.stringify({ ...data, header });
     const params = buildEapiParams(uri, text);
-    const url = `${EAPI_DOMAIN}/eapi/${uri.replace(/^\/api\//, '')}`;
+    const url = `${options.domain || EAPI_DOMAIN}/eapi/${uri.replace(/^\/api\//, '')}`;
 
     // [NetEaseMusic] Diagnostics: `console.warn` (unlike `console.log`) is
     // always captured into logs/netease/app-error.log, so a stuck request can

@@ -1552,6 +1552,43 @@ export function getNeteaseSourceId(mid: string): string {
     return String(mid || '');
 }
 
+/** One entry of 「最近播放」: the song plus when it was played. */
+export interface RecentSong {
+    song: Song;
+    /** Unix ms, from the official play record. */
+    playedAt: number;
+    /** Official play count for this song (the same list carries it). */
+    playCount: number;
+}
+
+/** 「最近播放」 — the account's time-ordered listening history, exactly what
+ *  the official app shows under that name. Requires a logged-in session; the
+ *  record only fills if plays were scrobbled (see `reportNeteasePlayback`,
+ *  which writes the `startplay` log that feeds this list). Entries arrive as
+ *  `{ playTime, score, data: <song> }`, so the song is unwrapped and the
+ *  timestamp kept — a history without "when" is just another playlist. */
+export async function getRecentSongs(limit: number = 100): Promise<RecentSong[]> {
+    const session = await getNeteaseSession();
+    if (!session?.cookie || session.isAnonymous) return [];
+    const safeLimit = Math.max(1, Math.min(300, Number(limit || 100)));
+    const result = await requestJson('/record/recent/song', {
+        params: { limit: safeLimit }
+    });
+    if (!result || Number(result.code) !== 200 || !Array.isArray(result.data)) return [];
+    const out: RecentSong[] = [];
+    for (const entry of result.data) {
+        // The song may sit under `data` (wrapped) or be the entry itself.
+        const raw = entry && entry.data && typeof entry.data === 'object' ? entry.data : entry;
+        if (!raw || !(raw.id || raw.mid)) continue;
+        out.push({
+            song: normalizeSong(raw),
+            playedAt: Number(entry.playTime || entry.playTimeMs || 0),
+            playCount: Number(entry.score || entry.playCount || 0)
+        });
+    }
+    return out;
+}
+
 // [RECOVERED] `/scrobble/v1` then `/scrobble` fallback and `sourceid` payload.
 export async function reportNeteasePlayback(mid: string, sourceId: string, seconds: number): Promise<boolean> {
     const session = await getNeteaseSession();

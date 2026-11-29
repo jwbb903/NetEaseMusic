@@ -1,0 +1,184 @@
+@import '../styles/common.less';
+
+// Palette and geometry follow PenMusic, in `vh` (1vh = 2.33 design-px on the
+// 233-high canvas), so this page scales the same way the hub does on short pens.
+@bg:        #0f0f11;
+@surface:   #1a1b1f;
+@card-hi:   #2c2d32;
+@line:      rgba(255, 255, 255, 0.08);
+@text:      #ffffff;
+@text-2:    #b9b9c0;
+@text-3:    #888890;
+@accent:    #4fe0c4;
+@accent-ink: #08080a;
+@accent-deep: #0c3a34;
+
+@r-card:   6vh;
+@r-chip:   999px;
+@row-h:    24vh;
+@row-cover: 17vh;
+
+.container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background-color: @bg;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---------------------------------------------------------------- top bar
+ * PenMusic `.head`: 12vh bold title — the largest text on the page. */
+.page-bar {
+    height: 20vh;
+    flex-direction: row;
+    align-items: center;
+    padding-left: 3vh;
+    padding-right: 3vh;
+}
+.page-back {
+    font-size: 6vh;
+    color: @text-2;
+    padding-right: 3vh;
+}
+.page-title {
+    font-size: 12vh;
+    font-weight: bold;
+    color: @text;
+    flex: 1;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+.page-action {
+    font-size: 5.6vh;
+    color: @accent;
+    background-color: rgba(79, 224, 196, 0.15);
+    border-radius: @r-chip;
+    padding: 1.2vh 3vh;
+    margin-left: 2vh;
+}
+
+.status-box {
+    padding-top: 6vh;
+    padding-left: 5vh;
+    padding-right: 5vh;
+    align-items: center;
+}
+.status-text {
+    font-size: 6vh;
+    color: @text-2;
+    text-align: center;
+}
+.status-sub {
+    margin-top: 1.5vh;
+    font-size: 4.8vh;
+    color: @text-3;
+    text-align: center;
+    lines: 2;
+}
+.bottom-gap {
+    height: 19vh;
+}
+
+/* ---------------------------------------------------------------- the list */
+.row-scroller {
+    flex: 1;
+    width: 100%;
+    background-color: @bg;
+    padding-left: 3vh;
+    padding-right: 5vh;
+}
+
+.list-inner {
+    display: flex;
+    flex-direction: column;
+    padding-top: 1vh;
+}
+
+/* ---- PenMusic SongRow (identical to the hub's) ------------------------- */
+.srow {
+    position: relative;
+    height: @row-h;
+    margin-bottom: 2vh;
+    padding: 0 5vh;
+    flex-direction: row;
+    align-items: center;
+    border-radius: @r-card;
+    background-color: @surface;
+    overflow: hidden;
+}
+
+.srow-current {
+    background-color: @accent-deep;
+}
+
+.song-cover {
+    width: @row-cover;
+    height: @row-cover;
+    border-radius: 3vh;
+    background-color: @card-hi;
+    border-width: 1px;
+    border-style: solid;
+    border-color: @line;
+}
+
+.song-cover-empty {
+    align-items: center;
+    justify-content: center;
+}
+
+.song-cover-icon {
+    width: 52%;
+    height: 52%;
+}
+
+.song-copy {
+    flex: 1;
+    min-width: 0;
+    margin-left: 4vh;
+    margin-right: 4vh;
+}
+
+.song-title {
+    color: @text;
+    font-size: 8.5vh;
+    font-weight: bold;
+    line-height: 10vh;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+.song-title-current {
+    color: @accent;
+}
+
+.song-artist {
+    color: @text-2;
+    font-size: 5.6vh;
+    line-height: 6.6vh;
+    margin-top: 0.8vh;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
+/* The trailing slot: "when", stacked over the play count when there is one. */
+.song-lead {
+    width: 16vh;
+    align-items: flex-end;
+}
+
+.song-when {
+    color: @text-3;
+    font-size: 5vh;
+    line-height: 6vh;
+    lines: 1;
+    text-align: right;
+}
+
+.song-count {
+    color: @text-3;
+    font-size: 4.2vh;
+    line-height: 5vh;
+    margin-top: 0.6vh;
+    lines: 1;
+}

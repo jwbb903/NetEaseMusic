@@ -394,6 +394,9 @@ export default defineComponent({
             }
             return Math.max(1, Math.round(kb)) + 'KB';
         },
+        openRecentPage() {
+            $falcon.navTo('neteaseRecent', { sourcePage: 'onlineMusic' });
+        },
         openCloudPage() {
             $falcon.navTo('neteaseCloud', { sourcePage: 'onlineMusic' });
         },
