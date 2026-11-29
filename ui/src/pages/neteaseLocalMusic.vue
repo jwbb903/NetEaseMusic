@@ -4,7 +4,8 @@
             <text class="page-back" @click="activeGroup ? leaveGroup() : goBack()">{{ activeGroup ? '分类' : '返回' }}</text>
             <text class="page-title">{{ activeGroup || '本地音乐' }}</text>
             <text class="page-count">{{ visibleTracks.length }} 首</text>
-            <text class="page-refresh" @click="reload">刷新</text>
+            <text class="page-refresh" @click="deleteMode ? cancelDeleteMode() : enterDeleteMode()">{{ deleteMode ? '完成' : '删除' }}</text>
+            <text class="page-refresh" v-if="!deleteMode" @click="reload">刷新</text>
         </div>
 
         <scroller class="main-scroller" scroll-direction="vertical">
@@ -52,7 +53,7 @@
                 class="local-row"
                 v-for="track in (groupMode === 'song' || activeGroup ? visibleTracks : [])"
                 :key="track.path"
-                @click="play(track)"
+                @click="deleteMode ? askDelete(track) : play(track)"
             >
                 <image v-if="track.cover" class="local-cover" :src="track.cover" resize="cover" />
                 <div v-else class="local-cover local-cover-fallback">
@@ -63,6 +64,25 @@
                     <text class="local-artist">{{ track.artist }} · {{ track.album }}</text>
                 </div>
                 <text class="local-duration">{{ formatDuration(track.duration) }}</text>
+                <text class="local-del" v-if="deleteMode">删除</text>
+            </div>
+
+            <!-- Deletion is destructive and the files live outside the app
+                 sandbox, so it is confirmed per track instead of on the first
+                 tap of an edit-mode row. -->
+            <div class="modal-mask" v-if="pendingDelete" @click="cancelDelete">
+                <div class="modal-card" @click.stop="">
+                    <text class="modal-title">删除歌曲</text>
+                    <text class="modal-body">将从 /userdisk/Music 删除「{{ pendingDelete.title }}」及其歌词、封面，确定继续？</text>
+                    <div class="modal-actions">
+                        <div class="modal-btn modal-cancel" @click="cancelDelete">
+                            <text class="modal-btn-text">取消</text>
+                        </div>
+                        <div class="modal-btn modal-ok" @click="confirmDelete">
+                            <text class="modal-btn-text modal-ok-text">删除</text>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <div class="empty-card" v-if="!isLoading && !tracks.length">
@@ -75,6 +95,8 @@
 
             <div class="bottom-gap"></div>
         </scroller>
+
+        <text class="local-toast" v-if="toast">{{ toast }}</text>
     </div>
 </template>
 

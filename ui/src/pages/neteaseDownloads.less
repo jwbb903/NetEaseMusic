@@ -56,9 +56,14 @@
     padding-bottom: 4px;
 }
 
+/* Two actions sit next to each other in the bar; without a gap they render as
+ * one label ("选择清除已完成") and read as a single unclickable string. */
 .page-action {
     font-size: 12px;
     color: @accent;
+    margin-left: 14px;
+    padding-left: 2px;
+    padding-right: 2px;
 }
 
 /* ------------------------------------------------------------ search bar */

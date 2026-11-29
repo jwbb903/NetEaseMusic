@@ -103,6 +103,85 @@ class MusicDownloader {
         }
 
         this.initialized = true;
+        await this.restoreFromDisk();
+    }
+
+    /**
+     * Rebuild the task list from what is actually on disk.
+     *
+     * `tasks` is an in-memory Map filled only by downloads started in this
+     * session, so after a restart 下载管理 showed nothing at all — no rows to
+     * play, and nothing to delete. The disk is the source of truth: every audio
+     * file in the music tree becomes a completed task, with its name and artist
+     * read back from the `.json` sidecar written at download time.
+     */
+    private async restoreFromDisk() {
+        if (!shellInstance) return;
+        let entries: { name: string; path: string; size: number; isDirectory: boolean }[] = [];
+        try {
+            entries = await this.getAllLocalFiles();
+        } catch (error) {
+            console.log('[MusicDownloader] restore scan failed:', error);
+            return;
+        }
+        const audio = entries.filter((entry) => !entry.isDirectory
+            && /\.(mp3|flac|m4a|wav|aac|ogg|opus)$/i.test(entry.name));
+        for (const file of audio) {
+            const mid = 'disk:' + file.path;
+            if (this.tasks.has(mid)) continue;
+            const stem = file.path.replace(/\.[^.]+$/, '');
+            let name = '';
+            let singer = '';
+            let album = '';
+            let coverPath = '';
+            try {
+                const raw = await shellInstance.readFile(stem + '.json');
+                if (raw) {
+                    const meta = JSON.parse(String(raw));
+                    name = String(meta.name || meta.title || '');
+                    singer = String(meta.singer || meta.artist || '');
+                    album = String(meta.album || '');
+                    coverPath = String(meta.cover || '');
+                }
+            } catch (error) {
+                /* sidecar missing or unreadable — fall back to the file name */
+            }
+            if (!name) {
+                const base = file.name.replace(/\.[^.]+$/, '');
+                const parts = base.split(' - ');
+                if (parts.length > 1) {
+                    singer = parts[0];
+                    name = parts.slice(1).join(' - ');
+                } else {
+                    name = base;
+                }
+            }
+            let lyricSaved = false;
+            try {
+                lyricSaved = !!(await shellInstance.fileExists(stem + '.lrc'));
+            } catch (error) {
+                lyricSaved = false;
+            }
+            const megabytes = Number(file.size || 0) / 1024 / 1024;
+            this.tasks.set(mid, {
+                mid,
+                name,
+                singer,
+                album,
+                coverPath,
+                quality: 0,
+                qualityName: '本地',
+                status: 'completed',
+                progress: 100,
+                savedPath: file.path,
+                lyricSaved,
+                sizeText: megabytes >= 0.1 ? megabytes.toFixed(1) + ' MB' : ''
+            } as DownloadTask);
+        }
+        if (audio.length) {
+            console.log('[MusicDownloader] restored', audio.length, 'completed tasks from disk');
+            this._notify('taskUpdated', null);
+        }
     }
 
     private sanitizeFileName(name: string): string {

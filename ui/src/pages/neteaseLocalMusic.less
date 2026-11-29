@@ -303,3 +303,112 @@
     color: @text-3;
     margin-left: 8px;
 }
+
+/* [UI] Row action shown only in edit mode. Sits at the row's right edge, after
+ * the duration, so the row height never changes between modes. */
+.local-del {
+    margin-left: 10px;
+    padding-left: 10px;
+    padding-right: 10px;
+    height: 24px;
+    border-radius: @r-chip;
+    background-color: rgba(236, 65, 65, 0.16);
+    font-size: 12px;
+    color: @brand;
+    text-align: center;
+    line-height: 24px;
+}
+
+/* Kept in sync with the dialogs on the other pages (onlineMusic.less:689). */
+.modal-mask {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.66);
+    align-items: center;
+    justify-content: center;
+    z-index: 90;
+}
+
+.modal-card {
+    width: 320px;
+    padding: 16px 18px 14px 18px;
+    background-color: @card;
+    border-radius: @r-card;
+    border-width: 1px;
+    border-color: @line;
+    align-items: center;
+}
+
+.modal-title {
+    font-size: 15px;
+    font-weight: bold;
+    color: @text;
+}
+
+.modal-body {
+    margin-top: 7px;
+    font-size: 12px;
+    line-height: 17px;
+    color: @text-2;
+    text-align: center;
+    lines: 2;
+}
+
+.modal-actions {
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    margin-top: 14px;
+}
+
+.modal-btn {
+    flex: 1;
+    height: 34px;
+    border-radius: @r-chip;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-cancel {
+    background-color: @card-hi;
+    margin-right: 10px;
+}
+
+.modal-ok {
+    background-color: @brand;
+}
+
+.modal-btn-text {
+    font-size: 13px;
+    color: @text;
+}
+
+.modal-ok-text {
+    color: #ffffff;
+    font-weight: bold;
+}
+
+/* Transient result line pinned to the bottom of the page. */
+.local-toast {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 10px;
+    margin-left: auto;
+    margin-right: auto;
+    width: 300px;
+    padding-top: 7px;
+    padding-bottom: 7px;
+    border-radius: @r-chip;
+    background-color: rgba(24, 24, 27, 0.94);
+    border-width: 1px;
+    border-color: @line;
+    font-size: 12px;
+    color: @text;
+    text-align: center;
+    lines: 1;
+    text-overflow: ellipsis;
+}

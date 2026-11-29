@@ -61,6 +61,11 @@ export default defineComponent({
         return {
             $page: {} as FalconPage<{ sourcePage?: string }>,
             tracks: [] as LocalTrack[],
+            /** Edit mode: rows delete instead of play. */
+            deleteMode: false,
+            pendingDelete: null as LocalTrack | null,
+            /** Transient one-line feedback (deletion result). */
+            toast: '',
             keyword: '',
             isLoading: false,
             /** song = flat list, artist/album = grouped index. */
@@ -183,6 +188,35 @@ export default defineComponent({
         leaveGroup() {
             this.activeGroup = '';
         },
+        enterDeleteMode() {
+            this.deleteMode = true;
+        },
+        cancelDeleteMode() {
+            this.deleteMode = false;
+            this.pendingDelete = null;
+        },
+        askDelete(track: LocalTrack) {
+            this.pendingDelete = track;
+        },
+        cancelDelete() {
+            this.pendingDelete = null;
+        },
+        async confirmDelete() {
+            const track = this.pendingDelete;
+            this.pendingDelete = null;
+            if (!track) return;
+            const ok = await musicDownloader.deleteMusic(track.path);
+            await this.reload();
+            this.flash(ok ? `已删除「${track.title}」` : '删除失败，文件可能被占用');
+        },
+
+        flash(message: string) {
+            this.toast = message;
+            setTimeout(() => {
+                if (this.toast === message) this.toast = '';
+            }, 2200);
+        },
+
         async reload() {
             this.isLoading = true;
             try {
@@ -269,6 +303,10 @@ export default defineComponent({
             }
         },
         goBack() {
+            if (this.deleteMode) {
+                this.cancelDeleteMode();
+                return;
+            }
             $falcon.back();
         }
     }
