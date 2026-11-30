@@ -305,7 +305,7 @@
      * inside the scroller, not a fixed bar). Row: copy column, trailing action. */
     width: 100%;
     margin-bottom: 2.5vh;
-    padding: 2.5vh 5vh;
+    padding: 1.5vh 5vh;
     border-radius: @r-card;
     background-color: @surface;
     flex-direction: row;
@@ -314,15 +314,19 @@
 }
 
 .hero-copy {
+    /* One line, PenMusic `.head` style: "TODAY 30 首为你挑选" reads as a single
+     * heading. Stacked, the card was ~110px tall with an empty right half. */
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: baseline;
 }
 
 .hero-kicker {
     font-size: 4.6vh;
-    line-height: 5.6vh;
+    line-height: 6vh;
     color: @text-3;
     letter-spacing: 1px;
+    margin-right: 2.5vh;
 }
 
 .hero-number {
@@ -330,14 +334,13 @@
     line-height: 14vh;
     font-weight: bold;
     color: @text;
-    margin-top: 0.5vh;
 }
 
 .hero-sub {
     font-size: 5.2vh;
     line-height: 6.4vh;
     color: @text-2;
-    margin-top: 0.8vh;
+    margin-left: 2.5vh;
 }
 
 .hero-cta {
