@@ -131,24 +131,6 @@
 }
 
 /* Now-playing shortcut at the foot of the rail. */
-.rail-fab {
-    /* Play tile at the bottom of the rail, same square as the nav tiles. */
-    width: @rail-btn;
-    height: @rail-btn;
-    margin-top: auto;
-    margin-bottom: 3vh;
-    flex-shrink: 0;
-    border-radius: 7vh;
-    background-color: @brand;
-    align-items: center;
-    justify-content: center;
-}
-
-.rail-fab-icon {
-    width: 45%;
-    height: 45%;
-}
-
 /* ------------------------------------------------------------ header bar */
 .feed-bar {
     /* PenMusic `.head`: 12vh bold title, the largest text on the page. */
@@ -200,10 +182,36 @@
     margin-left: 2vh;
 }
 
+/* Now-playing pill in the top bar (PenMusic `.mf-srcbtn` shape: 8vh pill,
+ * @surface fill). The only player entry on the hub now that the rail has no
+ * trailing play tile. */
+.now-pill {
+    height: 8vh;
+    padding: 0 3vh;
+    margin-left: 3vh;
+    border-radius: @r-chip;
+    background-color: @surface;
+    flex-direction: row;
+    align-items: center;
+    max-width: 32vw;
+}
+.now-pill-icon {
+    width: 4.5vh;
+    height: 4.5vh;
+    margin-right: 1.5vh;
+    flex-shrink: 0;
+}
+.now-pill-text {
+    font-size: @font-sm;
+    color: @text;
+    lines: 1;
+    text-overflow: ellipsis;
+}
+
 .feed-icon {
     width: 9vh;
     height: 9vh;
-    margin-left: 5vh;
+    margin-left: 4vh;
 }
 
 /* ------------------------------------------------------------ body band */
@@ -315,7 +323,7 @@
      * heading. Stacked, the card was ~110px tall with an empty right half. */
     display: flex;
     flex-direction: row;
-    align-items: baseline;
+    align-items: center;
 }
 
 .hero-kicker {

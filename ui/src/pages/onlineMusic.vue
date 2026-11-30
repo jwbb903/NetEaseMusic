@@ -1,8 +1,8 @@
 <template>
     <div class="container">
         <!-- Side navigation rail. The bottom bar cost 44 of 233 design px (19%)
-             on every screen; a 46px left rail leaves the full height for lists.
-             Labels are stacked vertically so each entry is still readable. -->
+             on every screen. PenMusic's rail is icon-only (no labels, no trailing
+             button) and scrolls — the 4th tile peeks out, which is the affordance. -->
         <scroller class="rail" scroll-direction="vertical" v-if="activeTab !== 'search'">
             <div class="rail-item" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
                 <div class="rail-dot" :class="activeTab === tab.tab ? 'rail-dot-on' : ''"></div>
@@ -11,9 +11,6 @@
                 <image v-else-if="tab.tab === 'search'" class="rail-icon" :src="require('../images/icons/search.png')" resize="contain" />
                 <image v-else class="rail-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
                 <text class="rail-label" :class="activeTab === tab.tab ? 'rail-label-active' : ''">{{ tab.label }}</text>
-            </div>
-            <div class="rail-fab" :style="{ opacity: fabPulse }" @click="openFullscreenPlayer">
-                <image class="rail-fab-icon" :src="require('../images/icons/play.png')" resize="contain" />
             </div>
         </scroller>
         <div class="main-col">
@@ -26,6 +23,13 @@
             </div>
             <text class="feed-title" v-else>{{ tabTitle }}</text>
             <text class="feed-badge" v-if="activeDownloadCount > 0">{{ activeDownloadCount }} 项下载</text>
+            <!-- Now-playing entry. The rail's play tile is gone (PenMusic's rail
+                 is icon-only and has no trailing button), so the player is
+                 reached from here: shows the current song while one plays. -->
+            <div class="now-pill" v-if="nowPlayingLabel" @click="openFullscreenPlayer" :style="{ opacity: fabPulse }">
+                <image class="now-pill-icon" :src="require('../images/icons/play.png')" resize="contain" />
+                <text class="now-pill-text">{{ nowPlayingLabel }}</text>
+            </div>
             <image class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
             <image class="feed-icon" :src="require('../images/icons/refresh.png')" resize="contain" @click="refreshFeed" />
         </div>

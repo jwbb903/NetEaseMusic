@@ -165,6 +165,9 @@ export default defineComponent({
              *  through the whole 我的 page); a new key remounts the subtree so
              *  the band is fully repainted. */
             tabEpoch: 0,
+            /** "Hypnotic · Zella Day" while a track is loaded; '' otherwise. Drives
+             *  the top-bar now-playing pill (the rail play tile is gone). */
+            nowPlayingLabel: '',
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -304,6 +307,11 @@ export default defineComponent({
                 const mid = String((state && state.currentTrack && state.currentTrack.sourceId) || '');
                 if (mid !== this.currentMid) {
                     this.currentMid = mid;
+                }
+                const track = (state && state.currentTrack) || null;
+                const label = track ? String(track.name || '') + ' · ' + String(track.artist || '') : '';
+                if (label !== this.nowPlayingLabel) {
+                    this.nowPlayingLabel = label;
                 }
             };
             this.playerPulseHandler = handler;
