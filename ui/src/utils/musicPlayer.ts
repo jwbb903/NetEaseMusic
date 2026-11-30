@@ -123,7 +123,11 @@ const QUEUE_KEEP_BEFORE = 20;
  * minute) went unnoticed for so long. All player diagnostics go through here.
  */
 function mpLog(...args: any[]): void {
-    console.warn(...args);
+    // The on-device log writer (DictPen_*.log) only records the FIRST argument
+    // of console.warn, so multi-arg calls came out truncated ("pcm state =" with
+    // no value). Join into one string.
+    const line = args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ');
+    console.warn(line);
 }
 
 const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
@@ -207,7 +211,14 @@ export const LYRIC_TIME_OFFSET = 0.2;
 let _backgroundPlaybackEnabled = false;
 let _releaseAudioBeforePlay = true;
 // 蓝牙音频标志：非 default 设备时优先使用 AudioBridge (bytecode `M`, init false)
-let _preferAudioBridge = false;
+// [FIXED 1.0.90] Bridge-first. The runtime's $falcon.soundPlayer native player
+// keeps the hw PCM open even after stop() (observed on-device: state RUNNING,
+// owner = our own pid, minutes after pause) and exposes no close/release, so
+// every soundPlayer playback permanently blocks the home-screen system player.
+// Our gst bridge closes the device in stopAudio() (verified), so it is now the
+// DEFAULT engine; the platform player is only a fallback when the bridge fails
+// to start. Routing (bluetooth etc.) is still done via setAudioDevice().
+let _preferAudioBridge = true;
 
 // ---------------------------------------------------------------------------
 // lyric helpers (top-level functions l/h/d/y/g/p/f)
@@ -1520,8 +1531,9 @@ class MusicPlayerService {
         if (this.audioBridge.setAudioDevice(target) === false) {
             return false;
         }
-        // 非 default 设备时优先使用 AudioBridge
-        _preferAudioBridge = target !== 'default';
+        // 非 default 设备时优先使用 AudioBridge；default 也用 bridge（1.0.90 起
+        // bridge 是默认引擎，路由由 setAudioDevice 在 native 侧处理）
+        _preferAudioBridge = true;
         if (!currentTrack) {
             this.saveAudioOutputDevice();
             return true;
@@ -1714,7 +1726,7 @@ class MusicPlayerService {
             if (this.audioBridge && this.audioBridge.setAudioDevice) {
                 this.audioBridge.setAudioDevice('default');
             }
-            _preferAudioBridge = false;
+            _preferAudioBridge = true;
             await storage.set(AUDIO_OUTPUT_DEVICE_KEY, 'default');
             this.updateState({ isPlaying: false });
             return;
@@ -2127,6 +2139,21 @@ class MusicPlayerService {
         await acquireAudioDevice();
         // A parked codec route decodes into silence; fix it before every start.
         await ensureSpeakerRoute();
+        // [FIXED 1.0.90] Bridge-first: our gst pipeline is the only engine whose
+        // stop actually closes the hw PCM (the platform player parks it open even
+        // after stop(), wedging the system player). Try the bridge and only fall
+        // back to the platform player if the bridge refuses to start; the
+        // watchdog below still covers a bridge pipeline that builds but stays
+        // silent.
+        if (_preferAudioBridge) {
+            const bridged = await this.tryAudioBridgePlayback(source, track);
+            if (bridged.played) {
+                this.armBridgeStartWatchdog(source, track, 0);
+                return bridged;
+            }
+            await releaseAudioDevice();
+            await acquireAudioDevice();
+        }
         if (player && typeof player.play === 'function') {
             await player.play(source);
             // [NetEaseMusic] The platform player reports success before any audio
