@@ -2598,32 +2598,22 @@ class MusicPlayerService {
 
     pause() {
         try {
-            // [FIXED 1.0.88] Two engines can be audible, and `isPlaying()` has
-            // been observed true while the sound actually comes from the daemon
-            // player (stale bridge pipeline from a watchdog handover). So stop
-            // BOTH: release the bridge pipeline (a parked PAUSED pipeline keeps
-            // the hw PCM open, and the system player opens the device exactly
-            // once — on EBUSY it gives up for good, SoundPlayer.log
-            // "openOutputDevice faild"), AND always pause the daemon player.
-            // Skipping `player.pause()` because the bridge claims to be playing
-            // is what broke pause entirely in 1.0.87.
-            if (this.audioBridge
-                && typeof this.audioBridge.isPlaying === 'function'
-                && this.audioBridge.isPlaying()) {
-                this.pendingSeekAfterPlay = Math.max(0, this.state.position || 0);
+            // [FIXED 1.0.88] Pause must fully RELEASE the hw PCM, not park it:
+            // - a PAUSED gstreamer bridge pipeline keeps the device open, and
+            // - the runtime's YSoundPlayer native player ALSO keeps the device
+            //   open while paused, which blocks the home-screen system player
+            //   (its one open attempt fails with EBUSY and it never retries).
+            // So pause stops BOTH engines outright and remembers the position;
+            // resume() replays and seeks back through `pendingSeekAfterPlay`.
+            this.pendingSeekAfterPlay = Math.max(0, this.state.position || 0);
+            this.playbackPrepared = false;
+            if (this.audioBridge && typeof this.audioBridge.stopAudio === 'function') {
                 this.audioBridge.stopAudio();
-                void releaseAudioDevice();
-                this.playbackPrepared = false;
             }
+            void releaseAudioDevice();
             const player = this.soundPlayer;
-            if (player && typeof player.pause === 'function') {
-                player.pause();
-            } else if (!this.audioBridge || !this.audioBridge.pauseAudio) {
-                if (!this.playbackPrepared) {
-                    return;
-                }
-            } else {
-                this.audioBridge.pauseAudio();
+            if (player && typeof player.stop === 'function') {
+                player.stop();
             }
             this.updateState({ isPlaying: false });
             this.stopProgressTimer();
