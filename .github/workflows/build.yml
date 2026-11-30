@@ -52,6 +52,7 @@ jobs:
       - name: Download cross toolchain and device libraries
         run: |
           set -e
+          rm -rf ./jsapi/toolchains ./tmp-version-info
           mkdir -p ./jsapi/toolchains ./tmp-version-info
           cat > /tmp/dl.js <<'NODE'
           const fs = require('fs');
