@@ -37,12 +37,15 @@
 @r-hero: 5vh;                        // big tiles  (~12px)
 @r-card: 6vh;                        // list cards  (~14px)
 @r-chip: 999px;
+@card-gap: 3.5vh;                   // PenMusic: gap between cards (~8px)
+@fs-song: 8.5vh;                    // PenMusic song title (~20px)
+@fs-artist: 5.6vh;                  // PenMusic artist in a row (~13px)
 @font-md: 6vh;                    // body text (~14px)
 @font-sm: 5.2vh;                  // secondary text (~12px)
-@rail-btn: 15vh;                     // square rail button (~35px); 4 nav tiles + the play tile must fit 100vh, so smaller than PenMusic's 22vh
-@rail-gap: 3.5vh;                    // gap between rail buttons (~8px)
-@row-h: 17vh;                        // song row height (~40px); the hero + bar leave ~120px, so rows must fit 3 per screen
-@row-cover: 13vh;                   // cover in a song row (~30px), inside the 17vh row
+@rail-btn: 22vh;                     // square rail button (~35px); 4 nav tiles + the play tile must fit 100vh, so smaller than PenMusic's 22vh
+@rail-gap: 7vh;                    // gap between rail buttons (~8px)
+@row-h: 24vh;                        // song row height (~40px); the hero + bar leave ~120px, so rows must fit 3 per screen
+@row-cover: 17vh;                   // cover in a song row (~30px), inside the 17vh row
 @head-title: 12vh;                   // page title (~28px) — the biggest text on screen
 @float-h: 21vh;                      // floating now-playing bar (~49px)
 
@@ -72,21 +75,20 @@
 
 /* ---------------------------------------------------------- side nav rail */
 .rail {
-    /* PenMusic NavRail: a 100vh column of 22vh square tiles, 7vh apart. The
-     * first three tiles fill the screen (6.5 + 22 + 7 + 22 + 7 + 22 = 86.5vh)
-     * and the fourth peeks out, which is what signals "scroll for more". */
+    /* PenMusic NavRail, verbatim: a 22vh-wide column of 22vh square tiles 7vh
+     * apart, with NO text labels (labels are what made our tiles overflow the
+     * screen). The column scrolls, so more tiles than fit simply peek out. */
     width: @rail-btn;
     height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-top: 4vh;
+    padding-top: 3vh;
     background-color: @bg;
 }
 
 .rail-item {
-    /* The tile itself: a square @surface chip with the icon centred and the
-     * label below. Height tracks the button, so the column rhythm is exact. */
+    /* IconButton `doge`: a 22vh @surface square, radius 7vh, icon at 45%. */
     width: @rail-btn;
     height: @rail-btn;
     margin-bottom: @rail-gap;
@@ -94,10 +96,6 @@
     background-color: @surface;
     align-items: center;
     justify-content: center;
-    /* Four 22vh tiles plus gaps exceed the 233px canvas, and in a flex column
-     * Yoga shrank each tile to ~30px tall to fit — wide squares became slivers.
-     * Keep them square; the rail is a scroller, so the fourth tile scrolls into
-     * view instead (which is exactly PenMusic's "there is more below" cue). */
     flex-shrink: 0;
 }
 
@@ -116,15 +114,15 @@
 }
 
 .rail-icon {
-    /* PenMusic: the icon is 45% of the button. */
     width: 45%;
     height: 45%;
 }
 
 .rail-label {
-    font-size: 3.7vh;
-    color: @text-3;
-    margin-top: 1vh;
+    /* No labels in PenMusic's rail; keep the node (template emits it) but hide. */
+    height: 0;
+    width: 0;
+    overflow: hidden;
 }
 
 .rail-label-active {
@@ -138,28 +136,26 @@
     width: @rail-btn;
     height: @rail-btn;
     margin-top: auto;
-    margin-bottom: 1.5vh;
+    margin-bottom: 3vh;
     flex-shrink: 0;
-    border-radius: 5vh;
+    border-radius: 7vh;
     background-color: @brand;
     align-items: center;
     justify-content: center;
 }
 
 .rail-fab-icon {
-    width: 14px;
-    height: 14px;
+    width: 45%;
+    height: 45%;
 }
 
 /* ------------------------------------------------------------ header bar */
 .feed-bar {
-    /* PenMusic `.head`: 12vh bold title is the largest text on the page. */
+    /* PenMusic `.head`: 12vh bold title, the largest text on the page. */
     width: 100%;
-    height: 20vh;
+    padding: 5vh 2vh 2vh 2vh;
     flex-direction: row;
     align-items: center;
-    padding-left: 3vh;
-    padding-right: 3vh;
 }
 
 .feed-title {
@@ -205,9 +201,9 @@
 }
 
 .feed-icon {
-    width: 22px;
-    height: 22px;
-    margin-left: 14px;
+    width: 9vh;
+    height: 9vh;
+    margin-left: 5vh;
 }
 
 /* ------------------------------------------------------------ body band */
@@ -301,13 +297,14 @@
 
 /* ---- hero: the day's count, PenMusic `.mf-card` ------------------------- */
 .hero {
-    /* A full-width @surface tile that scrolls away with the list (it lives
-     * inside the scroller, not a fixed bar). Row: copy column, trailing action. */
     width: 100%;
-    margin-bottom: 2.5vh;
-    padding: 1.5vh 5vh;
-    border-radius: @r-card;
+    margin-bottom: @card-gap;
+    padding: 3vh 5vh;
+    border-radius: 6vh;
     background-color: @surface;
+    border-width: 1px;
+    border-style: solid;
+    border-color: @line;
     flex-direction: row;
     align-items: center;
     flex-shrink: 0;
@@ -322,7 +319,7 @@
 }
 
 .hero-kicker {
-    font-size: 4.6vh;
+    font-size: @font-xs;
     line-height: 6vh;
     color: @text-3;
     letter-spacing: 1px;
@@ -337,8 +334,8 @@
 }
 
 .hero-sub {
-    font-size: 5.2vh;
-    line-height: 6.4vh;
+    font-size: @fs-artist;
+    line-height: 6.6vh;
     color: @text-2;
     margin-left: 2.5vh;
 }
@@ -372,7 +369,7 @@
     padding: 0 5vh;
     flex-direction: row;
     align-items: center;
-    border-radius: @r-card;
+    border-radius: 6vh;
     background-color: @surface;
     overflow: hidden;
     flex-shrink: 0;
@@ -412,10 +409,11 @@
 }
 
 .song-title {
+    /* PenMusic `.card-title`: @fs-song bold — the biggest text in a row. */
     color: @text;
-    font-size: 7vh;
+    font-size: @fs-song;
     font-weight: bold;
-    line-height: 8vh;
+    line-height: 10vh;
     lines: 1;
     text-overflow: ellipsis;
 }
@@ -425,17 +423,16 @@
 }
 
 .song-artist {
+    /* PenMusic `.card-artist` */
     color: @text-2;
-    font-size: 4.6vh;
-    line-height: 5.4vh;
-    margin-top: 0.8vh;
+    font-size: @fs-artist;
+    line-height: 6.6vh;
+    margin-top: 1vh;
     lines: 1;
     text-overflow: ellipsis;
 }
 
 .song-order {
-    width: 12vh;
-    text-align: center;
     color: @text-3;
     font-size: 6vh;
     lines: 1;
