@@ -4,3 +4,10 @@ ui/.falcon_
 ui/dist/
 *.amr
 tmp-version-info/
+
+# native lib is built by CI from jsapi/ (never commit the .so)
+ui/libs/*.so
+jsapi/build_ci/
+jsapi/toolchains/
+jsapi/lib/
+jsapi/include/

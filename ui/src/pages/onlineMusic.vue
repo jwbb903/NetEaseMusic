@@ -171,7 +171,12 @@
                             <div class="history-chip history-chip-clear" @click="clearSearchHistory"><text class="history-chip-text history-chip-text-dim">清除记录</text></div>
                         </div>
                     </div>
-                    <div class="hot-block" v-if="hotKeywords.length">
+                    <!-- [FIXED] 1.0.85 — no v-if on this block. It was mounted
+                         AFTER first paint (hotKeywords arrives async), and the
+                         Falcon scroller's patch of a v-for inside a
+                         conditionally-mounted block rendered the label but an
+                         empty chip list. Always-mounted + data-driven instead. -->
+                    <div class="hot-block" :class="hotKeywords.length ? '' : 'hot-block-empty'">
                         <text class="hot-label">热门搜索</text>
                         <div class="hot-chips">
                             <div class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)"><text class="history-chip-text">{{ kw }}</text></div>

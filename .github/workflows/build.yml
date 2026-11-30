@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
@@ -38,6 +41,83 @@ jobs:
         working-directory: ./ui
         run: npx tsc --noEmit -p tsconfig.json
 
+      # ---------------------------------------------------------------- native lib
+      # The speaker is a single hw PCM with no dmix, so the audio bridge (device
+      # hand-over between this app and the platform `soundPlayer`) has to be
+      # compiled from jsapi/ on every build — the .so is NOT committed.
+      # Same recipe as PulseBox/.github/workflows/build-x7.yml: download the
+      # buildroot toolchain + X7 versionInfo (libcurl/libsqlite3 headers & libs)
+      # from penosext/Cloudpan, then cmake with a static libstdc++ (device
+      # libstdc++ stops at GLIBCXX_3.4.29).
+      - name: Download cross toolchain and device libraries
+        run: |
+          set -e
+          mkdir -p ./jsapi/toolchains ./tmp-version-info
+          cat > /tmp/dl.js <<'NODE'
+          const fs = require('fs');
+          const https = require('https');
+          const { URL } = require('url');
+          function download(url, output, redirects = 5) {
+            return new Promise((resolve, reject) => {
+              const target = new URL(url);
+              const transport = target.protocol === 'https:' ? https : require('http');
+              const req = transport.get(target, { headers: { 'User-Agent': 'Crush-GitHub-Actions' } }, (res) => {
+                if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+                  res.resume();
+                  if (redirects <= 0) { reject(new Error(`Too many redirects for ${url}`)); return; }
+                  download(res.headers.location, output, redirects - 1).then(resolve, reject);
+                  return;
+                }
+                if (res.statusCode !== 200) { reject(new Error(`Request failed for ${url}: ${res.statusCode}`)); return; }
+                const file = fs.createWriteStream(output);
+                res.pipe(file);
+                file.on('finish', () => file.close(resolve));
+                file.on('error', reject);
+              });
+              req.on('error', reject);
+            });
+          }
+          async function downloadWithRetry(url, output) {
+            let lastError;
+            for (let attempt = 1; attempt <= 3; attempt += 1) {
+              try { await download(url, output); return; }
+              catch (error) {
+                lastError = error;
+                console.error(`download attempt ${attempt} failed: ${error.message}`);
+                try { fs.rmSync(output, { force: true }); } catch {}
+              }
+            }
+            throw lastError;
+          }
+          (async () => {
+            await downloadWithRetry(process.env.TOOLCHAIN_URL, 'toolchain.tar.bz2');
+            await downloadWithRetry(process.env.VERSION_URL, 'versionInfo.tar.gz');
+          })().catch((error) => { console.error(error.message); process.exit(1); });
+          NODE
+          node /tmp/dl.js
+          tar -xjf toolchain.tar.bz2 -C ./jsapi/toolchains
+          tar -xf versionInfo.tar.gz -C ./tmp-version-info
+          rm -rf ./jsapi/lib ./jsapi/include
+          cp -R ./tmp-version-info/lib ./jsapi/lib
+          cp -R ./tmp-version-info/include ./jsapi/include
+          ls ./jsapi/lib | head
+        env:
+          TOOLCHAIN_URL: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
+          VERSION_URL: https://github.com/penosext/Cloudpan/releases/download/PenX7/X7versionInfo.tar.gz
+
+      - name: Build native lib (libjsapi_sixi.so)
+        run: |
+          set -e
+          export CROSS_TOOLCHAIN_PREFIX="$PWD/jsapi/toolchains/aarch64--glibc--stable-2018.11-1/bin/aarch64-buildroot-linux-gnu-"
+          ls "$CROSS_TOOLCHAIN_PREFIX"g++ >/dev/null
+          cd jsapi
+          cmake -B build_ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS='-static-libstdc++ -static-libgcc'
+          cmake --build build_ci -j"$(nproc)"
+          mkdir -p ../ui/libs
+          cp build_ci/libjsapi_sixi.so ../ui/libs/libjsapi_sixi.so
+          ls -la ../ui/libs/libjsapi_sixi.so
+          file ../ui/libs/libjsapi_sixi.so || true
+
       - name: Build AMR
         working-directory: ./ui
         run: node node_modules/aiot-vue-cli/src/cli.js build -c -q -p
@@ -52,6 +132,8 @@ jobs:
           PLAIN=$(unzip -l "$AMR" | grep -c '\.js$' || true)
           echo "plain .js files: $PLAIN"
           test "$PLAIN" -le 1
+          echo "native lib in AMR:"
+          unzip -l "$AMR" | grep -i '\.so' || true
 
       - name: Upload AMR
         uses: actions/upload-artifact@v4

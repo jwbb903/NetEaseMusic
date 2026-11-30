@@ -464,10 +464,22 @@ export async function setReleaseAudioBeforePlay(enabled: any): Promise<void> {
  * Stops both playback paths (the native bridge and `$falcon.soundPlayer`) and waits
  * briefly for the sink to reach NULL. Never kills anything: see `RELEASE_AUDIO_KEY`. */
 export async function releaseAudioDevice(): Promise<void> {
+    // [FIXED] 1.0.85 — explicit device hand-over with the native bridge.
+    // Before: stopAudio() + soundPlayer.stop() + a FIXED 80 ms sleep, then
+    // open our sink. The speaker is one hw PCM with no dmix, so if the
+    // platform sink was still PREPARED after those 80 ms we opened onto EBUSY
+    // (every pipeline attempt failing with "state change failed"). The
+    // native release now polls the kernel's PCM status until it is really
+    // closed, and whatever state it ends in is logged — that is the fact that
+    // was missing whenever the system player refused to play after us.
+    let pcmState = '';
     try {
         const bridge = (sixi as any).AudioBridge;
         if (bridge && typeof bridge.stopAudio === 'function') {
             bridge.stopAudio();
+        }
+        if (bridge && typeof bridge.releaseAudioDevice === 'function') {
+            pcmState = String(bridge.releaseAudioDevice() || '');
         }
     } catch (_) { /* no bridge */ }
     try {
@@ -477,6 +489,31 @@ export async function releaseAudioDevice(): Promise<void> {
         }
     } catch (_) { /* no platform player */ }
     await new Promise<void>((resolve) => setTimeout(resolve, 80));
+    // The platform player's stop is asynchronous and may have re-opened the
+    // device in the meantime; take a second native reading so the log reflects
+    // the final owner of the PCM, not an intermediate one.
+    try {
+        const bridge = (sixi as any).AudioBridge;
+        if (bridge && typeof bridge.getAudioDeviceState === 'function') {
+            pcmState = String(bridge.getAudioDeviceState() || pcmState);
+        }
+    } catch (_) { /* no bridge */ }
+    if (pcmState) {
+        mpLog('[MP] audio device released, pcm state =', pcmState);
+    }
+}
+
+/** Wait for the speaker PCM to be free before we open our own sink. */
+export async function acquireAudioDevice(): Promise<string> {
+    try {
+        const bridge = (sixi as any).AudioBridge;
+        if (bridge && typeof bridge.acquireAudioDevice === 'function') {
+            const state = String(bridge.acquireAudioDevice() || '');
+            mpLog('[MP] audio device acquire, pcm state =', state);
+            return state;
+        }
+    } catch (_) { /* no bridge */ }
+    return '';
 }
 
 /** Which PIDs hold an ALSA PCM device — diagnostics for a stuck sink. */
@@ -2081,6 +2118,10 @@ class MusicPlayerService {
         if (_releaseAudioBeforePlay) {
             await releaseAudioDevice();
         }
+        // [FIXED] 1.0.85 — make sure the kernel really reports the PCM free
+        // before the platform player opens its sink (it opens asynchronously
+        // and used to race the still-releasing previous owner).
+        await acquireAudioDevice();
         // A parked codec route decodes into silence; fix it before every start.
         await ensureSpeakerRoute();
         if (player && typeof player.play === 'function') {

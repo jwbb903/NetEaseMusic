@@ -731,6 +731,14 @@
     margin-bottom: 1vh;
 }
 
+/* Empty state collapses to nothing (block is always mounted, see onlineMusic.vue). */
+.hot-block-empty {
+    height: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    overflow: hidden;
+}
+
 .hot-label {
     font-size: @font-sm;
     color: @text-3;
