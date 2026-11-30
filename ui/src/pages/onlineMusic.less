@@ -578,83 +578,112 @@
 
 /* ---------------------------------------------------------------- search */
 .search-panel {
-    position: absolute;
-    left: 0;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    /* A tab like the others now: a column filling the content band under the
+     * shared head. It was `position:absolute; inset:0`, i.e. a full-screen
+     * takeover that hid the rail. */
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
 }
 
-.search-head {
+/* PenMusic `.mf-srcbar` (online mode), verbatim: a 10vh strip under the head
+ * holding one row of pill buttons. Our row is: the search input (a wide pill)
+ * + the three type pills. */
+.srcbar {
+    box-sizing: border-box;
+    height: 10vh;
+    margin: 0 1.6vw 1.6vh 1.6vw;
     display: flex;
-    height: 46px;
     flex-direction: row;
     align-items: center;
-    padding-left: 16px;
-    padding-right: 16px;
+    padding: 1vh 0 1vh 0;
 }
 
-.search-input {
+/* The input pill: `.mf-srcbtn` geometry, `flex:1` so it takes the spare
+ * width. PenMusic's `mfSourceStyle` idle colour is #232428. */
+.src-input {
+    box-sizing: border-box;
     flex: 1;
-    height: 34px;
-    line-height: 34px;
+    min-width: 0;
+    height: 8vh;
+    padding: 0 4vw;
+    margin-right: 2vw;
     border-radius: @r-chip;
-    background-color: @card;
-    color: @text-3;
-    font-size: @font-md;
-    padding-left: 16px;
-    padding-right: 16px;
+    background-color: #232428;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
 }
 
-.search-mode {
-    font-size: @font-md;
+.src-input-text {
     color: @text-2;
-    padding: 6px 13px;
-    margin-left: 8px;
-    border-radius: @r-chip;
-    background-color: @card;
+    font-size: @font-sm;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
+/* Type pills share `searchModeClass()`; `search-mode` is the idle state
+ * (#232428, PenMusic) and `-active` the picked one (#4fe0c4). */
+.search-mode {
+    box-sizing: border-box;
+    height: 8vh;
+    padding: 0 4vw;
+    margin-right: 2vw;
+    border-radius: @r-chip;
+    background-color: #232428;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+/* PenMusic `mfSourceStyle` picked colour: #4fe0c4. */
 .search-mode-active {
-    color: @accent-ink;
     background-color: @accent;
+    /* On the container: single-class selectors only in this CSS subset, and
+     * the inner <text> inherits font-weight. */
     font-weight: bold;
 }
 
-.search-icon {
-    width: 22px;
-    height: 22px;
-    margin-left: 12px;
+.search-mode-text {
+    color: #ffffff;
+    font-size: @font-sm;
 }
 
 .search-list {
-    position: absolute;
-    left: 0;
-    top: 46px;
-    right: 0;
-    bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
+    flex: 1;
+    width: 100%;
+    padding-left: 1.6vw;
+    padding-right: 1.6vw;
 }
 
-/* Artist results: avatar row with a hairline divider. */
+/* Artist results as PenMusic SongRows (`.card-row`): 24vh, 5vh side padding,
+ * 6vh radius — the same row the song lists use, so one search page does not
+ * switch visual language between its three tabs. */
 .row-item {
+    position: relative;
+    box-sizing: border-box;
+    height: @row-h;
+    margin-bottom: 2vh;
+    padding: 0 5vh;
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding-top: 10px;
-    padding-bottom: 10px;
-    border-bottom-width: 1px;
-    border-bottom-color: @line;
+    border-radius: 6vh;
+    background-color: @surface;
+    overflow: hidden;
 }
 
 .row-cover {
-    width: 52px;
-    height: 52px;
-    border-radius: @r-card;
-    background-color: @card;
+    width: @row-cover;
+    height: @row-cover;
+    border-radius: 3vh;
+    background-color: @card-hi;
 }
 
+/* Artists are people: round avatar (PenMusic uses the square everywhere;
+ * the round shape is the one thing that tells "artist" from "song"). */
 .row-cover-round {
     border-radius: @r-chip;
 }
@@ -663,37 +692,49 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: @card;
 }
 
 .row-cover-icon {
-    width: 24px;
-    height: 24px;
+    width: 52%;
+    height: 52%;
 }
 
 .row-meta {
-    margin-left: 14px;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin-left: 4vh;
+    margin-right: 4vh;
 }
 
 .row-title {
-    font-size: @font-lg;
     color: @text;
+    font-size: @fs-song;
+    font-weight: bold;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
 .row-desc {
-    font-size: @font-md;
-    color: @text-3;
-    margin-top: 3px;
+    color: @text-2;
+    font-size: @fs-artist;
+    margin-top: 1vh;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
+/* Keyword chips (recent + hot). PenMusic pill, idle #232428, `@fs-sm` text. */
 .hot-block {
-    margin-top: 14px;
+    margin-top: 3vh;
+    margin-bottom: 1vh;
 }
 
 .hot-label {
-    font-size: @font-md;
+    font-size: @font-sm;
     color: @text-3;
-    margin-bottom: 8px;
+    margin-bottom: 2vh;
 }
 
 /* Wrapped chip row — a horizontal scroller hid half the keywords off-screen. */
@@ -703,211 +744,250 @@
     flex-wrap: wrap;
 }
 
+.history-chip {
+    box-sizing: border-box;
+    height: 8vh;
+    padding: 0 4vw;
+    margin-right: 2vw;
+    margin-bottom: 1.6vh;
+    border-radius: @r-chip;
+    background-color: #232428;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.history-chip-text {
+    color: #ffffff;
+    font-size: @font-sm;
+}
+
 .history-scroller {
     display: flex;
-    margin-top: 14px;
+    margin-top: 3vh;
     flex-direction: row;
 }
 
-.history-chip {
-    font-size: @font-md;
-    color: @text-2;
-    background-color: @card;
-    border-radius: @r-chip;
-    padding: 7px 14px;
-    margin-right: 8px;
-}
-
 /* ------------------------------------------------------------------ mine */
-/* Scrollable page. The old `.mine-panel` was a fixed absolute box with no
- * scroller: it could not grow, so everything had to be squeezed into ~150px. */
+/* Scrollable page under the shared head. Rows are PenMusic SettingCards
+ * (`doge-setting-card`): 32vh min-height, 5.5vh/8vh padding, 8vh radius. */
 .mine-scroll {
     flex: 1;
     width: 100%;
 }
 
 .mine-inner {
-    padding-left: 16px;
-    padding-right: 16px;
-    /* No bottom bar any more: the rail is on the left, so the page only
-     * needs breathing room at the end of the list. */
-    padding-bottom: 14px;
+    padding: 0 1.6vw;
+    padding-bottom: 6vh;
 }
 
 .mine-hero {
-    display: flex;
-    /* Header 38 + 6 + 66 + 6 + 50 = 166 of the ~186px above the tab bar, which
-     * leaves the top of the menu card peeking out as a "scroll for more" cue
-     * (the previous 76/58 pair ended flush under the tab bar and read as cut). */
-    margin-top: 6px;
-    height: 66px;
-    border-radius: @r-hero;
+    box-sizing: border-box;
+    min-height: 32vh;
+    margin-top: 1vh;
+    margin-bottom: 3vh;
+    padding: 5.5vh 8vh;
+    border-radius: 8vh;
     background-color: @surface;
-    border-width: 1px;
-    border-color: @line;
+    display: flex;
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-right: 14px;
 }
 
 .mine-avatar {
-    width: 46px;
-    height: 46px;
+    width: 22vh;
+    height: 22vh;
     border-radius: @r-chip;
-    background-color: @card;
+    background-color: @card-hi;
 }
 
 .mine-hero-text {
     flex: 1;
-    margin-left: 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    margin-left: 4vh;
+    margin-right: 4vh;
 }
 
 .mine-name {
-    font-size: @font-lg;
-    font-weight: bold;
     color: @text;
+    font-size: 9vh;
+    line-height: 11.5vh;
+    font-weight: bold;
     lines: 1;
     text-overflow: ellipsis;
 }
 
 .mine-hero-sub {
-    font-size: @font-sm;
-    color: @text-3;
-    margin-top: 3px;
+    color: @text-2;
+    font-size: 5.6vh;
+    line-height: 7.2vh;
+    margin-top: 1.4vh;
     lines: 1;
     text-overflow: ellipsis;
 }
 
+/* PenMusic `.mf-srcbtn` picked state: accent pill, 8vh. */
 .mine-hero-btn {
-    font-size: @font-md;
-    color: @accent-ink;
-    background-color: @accent;
+    box-sizing: border-box;
+    height: 8vh;
+    padding: 0 4vw;
     border-radius: @r-chip;
-    padding: 7px 14px;
+    background-color: @accent;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.mine-hero-btn-text {
+    color: #ffffff;
+    font-size: @font-sm;
     font-weight: bold;
 }
 
-/* Three stat cells. Fixed widths + space-between instead of flex margins:
- * `:last-child` is not available (single-class selectors only), so a trailing
- * margin would have left the row 8px short of the card edges. */
+/* Three stat cells, each a SettingCard-sized tile. Fixed width so the three
+ * fit 100% without `:last-child` (single-class selectors only). */
 .mine-stats {
     display: flex;
-    margin-top: 6px;
     flex-direction: row;
     justify-content: space-between;
-    height: 50px;
+    margin-bottom: 3vh;
 }
 
 .mine-stat {
     display: flex;
-    width: 264px;
+    box-sizing: border-box;
+    width: 31%;
+    min-height: 32vh;
+    padding: 4vh 2vh;
+    border-radius: 8vh;
     background-color: @surface;
-    border-radius: 16px;
-    border-width: 1px;
-    border-color: @line;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
 }
 
 .mine-stat-num {
-    font-size: @font-xl;
-    font-weight: bold;
     color: @text;
+    font-size: 9vh;
+    line-height: 11.5vh;
+    font-weight: bold;
 }
 
 .mine-stat-label {
-    font-size: @font-sm;
-    color: @text-3;
-    margin-top: 2px;
+    color: @text-2;
+    font-size: 5.6vh;
+    line-height: 7.2vh;
+    margin-top: 1vh;
 }
 
+/* The menu: one SettingCard per row. */
 .mine-menu {
-    margin-top: 10px;
-    border-radius: 16px;
-    background-color: @surface;
-    border-width: 1px;
-    border-color: @line;
+    display: flex;
+    flex-direction: column;
 }
 
 .mine-row {
+    box-sizing: border-box;
+    min-height: 32vh;
+    margin-bottom: 3vh;
+    padding: 5.5vh 8vh;
+    border-radius: 8vh;
+    background-color: @surface;
     display: flex;
-    height: 46px;
     flex-direction: row;
     align-items: center;
-    padding-left: 14px;
-    padding-right: 12px;
-    border-bottom-width: 1px;
-    border-bottom-color: @line;
 }
 
 .mine-row-icon {
-    width: 20px;
-    height: 20px;
-    margin-right: 10px;
-    opacity: 0.7;
+    width: 9vh;
+    height: 9vh;
+    margin-right: 5vh;
 }
 
 .mine-row-title {
     flex: 1;
-    font-size: @font-md;
+    min-width: 0;
     color: @text;
+    font-size: 9vh;
+    line-height: 11.5vh;
+    lines: 1;
+    text-overflow: ellipsis;
 }
 
 .mine-row-sub {
-    font-size: @font-sm;
-    color: @text-3;
-    margin-right: 6px;
+    max-width: 84vh;
+    color: @text-2;
+    font-size: 6.2vh;
+    line-height: 8vh;
+    margin-right: 3vh;
+    lines: 1;
+    text-overflow: ellipsis;
+    text-align: right;
 }
 
+/* PenMusic `.doge-setting-arrow`: a 12vh › in the link colour. */
 .mine-row-go {
-    font-size: @font-md;
-    color: @text-3;
+    width: 5vh;
+    color: @accent;
+    font-size: 12vh;
+    line-height: 13vh;
+    text-align: center;
 }
 
 .bottom-gap {
-    height: 16px;
+    height: 6vh;
 }
 
 /* ------------------------------------------------------- logout confirm sheet */
-/* No native dialog on this runtime, so the confirmation is an in-page sheet:
- * a full-canvas scrim plus a 320px card. Both buttons are >= 34px tall so they
- * stay tappable on the pen's small panel. */
+/* PenMusic `.mask` + `.sheet` (base.less): the scrim is rgba(4,7,10,0.82) and
+ * the card is @surface with a 1px @line-strong border, @r-lg radius and the
+ * 8px drop shadow. `box-shadow` is downgraded by the device styler, so it is
+ * written as PenMusic writes it and simply does not draw there. */
 .modal-mask {
-    display: flex;
     position: absolute;
-    left: 0;
     top: 0;
+    left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.66);
+    width: 100%;
+    height: 100%;
+    background-color: rgba(4, 7, 10, 0.82);
+    display: flex;
     align-items: center;
     justify-content: center;
     z-index: 90;
 }
 
 .modal-card {
-    display: flex;
-    width: 320px;
-    padding: 16px 18px 14px 18px;
-    background-color: @card;
-    border-radius: @r-card;
+    box-sizing: border-box;
+    width: 80vw;
+    padding: 3vh;
+    background-color: @surface;
     border-width: 1px;
-    border-color: @line;
+    border-style: solid;
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 2.8vh;
+    display: flex;
+    flex-direction: column;
     align-items: center;
 }
 
 .modal-title {
-    font-size: @font-lg;
-    font-weight: bold;
+    font-size: 12vh;
     color: @text;
+    font-weight: bold;
 }
 
 .modal-body {
-    margin-top: 7px;
-    font-size: @font-md;
-    line-height: 17px;
+    margin-top: 1.4vh;
     color: @text-2;
+    font-size: 5.6vh;
+    line-height: 7.2vh;
     text-align: center;
     lines: 2;
 }
@@ -916,30 +996,30 @@
     display: flex;
     flex-direction: row;
     width: 100%;
-    margin-top: 14px;
+    margin-top: 3vh;
 }
 
 .modal-btn {
     display: flex;
     flex: 1;
-    height: 34px;
+    height: 8vh;
     border-radius: @r-chip;
     align-items: center;
     justify-content: center;
 }
 
 .modal-cancel {
-    background-color: @card-hi;
-    margin-right: 10px;
+    background-color: #232428;
+    margin-right: 2vw;
 }
 
 .modal-ok {
-    background-color: @brand;
+    background-color: @accent;
 }
 
 .modal-btn-text {
-    font-size: @font-md;
-    color: @text;
+    font-size: @font-sm;
+    color: #ffffff;
 }
 
 .modal-ok-text {
@@ -947,16 +1027,15 @@
     font-weight: bold;
 }
 
-/* End-of-row action inside the history scrollers. Muted so it reads as a
- * secondary affordance next to the keyword chips. */
-.history-clear {
-    margin-left: 8px;
-    padding-left: 10px;
-    padding-right: 10px;
-    line-height: 26px;
-    border-radius: @r-chip;
+/* "清除记录" chip: same pill as the keywords, outlined so it reads as the
+ * destructive one in the row. */
+.history-chip-clear {
     border-width: 1px;
-    border-color: @line;
-    font-size: @font-sm;
-    color: @text-3;
+    border-style: solid;
+    border-color: rgba(255, 255, 255, 0.18);
+    background-color: transparent;
+}
+
+.history-chip-text-dim {
+    color: @text-2;
 }

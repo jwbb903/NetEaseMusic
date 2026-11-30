@@ -462,16 +462,10 @@ export default defineComponent({
             this.searchPage = 1;
             this.searchHasMore = false;
         },
-        /** [NetEaseMusic] Leaving the search tab restores the full-width chrome of
-         *  the other tabs, so the hub tab state is the single source of truth. */
-        exitSearch() {
-            this.clearSearch();
-            this.selectTab('daily');
-        },
-        /** 0.5 result pages fit in the search band; the top bar and the bottom
-         *  navigation are both hidden there, so the list gets the whole band. */
+        /** The search tab now shares the hub chrome (rail + head), so the
+         *  body band is the same class on every tab. */
         feedBodyClass() {
-            return this.activeTab === 'search' ? 'feed-body feed-body-full' : 'feed-body';
+            return 'feed-body';
         },
         onSearchEditFinished() {
             const gm = getGlobalModule();

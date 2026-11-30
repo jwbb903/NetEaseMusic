@@ -3,7 +3,7 @@
         <!-- Side navigation rail. The bottom bar cost 44 of 233 design px (19%)
              on every screen. PenMusic's rail is icon-only (no labels, no trailing
              button) and scrolls — the 4th tile peeks out, which is the affordance. -->
-        <scroller class="rail" scroll-direction="vertical" v-if="activeTab !== 'search'">
+        <scroller class="rail" scroll-direction="vertical">
             <div class="rail-item" :class="activeTab === tab.tab ? 'rail-item-active' : ''" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
                 <image v-if="tab.tab === 'daily'" class="rail-icon" :src="require('../images/icons/music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'playlists'" class="rail-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
@@ -12,10 +12,13 @@
             </div>
         </scroller>
         <div class="main-col">
-        <div class="feed-bar" v-if="activeTab !== 'search'">
+        <div class="feed-bar">
             <!-- [NetEaseMusic] The home top bar is a feed switcher instead of a
                  static title: 每日推荐 / 推荐歌单 / 私人FM all render in the same
                  158px card band, so switching costs no extra chrome. -->
+            <!-- Search tab keeps the same head as the others (PenMusic's online
+                 mode: head-title + filler + count), so search is a tab beside
+                 the rail rather than a full-screen takeover. -->
             <div class="feed-switch" v-if="activeTab === 'daily'">
                 <text v-for="opt in feedModes" :key="opt.mode" :class="feedModeClass(opt.mode)" @click="setFeedMode(opt.mode)">{{ opt.label }}</text>
             </div>
@@ -28,7 +31,8 @@
                 <image class="now-pill-icon" :src="require('../images/icons/play.png')" resize="contain" />
                 <text class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
-            <image class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
+            <image v-if="activeTab === 'search'" class="feed-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />
+            <image v-else class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
             <image class="feed-icon" :src="require('../images/icons/refresh.png')" resize="contain" @click="refreshFeed" />
         </div>
 
@@ -140,19 +144,41 @@
                 <div class="bottom-gap"></div>
             </scroller>
 
-            <!-- 搜索：本页内联，不再跳页 -->
+            <!-- 搜索：same tab as the others. PenMusic online mode layout:
+                 head (title) → .srcbar (input pill + type pills, the
+                 `mf-srcbar` row) → results in the content band. -->
             <div class="search-panel" v-else-if="activeTab === 'search'">
-                <div class="search-head">
-                    <text class="search-input" @click="openSearchKeyboard">{{ searchKeyword || '搜索歌曲、歌手' }}</text>
-                    <!-- [NetEaseMusic] Song and artist results are different kinds of
-                         object (playable track vs. artist page), so they get an
-                         explicit switch. It sits in the head row because the
-                         content band is only ~118 px tall. -->
-                    <text :class="searchModeClass('song')" @click="setSearchMode('song')">歌曲</text>
-                    <text :class="searchModeClass('artist')" @click="setSearchMode('artist')">歌手</text>
-                    <text :class="searchModeClass('album')" @click="setSearchMode('album')">专辑</text>
-                    <image class="search-icon" :src="require('../images/icons/close.png')" resize="contain" @click="exitSearch" />
+                <div class="srcbar">
+                    <!-- PenMusic `mf-srcbtn` shape: a flex pill <div> wrapping a
+                         <text>, because a <text> cannot be a flex container and
+                         the pill's label must be centred both ways. -->
+                    <div class="src-input" @click="openSearchKeyboard">
+                        <text class="src-input-text">{{ searchKeyword || '搜索歌曲、歌手、专辑' }}</text>
+                    </div>
+                    <div :class="searchModeClass('song')" @click="setSearchMode('song')"><text class="search-mode-text">歌曲</text></div>
+                    <div :class="searchModeClass('artist')" @click="setSearchMode('artist')"><text class="search-mode-text">歌手</text></div>
+                    <div :class="searchModeClass('album')" @click="setSearchMode('album')"><text class="search-mode-text">专辑</text></div>
                 </div>
+                <!-- Idle (no keyword yet): one list of recent + hot keywords.
+                     PenMusic shows the same thing for an empty filter — a single
+                     column, nothing else. Each chip is tappable, so a search
+                     needs no keyboard. -->
+                <scroller class="search-list" scroll-direction="vertical" v-if="!searchKeyword">
+                    <div class="hot-block" v-if="searchHistory.length">
+                        <text class="hot-label">最近搜索</text>
+                        <div class="hot-chips">
+                            <div class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)"><text class="history-chip-text">{{ kw }}</text></div>
+                            <div class="history-chip history-chip-clear" @click="clearSearchHistory"><text class="history-chip-text history-chip-text-dim">清除记录</text></div>
+                        </div>
+                    </div>
+                    <div class="hot-block" v-if="hotKeywords.length">
+                        <text class="hot-label">热门搜索</text>
+                        <div class="hot-chips">
+                            <div class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)"><text class="history-chip-text">{{ kw }}</text></div>
+                        </div>
+                    </div>
+                    <div class="bottom-gap"></div>
+                </scroller>
                 <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
                     <!-- [UI] Hint and history come FIRST. They used to sit after the
                          result rows, i.e. past the fold on an empty search, so the
@@ -162,18 +188,6 @@
                     <div class="search-hint" v-if="searchKeyword && searchSongs.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌曲' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试，或点上方历史记录</text>
-                    </div>
-                    <!-- Recent keywords: tappable so a repeat search needs no keyboard. -->
-                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
-                        <text class="history-chip" v-for="kw in searchHistory" :key="'hs' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
-                    </scroller>
-                    <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
-                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
-                        <text class="hot-label">热门搜索</text>
-                        <div class="hot-chips">
-                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        </div>
                     </div>
                     <!-- Home-feed style card grid: rows of 6, page scrolls down. -->
                     <div class="song-row" v-for="(row, rowIndex) in searchSongRows()" :key="'sr' + rowIndex">
@@ -194,17 +208,6 @@
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌手' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
                     </div>
-                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
-                        <text class="history-chip" v-for="kw in searchHistory" :key="'ha' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
-                    </scroller>
-                    <!-- 热门搜索: tappable chips, so a search needs no keyboard. -->
-                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
-                        <text class="hot-label">热门搜索</text>
-                        <div class="hot-chips">
-                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hot' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        </div>
-                    </div>
                     <div class="row-item" v-for="artist in searchArtists" :key="'a' + artist.id" @click="openArtistPage(artist)">
                         <image v-if="artist.picUrl" class="row-cover row-cover-round" :src="artist.picUrl" resize="cover" />
                         <div v-else class="row-cover-empty row-cover-round">
@@ -224,16 +227,6 @@
                     <div class="search-hint" v-if="searchKeyword && searchAlbumList.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到专辑' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
-                    </div>
-                    <scroller class="history-scroller" scroll-direction="horizontal" v-if="!searchKeyword && searchHistory.length">
-                        <text class="history-chip" v-for="kw in searchHistory" :key="'hq' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        <text class="history-clear" @click="clearSearchHistory">清除记录</text>
-                    </scroller>
-                    <div class="hot-block" v-if="!searchKeyword && hotKeywords.length">
-                        <text class="hot-label">热门搜索</text>
-                        <div class="hot-chips">
-                            <text class="history-chip" v-for="kw in hotKeywords" :key="'hota' + kw" @click="pickHistory(kw)">{{ kw }}</text>
-                        </div>
                     </div>
                     <div class="song-row" v-for="(row, rowIndex) in searchAlbumRows()" :key="'al' + rowIndex">
                         <div class="song-cell" v-for="album in row" :key="'al' + album.id" @click="openAlbumPage(album)">
@@ -261,7 +254,7 @@
                             <text class="mine-name">{{ userDisplayName }}</text>
                             <text class="mine-hero-sub">{{ accountMeta }}</text>
                         </div>
-                        <text class="mine-hero-btn" @click="openLoginPage">{{ isLoggedIn ? '账号' : '登录' }}</text>
+                        <div class="mine-hero-btn" @click="openLoginPage"><text class="mine-hero-btn-text">{{ isLoggedIn ? '账号' : '登录' }}</text></div>
                     </div>
 
                     <div class="mine-stats">
