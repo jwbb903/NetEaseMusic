@@ -794,8 +794,23 @@ class MusicPlayerService {
         return audioBridgeInstance || null;
     }
 
-    /** [RECOVERED] getter (`define_method ...,1`), used by the background queue. */
+    /** [RECOVERED] getter (`define_method ...,1`), used by the background queue.
+     *
+     *  [FIXED 1.0.90] FORCED OFF. Once the native bridge exposes
+     *  appendNextTrack/setAutoAdvanceArmed this returns true and the
+     *  refreshBackgroundQueue <-> reconcileBackgroundAdvance pair runs away in
+     *  a loop (each side calls the other; every adoption does
+     *  updateState(isPlaying=true) + startProgressTimer), which overrides pause()
+     *  within seconds — the UI flips back to "playing" and music never stops.
+     *  The in-app JS progress timer already auto-advances the playlist, so the
+     *  native queue adds nothing we need; re-enable only after the native
+     *  getAutoAdvanceArmed/count semantics are audited against the original
+     *  bytecode. */
     private get backgroundQueueAvailable(): boolean {
+        return false;
+    }
+
+    private get backgroundQueueAvailableNative(): boolean {
         const bridge = this.audioBridge;
         return !!bridge
             && typeof bridge.appendNextTrack === 'function'
