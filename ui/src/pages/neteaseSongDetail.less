@@ -6,6 +6,16 @@
  * NetEase red only on the single primary action.
  */
 
+// ---------------------------------------------------------------- font tokens
+// Same values as styles/common.less (vh, PenMusic roles). Declared here rather
+// than imported so this page stays independently retunable.
+@font-xs:  4.4vh;
+@font-sm:  5.2vh;
+@font-md:  6vh;
+@font-lg:  7vh;
+@font-xl:  8vh;
+@font-xxl: 9vh;
+
 @bg: #0a0a0c;
 @surface: #131316;
 @card: #1a1a1e;
@@ -45,7 +55,7 @@
 }
 
 .status-text {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-3;
 }
 
@@ -78,7 +88,7 @@
 }
 
 .detail-name {
-    font-size: 20px;
+    font-size: @font-xxl;
     font-weight: bold;
     color: @text;
     lines: 2;
@@ -86,7 +96,7 @@
 }
 
 .detail-line {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-3;
     margin-top: 5px;
     lines: 1;
@@ -106,7 +116,7 @@
 }
 
 .artist-row-label {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-3;
     margin-right: 6px;
 }
@@ -130,19 +140,19 @@
 }
 
 .artist-chip-name {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-2;
 }
 
 .artist-chip-more {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-3;
     margin-top: 4px;
 }
 
 /* --------------------------------------------------------------- section */
 .section-title {
-    font-size: 13px;
+    font-size: @font-md;
     font-weight: bold;
     color: @text;
     letter-spacing: 0.5px;
@@ -156,7 +166,7 @@
 }
 
 .stat-item {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-2;
     background-color: @card;
     border-radius: @r-chip;
@@ -174,7 +184,7 @@
 }
 
 .meta-item {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-2;
     background-color: @card;
     border-radius: @r-chip;
@@ -194,7 +204,7 @@
 }
 
 .action-btn {
-    font-size: 12px;
+    font-size: @font-sm;
     text-align: center;
     border-radius: @r-chip;
     padding: 7px 0;
@@ -232,7 +242,7 @@
 }
 
 .comment-total {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @text-3;
 }
 
@@ -262,12 +272,12 @@
 }
 
 .comment-user {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text;
 }
 
 .comment-like {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-3;
 }
 
@@ -276,7 +286,7 @@
 }
 
 .comment-content {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text-2;
     line-height: 19px;
     margin-top: 4px;
@@ -291,13 +301,13 @@
 }
 
 .comment-time {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-3;
     margin-right: 12px;
 }
 
 .comment-floor {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-3;
 }
 
@@ -307,7 +317,7 @@
 }
 
 .load-more-text {
-    font-size: 12px;
+    font-size: @font-sm;
     color: @accent;
 }
 
@@ -337,7 +347,7 @@
 }
 
 .modal-title {
-    font-size: 15px;
+    font-size: @font-lg;
     font-weight: bold;
     color: @text;
     margin-bottom: 10px;
@@ -357,17 +367,17 @@
 }
 
 .quality-label {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text;
 }
 
 .quality-size {
-    font-size: 11px;
+    font-size: @font-sm;
     color: @text-3;
 }
 
 .modal-close {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text-2;
     text-align: center;
     margin-top: 12px;

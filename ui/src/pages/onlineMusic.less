@@ -10,6 +10,16 @@
  */
 
 // ---------------------------------------------------------------- palette (PenMusic)
+// ---------------------------------------------------------------- font tokens
+// Same values as styles/common.less (vh, PenMusic roles). Declared here rather
+// than imported so this page stays independently retunable.
+@font-xs:  4.4vh;
+@font-sm:  5.2vh;
+@font-md:  6vh;
+@font-lg:  7vh;
+@font-xl:  8vh;
+@font-xxl: 9vh;
+
 @bg: #0f0f11;                       // page canvas
 @surface: #1a1b1f;                  // cards, rail buttons, floating bar
 @card: #1a1b1f;
@@ -444,7 +454,7 @@
 }
 
 .search-hint-title {
-    font-size: 15px;
+    font-size: @font-lg;
     font-weight: bold;
     color: @text;
 }
@@ -458,7 +468,7 @@
 }
 
 .feed-empty {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text-3;
     margin-top: 24px;
     margin-left: 4px;
@@ -554,13 +564,13 @@
     border-radius: @r-chip;
     background-color: @card;
     color: @text-3;
-    font-size: 13px;
+    font-size: @font-md;
     padding-left: 16px;
     padding-right: 16px;
 }
 
 .search-mode {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text-2;
     padding: 6px 13px;
     margin-left: 8px;
@@ -627,7 +637,7 @@
 }
 
 .row-title {
-    font-size: 15px;
+    font-size: @font-lg;
     color: @text;
 }
 
@@ -712,7 +722,7 @@
 }
 
 .mine-name {
-    font-size: 15px;
+    font-size: @font-lg;
     font-weight: bold;
     color: @text;
     lines: 1;
@@ -757,7 +767,7 @@
 }
 
 .mine-stat-num {
-    font-size: 17px;
+    font-size: @font-xl;
     font-weight: bold;
     color: @text;
 }
@@ -795,7 +805,7 @@
 
 .mine-row-title {
     flex: 1;
-    font-size: 13px;
+    font-size: @font-md;
     color: @text;
 }
 
@@ -806,7 +816,7 @@
 }
 
 .mine-row-go {
-    font-size: 14px;
+    font-size: @font-md;
     color: @text-3;
 }
 
@@ -841,7 +851,7 @@
 }
 
 .modal-title {
-    font-size: 15px;
+    font-size: @font-lg;
     font-weight: bold;
     color: @text;
 }
@@ -880,7 +890,7 @@
 }
 
 .modal-btn-text {
-    font-size: 13px;
+    font-size: @font-md;
     color: @text;
 }
 
