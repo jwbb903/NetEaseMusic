@@ -321,7 +321,9 @@ std::string AudioBridge::readSpeakerPcmState() const {
     }
     char line[256];
     std::string result = "unknown";
+    bool haveContent = false;
     while (std::fgets(line, sizeof(line), f)) {
+        haveContent = true;
         if (std::strncmp(line, "state:", 6) == 0) {
             const char* p = line + 6;
             while (*p == ' ') {
@@ -335,6 +337,13 @@ std::string AudioBridge::readSpeakerPcmState() const {
         }
     }
     std::fclose(f);
+    // This firmware's kernel prints the idle state as a bare `closed` line —
+    // no `state:` prefix at all (the prefix only appears once the PCM has been
+    // opened). Treat prefixless content as closed, the one state that means
+    // "free to open"; that is the only fact the wait loops act on.
+    if (haveContent && result == "unknown" && std::strstr(line, "closed") != nullptr) {
+        return "closed";
+    }
     return result;
 }
 
