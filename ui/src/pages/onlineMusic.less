@@ -40,14 +40,14 @@
 @card-gap: 3.5vh;                   // PenMusic: gap between cards (~8px)
 @fs-song: 8.5vh;                    // PenMusic song title (~20px)
 @fs-artist: 5.6vh;                  // PenMusic artist in a row (~13px)
-@font-md: 6vh;                    // body text (~14px)
-@font-sm: 5.2vh;                  // secondary text (~12px)
-@rail-btn: 22vh;                     // square rail button (~35px); 4 nav tiles + the play tile must fit 100vh, so smaller than PenMusic's 22vh
-@rail-gap: 7vh;                    // gap between rail buttons (~8px)
-@row-h: 24vh;                        // song row height (~40px); the hero + bar leave ~120px, so rows must fit 3 per screen
-@row-cover: 17vh;                   // cover in a song row (~30px), inside the 17vh row
-@head-title: 12vh;                   // page title (~28px) — the biggest text on screen
-@float-h: 21vh;                      // floating now-playing bar (~49px)
+@rail-btn: 22vh;                     // PenMusic NavRail tile, verbatim (~51px square)
+@rail-gap: 7vh;                      // PenMusic gap between tiles (~16px)
+@rail-pad: 1.5vw;                    // PenMusic rail left margin
+@rail-top: 6.5vh;                    // PenMusic rail top margin
+@row-h: 24vh;                        // PenMusic SongRow height (~56px)
+@row-cover: 17vh;                   // PenMusic cover in a song row (~40px)
+@head-title: 12vh;                   // PenMusic page title (~28px) — the biggest text on screen
+@float-h: 21vh;                      // PenMusic floating now-playing bar (~49px)
 
 /* Root must have an explicit height: `position:absolute; inset:0` does NOT
  * stretch to the viewport on the device runtime (it collapsed to a
@@ -68,27 +68,37 @@
  * single column; keeping a column here means the child panels keep their
  * `flex: 1` sizing and only this wrapper cares about the rail. */
 .main-col {
+    /* PenMusic `.main`: the column beside the rail. `padding-right: 5vh`
+     * is what keeps the list's last column clear of the screen edge. */
+    position: relative;
     flex: 1;
     display: flex;
     flex-direction: column;
+    padding-right: 5vh;
 }
 
 /* ---------------------------------------------------------- side nav rail */
 .rail {
-    /* PenMusic NavRail, verbatim: a 22vh-wide column of 22vh square tiles 7vh
-     * apart, with NO text labels (labels are what made our tiles overflow the
-     * screen). The column scrolls, so more tiles than fit simply peek out. */
+    /* PenMusic NavRail, verbatim: a 22vh-wide, 100vh-tall scroller of 22vh
+     * square tiles 7vh apart, no text labels. Its own scroll, independent of
+     * the list. 6.5 + 22 + 7 + 22 + 7 + 22 = 86.5vh, so exactly three tiles fill
+     * the screen and the fourth peeks out — that is the intended look. */
     width: @rail-btn;
     height: 100%;
+    margin-left: @rail-pad;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-top: 3vh;
+    padding-top: @rail-top;
+    padding-bottom: @rail-gap;
     background-color: @bg;
 }
 
 .rail-item {
-    /* IconButton `doge`: a 22vh @surface square, radius 7vh, icon at 45%. */
+    display: flex;
+    /* PenMusic IconButton (doge): 22vh square, radius 7vh, #1a1b1f, icon at
+     * 45%. The icon is centred by the flex container alone — nothing else is
+     * in the tile, so nothing can push it off centre. */
     width: @rail-btn;
     height: @rail-btn;
     margin-bottom: @rail-gap;
@@ -99,18 +109,10 @@
     flex-shrink: 0;
 }
 
-.rail-dot {
-    width: 3px;
-    height: 14px;
-    border-radius: @r-chip;
-    background-color: transparent;
-    /* The marker sits on the rail's inner edge: the active tab is legible by
-     * colour alone, and the pill shows it when the icon is monochrome. */
-    margin-bottom: 4px;
-}
-
-.rail-dot-on {
-    background-color: @accent;
+/* PenMusic `on` state: the active destination is a #0c3a34 (accent-deep)
+ * tile. No marker bar — the teal strip is gone, per the user. */
+.rail-item-active {
+    background-color: @accent-deep;
 }
 
 .rail-icon {
@@ -118,40 +120,34 @@
     height: 45%;
 }
 
-.rail-label {
-    /* No labels in PenMusic's rail; keep the node (template emits it) but hide. */
-    height: 0;
-    width: 0;
-    overflow: hidden;
-}
-
-.rail-label-active {
-    color: @accent;
-    font-weight: bold;
-}
-
 /* Now-playing shortcut at the foot of the rail. */
 /* ------------------------------------------------------------ header bar */
 .feed-bar {
-    /* PenMusic `.head`: 12vh bold title, the largest text on the page. */
+    /* PenMusic `.head` (layout.less), verbatim: `display:flex` + row +
+     * `align-items:center`, padding 5vh 2vh 2vh. The `display:flex` is the
+     * load-bearing line — without it the runtime stacks the children and
+     * ignores `align-items`, which is why the title / chips / icons sat on
+     * different baselines. */
+    box-sizing: border-box;
     width: 100%;
     padding: 5vh 2vh 2vh 2vh;
+    display: flex;
     flex-direction: row;
     align-items: center;
 }
 
 .feed-title {
-    /* PenMusic `.head-title`: 12vh bold — the biggest text on screen, so the
-     * page tells you where you are from across the room. */
+    /* PenMusic `.head-title`: 12vh bold — the biggest text on screen. */
     font-size: @head-title;
-    font-weight: bold;
     color: @text;
+    font-weight: bold;
     lines: 1;
     text-overflow: ellipsis;
 }
 
-/* Segmented switch: pills, active one lifts out of the row. */
+/* Segmented switch: PenMusic `@r-pill` chips, all in one centred flex row. */
 .feed-switch {
+    display: flex;
     flex-direction: row;
     align-items: center;
 }
@@ -186,13 +182,17 @@
  * @surface fill). The only player entry on the hub now that the rail has no
  * trailing play tile. */
 .now-pill {
+    /* PenMusic `.mf-srcbtn`, verbatim: 8vh pill, flex row, centred. */
+    box-sizing: border-box;
     height: 8vh;
     padding: 0 3vh;
     margin-left: 3vh;
     border-radius: @r-chip;
     background-color: @surface;
+    display: flex;
     flex-direction: row;
     align-items: center;
+    justify-content: center;
     max-width: 32vw;
 }
 .now-pill-icon {
@@ -212,6 +212,9 @@
     width: 9vh;
     height: 9vh;
     margin-left: 4vh;
+    /* Same vertical centre as the title and chips: the head is a flex row,
+     * so the icons line up with the text's optical middle instead of its box. */
+    align-self: center;
 }
 
 /* ------------------------------------------------------------ body band */
@@ -234,6 +237,7 @@
  * cover is 40vh square so two lines of 8.5vh / 5.6vh text fit under it in the
  * band. */
 .tile-scroller {
+    display: flex;
     flex: 1;
     width: 100%;
     padding-left: 3vh;
@@ -261,6 +265,7 @@
 }
 
 .tile-cover-empty {
+    display: flex;
     align-items: center;
     justify-content: center;
 }
@@ -305,6 +310,7 @@
 
 /* ---- hero: the day's count, PenMusic `.mf-card` ------------------------- */
 .hero {
+    display: flex;
     width: 100%;
     margin-bottom: @card-gap;
     padding: 3vh 5vh;
@@ -349,6 +355,7 @@
 }
 
 .hero-cta {
+    display: flex;
     /* Trailing action, in flow: `margin-left: auto` pins it to the right edge
      * of the row without absolute positioning (which the runtime laid out
      * in-flow, growing it to the card's full height). */
@@ -371,10 +378,16 @@
 
 /* ---- PenMusic SongRow -------------------------------------------------- */
 .srow {
+    /* PenMusic SongRow `.card-row`, verbatim: 24vh tall, `padding: 0 5vh`,
+     * `display:flex` + row + `align-items:center`, radius 6vh. The
+     * `display:flex` was missing, so cover / text / order stacked instead of
+     * forming one centred line. */
     position: relative;
+    box-sizing: border-box;
     height: @row-h;
     margin-bottom: 2vh;
     padding: 0 5vh;
+    display: flex;
     flex-direction: row;
     align-items: center;
     border-radius: 6vh;
@@ -400,6 +413,7 @@
 }
 
 .song-cover-empty {
+    display: flex;
     align-items: center;
     justify-content: center;
 }
@@ -410,18 +424,23 @@
 }
 
 .song-copy {
+    /* PenMusic `.song-copy`: `flex:1; min-width:0; margin: 0 4vh`. */
     flex: 1;
     min-width: 0;
     margin-left: 4vh;
     margin-right: 4vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
 }
 
 .song-title {
-    /* PenMusic `.card-title`: @fs-song bold — the biggest text in a row. */
+    /* PenMusic `.card-title`: @fs-song bold. No line-height override — the
+     * row centres this block with `align-items:center`, and a forced
+     * line-height is what used to push the title off the cover's centre. */
     color: @text;
     font-size: @fs-song;
     font-weight: bold;
-    line-height: 10vh;
     lines: 1;
     text-overflow: ellipsis;
 }
@@ -431,19 +450,25 @@
 }
 
 .song-artist {
-    /* PenMusic `.card-artist` */
+    /* PenMusic `.card-artist`: 5.6vh, 1vh below the title, no line-height. */
     color: @text-2;
     font-size: @fs-artist;
-    line-height: 6.6vh;
     margin-top: 1vh;
     lines: 1;
     text-overflow: ellipsis;
 }
 
+/* PenMusic `.card-lead`: a fixed 12vh column, centred both ways, so the
+ * order number never wobbles between 1- and 2-digit tracks. */
 .song-order {
+    display: flex;
+    width: 12vh;
+    align-items: center;
+    justify-content: center;
     color: @text-3;
     font-size: 6vh;
     lines: 1;
+    text-align: center;
 }
 
 .song-order-current {
@@ -452,6 +477,7 @@
 
 /* Empty / loading state for the search tab. */
 .search-hint {
+    display: flex;
     margin: 24px 0 0 0;
     padding: 22px 18px;
     background-color: @surface;
@@ -500,6 +526,7 @@
 
 /* Grid rows: 6 cells across the 840px canvas. */
 .song-row {
+    display: flex;
     flex-direction: row;
     margin-bottom: 6px;
     flex-shrink: 0;
@@ -519,6 +546,7 @@
 }
 
 .song-cell-cover-empty {
+    display: flex;
     width: 80px;
     height: 80px;
     border-radius: @r-card;
@@ -558,6 +586,7 @@
 }
 
 .search-head {
+    display: flex;
     height: 46px;
     flex-direction: row;
     align-items: center;
@@ -610,6 +639,7 @@
 
 /* Artist results: avatar row with a hairline divider. */
 .row-item {
+    display: flex;
     flex-direction: row;
     align-items: center;
     padding-top: 10px;
@@ -630,6 +660,7 @@
 }
 
 .row-cover-empty {
+    display: flex;
     align-items: center;
     justify-content: center;
     background-color: @card;
@@ -667,11 +698,13 @@
 
 /* Wrapped chip row — a horizontal scroller hid half the keywords off-screen. */
 .hot-chips {
+    display: flex;
     flex-direction: row;
     flex-wrap: wrap;
 }
 
 .history-scroller {
+    display: flex;
     margin-top: 14px;
     flex-direction: row;
 }
@@ -702,6 +735,7 @@
 }
 
 .mine-hero {
+    display: flex;
     /* Header 38 + 6 + 66 + 6 + 50 = 166 of the ~186px above the tab bar, which
      * leaves the top of the menu card peeking out as a "scroll for more" cue
      * (the previous 76/58 pair ended flush under the tab bar and read as cut). */
@@ -758,6 +792,7 @@
  * `:last-child` is not available (single-class selectors only), so a trailing
  * margin would have left the row 8px short of the card edges. */
 .mine-stats {
+    display: flex;
     margin-top: 6px;
     flex-direction: row;
     justify-content: space-between;
@@ -765,6 +800,7 @@
 }
 
 .mine-stat {
+    display: flex;
     width: 264px;
     background-color: @surface;
     border-radius: 16px;
@@ -795,6 +831,7 @@
 }
 
 .mine-row {
+    display: flex;
     height: 46px;
     flex-direction: row;
     align-items: center;
@@ -837,6 +874,7 @@
  * a full-canvas scrim plus a 320px card. Both buttons are >= 34px tall so they
  * stay tappable on the pen's small panel. */
 .modal-mask {
+    display: flex;
     position: absolute;
     left: 0;
     top: 0;
@@ -849,6 +887,7 @@
 }
 
 .modal-card {
+    display: flex;
     width: 320px;
     padding: 16px 18px 14px 18px;
     background-color: @card;
@@ -881,6 +920,7 @@
 }
 
 .modal-btn {
+    display: flex;
     flex: 1;
     height: 34px;
     border-radius: @r-chip;

@@ -4,13 +4,11 @@
              on every screen. PenMusic's rail is icon-only (no labels, no trailing
              button) and scrolls — the 4th tile peeks out, which is the affordance. -->
         <scroller class="rail" scroll-direction="vertical" v-if="activeTab !== 'search'">
-            <div class="rail-item" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
-                <div class="rail-dot" :class="activeTab === tab.tab ? 'rail-dot-on' : ''"></div>
+            <div class="rail-item" :class="activeTab === tab.tab ? 'rail-item-active' : ''" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
                 <image v-if="tab.tab === 'daily'" class="rail-icon" :src="require('../images/icons/music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'playlists'" class="rail-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'search'" class="rail-icon" :src="require('../images/icons/search.png')" resize="contain" />
                 <image v-else class="rail-icon" :src="require('../images/icons/account_circle.png')" resize="contain" />
-                <text class="rail-label" :class="activeTab === tab.tab ? 'rail-label-active' : ''">{{ tab.label }}</text>
             </div>
         </scroller>
         <div class="main-col">

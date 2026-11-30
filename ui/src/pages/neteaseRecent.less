@@ -30,6 +30,7 @@
 /* ---------------------------------------------------------------- top bar
  * PenMusic `.head`: 12vh bold title — the largest text on the page. */
 .page-bar {
+    display: flex;
     height: 20vh;
     flex-direction: row;
     align-items: center;
@@ -59,6 +60,7 @@
 }
 
 .status-box {
+    display: flex;
     padding-top: 6vh;
     padding-left: 5vh;
     padding-right: 5vh;
@@ -97,6 +99,7 @@
 
 /* ---- PenMusic SongRow (identical to the hub's) ------------------------- */
 .srow {
+    display: flex;
     position: relative;
     height: @row-h;
     margin-bottom: 2vh;
@@ -123,6 +126,7 @@
 }
 
 .song-cover-empty {
+    display: flex;
     align-items: center;
     justify-content: center;
 }
@@ -163,6 +167,7 @@
 
 /* The trailing slot: "when", stacked over the play count when there is one. */
 .song-lead {
+    display: flex;
     width: 16vh;
     align-items: flex-end;
 }

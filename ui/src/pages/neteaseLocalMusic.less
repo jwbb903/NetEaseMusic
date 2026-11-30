@@ -26,6 +26,7 @@
 /* ---------------------------------------------------------------- top bar */
 /* One 34px row: the 234px band cannot afford a title block plus a tab bar. */
 .page-bar {
+    display: flex;
     height: 34px;
     flex-direction: row;
     align-items: center;
@@ -64,6 +65,7 @@
 
 /* ---------------------------------------------------------------- content */
 .main-scroller {
+    display: flex;
     flex: 1;
     padding-left: 16px;
     padding-right: 16px;
@@ -73,6 +75,7 @@
 }
 
 .status-box {
+    display: flex;
     padding: 18px 0;
     align-items: center;
 }
@@ -83,6 +86,7 @@
 }
 
 .grid-row {
+    display: flex;
     flex-direction: row;
     flex-wrap: wrap;
     padding-top: 10px;
@@ -95,6 +99,7 @@
 }
 
 .grid-cover-empty {
+    display: flex;
     width: 128px;
     height: 92px;
     border-radius: @r-card;
@@ -126,6 +131,7 @@
 }
 
 .empty-card {
+    display: flex;
     margin-top: 24px;
     padding: 20px 16px;
     background-color: @surface;
@@ -156,6 +162,7 @@
 /* Looks like an input but is a tap target: the keyboard comes from
    startTextEdit, so no <input> element is involved. */
 .search-bar {
+    display: flex;
     height: 36px;
     flex-direction: row;
     align-items: center;
@@ -181,6 +188,7 @@
 
 /* Group index (歌曲 / 歌手 / 专辑). */
 .group-tabs {
+    display: flex;
     flex-direction: row;
     align-items: center;
     margin-bottom: 8px;
@@ -202,6 +210,7 @@
 }
 
 .group-row {
+    display: flex;
     height: 56px;
     flex-direction: row;
     align-items: center;
@@ -216,6 +225,7 @@
 }
 
 .group-cover-fallback {
+    display: flex;
     align-items: center;
     justify-content: center;
 }
@@ -251,6 +261,7 @@
 
 /* ----------------------------------------------------------- track rows */
 .local-row {
+    display: flex;
     height: 64px;
     flex-direction: row;
     align-items: center;
@@ -323,6 +334,7 @@
 
 /* Kept in sync with the dialogs on the other pages (onlineMusic.less:689). */
 .modal-mask {
+    display: flex;
     position: absolute;
     left: 0;
     top: 0;
@@ -335,6 +347,7 @@
 }
 
 .modal-card {
+    display: flex;
     width: 320px;
     padding: 16px 18px 14px 18px;
     background-color: @card;
@@ -367,6 +380,7 @@
 }
 
 .modal-btn {
+    display: flex;
     flex: 1;
     height: 34px;
     border-radius: @r-chip;
