@@ -201,7 +201,10 @@ export const LYRIC_TIME_OFFSET = 0.2;
 // module-level background-playback flag (bytecode `v`, init !0 === true)
 // ---------------------------------------------------------------------------
 
-let _backgroundPlaybackEnabled = true;
+// [FIXED 1.0.87] Default OFF: the speaker is a single hw PCM with no mixer, so
+// a backgrounded pipeline blocks the system music player — its one open attempt
+// fails with EBUSY and it never retries. Users can still opt in via settings.
+let _backgroundPlaybackEnabled = false;
 let _releaseAudioBeforePlay = true;
 // 蓝牙音频标志：非 default 设备时优先使用 AudioBridge (bytecode `M`, init false)
 let _preferAudioBridge = false;
@@ -2595,6 +2598,27 @@ class MusicPlayerService {
 
     pause() {
         try {
+            // [FIXED 1.0.87] A PAUSED gstreamer pipeline keeps the hw PCM open,
+            // and the system music player opens that device exactly once — on
+            // EBUSY it gives up for good (SoundPlayer.log: "Audio open error:
+            // Device or resource busy" / "YAudioOutputPrivate::run
+            // openOutputDevice faild"). So when the bridge is the audible
+            // engine, pausing must CLOSE the pipeline and hand the device back,
+            // not park it. resume() replays and seeks back through
+            // `pendingSeekAfterPlay`. The daemon path keeps native pause
+            // semantics — the home-screen media widget shares that player, so
+            // pausing there is already conflict-free.
+            if (this.audioBridge
+                && typeof this.audioBridge.isPlaying === 'function'
+                && this.audioBridge.isPlaying()) {
+                this.pendingSeekAfterPlay = Math.max(0, this.state.position || 0);
+                this.audioBridge.stopAudio();
+                void releaseAudioDevice();
+                this.playbackPrepared = false;
+                this.updateState({ isPlaying: false });
+                this.stopProgressTimer();
+                return;
+            }
             const player = this.soundPlayer;
             if (player && typeof player.pause === 'function') {
                 player.pause();
@@ -2617,6 +2641,9 @@ class MusicPlayerService {
             return false;
         }
         if (!this.playbackPrepared) {
+            // [FIXED 1.0.87] pause() on the bridge path closes the pipeline (to
+            // free the hw PCM for the system player); `pendingSeekAfterPlay` was
+            // saved there, and play() seeks back to it after the fresh start.
             return this.play(track);
         }
         try {
