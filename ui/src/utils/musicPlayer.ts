@@ -2200,6 +2200,11 @@ class MusicPlayerService {
 
         const token = ++this.silentProbeToken;
         const expectedName = track.name;
+        // [FIXED 1.0.93] Identify the watched play by request id + path, not by
+        // display name alone: duplicate names are routine in a queue, and a
+        // stale watchdog must never recover a NEWER track it was not armed for.
+        const expectedRequest = this.playbackRequestId;
+        const expectedPath = track.path;
         let startPosition = 0;
         try {
             startPosition = Number(player.getPosition() || 0);
@@ -2211,8 +2216,11 @@ class MusicPlayerService {
             if (token !== this.silentProbeToken || !this.state.isPlaying) {
                 return;
             }
+            if (expectedRequest !== this.playbackRequestId) {
+                return;
+            }
             const current = this.state.currentTrack;
-            if (!current || current.name !== expectedName) {
+            if (!current || current.name !== expectedName || current.path !== expectedPath) {
                 return;
             }
 
@@ -2235,7 +2243,14 @@ class MusicPlayerService {
             );
 
             if (attempt >= 1) {
-                this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+                // [FIXED 1.0.93] Terminal failure used to only set `error",
+                // leaving isPlaying true and the progress timer running — every
+                // EOS then auto-advanced into the same silent state. Fail hard:
+                // feed the breaker, stop the engines' tick and clear the flag.
+                this.noteOutputFailure();
+                this.playbackPrepared = false;
+                this.stopProgressTimer();
+                this.updateState({ isPlaying: false, error: '扬声器没有输出，请重试或切换输出设备' });
                 // One line of evidence for the next report: who still holds the card.
                 void logAudioDeviceHolders('stalled');
                 return;
@@ -2289,12 +2304,18 @@ class MusicPlayerService {
             return;
         }
         const token = ++this.silentProbeToken;
+        const expectedRequest = this.playbackRequestId;
+        const expectedPath = track.path;
         const start = Number(this.audioBridge.getPosition() || 0);
-        setTimeout(() => {
+        setTimeout(async () => {
             if (token !== this.silentProbeToken || !this.state.isPlaying) {
                 return;
             }
-            if (this.state.currentTrack?.name !== track.name) {
+            if (expectedRequest !== this.playbackRequestId) {
+                return;
+            }
+            const current = this.state.currentTrack;
+            if (!current || current.name !== track.name || current.path !== expectedPath) {
                 return;
             }
             const now = Number(this.audioBridge.getPosition?.() || 0);
@@ -2304,7 +2325,38 @@ class MusicPlayerService {
             }
             const last = String(this.audioBridge.getLastError?.() || '');
             console.warn('[MusicPlayerService] audio bridge did not start:', track.name, `attempt=${attempt}`, last);
-            this.updateState({ error: '扬声器没有输出，请重试或切换输出设备' });
+            if (attempt >= 1) {
+                // [FIXED 1.0.93] Terminal hardening, same as the silent watchdog:
+                // isPlaying false, stop the tick, feed the breaker — instead of an
+                // error banner over a state that still claims to be playing.
+                this.noteOutputFailure();
+                this.playbackPrepared = false;
+                this.stopProgressTimer();
+                this.updateState({ isPlaying: false, error: '扬声器没有输出，请重试或切换输出设备' });
+                return;
+            }
+            // [FIXED 1.0.93] First attempt: hand the stream to the platform
+            // player after a real device release (mirrors the silent watchdog's
+            // recovery) instead of reporting an error while "playing" silently.
+            try {
+                if (this.audioBridge && this.audioBridge.stopAudio) {
+                    this.audioBridge.stopAudio();
+                }
+                await releaseAudioDevice();
+                await acquireAudioDevice();
+                const player = this.soundPlayer;
+                if (player && typeof player.play === 'function') {
+                    await player.play(source);
+                    this.armSilentPlaybackWatchdog(source, player, track, 0);
+                    return;
+                }
+            } catch (error) {
+                console.warn('[MusicPlayerService] bridge silence handover failed:', String(error));
+            }
+            this.noteOutputFailure();
+            this.playbackPrepared = false;
+            this.stopProgressTimer();
+            this.updateState({ isPlaying: false, error: '扬声器没有输出，请重试或切换输出设备' });
         }, 1600);
     }
 
@@ -2515,6 +2567,16 @@ class MusicPlayerService {
                     let result = { played: false, duration: 0 };
                     if (preferBridge) {
                         result = await this.tryAudioBridgePlayback(candidate, normalizedTrack);
+                        // [FIXED 1.0.93] The explicit-device path enters through
+                        // play()'s loop, not through playSource(), so nothing
+                        // armed the bridge start watchdog here: `playAudio()`
+                        // returning true only proves the pipeline was built, and
+                        // a built-but-silent bridge means a playing UI over no
+                        // sound with no recovery. Arm the same watchdog playSource
+                        // arms.
+                        if (result.played && requestId === this.playbackRequestId) {
+                            this.armBridgeStartWatchdog(candidate, normalizedTrack, 0);
+                        }
                     }
                     if (!result.played) {
                         result = await this.playSource(candidate, player, normalizedTrack);
@@ -2544,7 +2606,10 @@ class MusicPlayerService {
                     for (const candidate of candidates) {
                         try {
                             const result = await this.tryAudioBridgePlayback(candidate, normalizedTrack);
-                            if (!result.played) break;
+                            // [FIXED 1.0.93] `continue`, not `break`: one transient
+                            // refusal during the device switch must not discard the
+                            // remaining fallback URLs.
+                            if (!result.played) continue;
                             played = true;
                             duration = result.duration;
                             normalizedTrack.streamUrl = candidate;
@@ -2589,11 +2654,16 @@ class MusicPlayerService {
             // Only the playing track needs its lyric text in memory; the rest are
             // re-read from the sidecar when they start. Keeping every parsed lyric
             // alive was a steady leak in long sessions.
-            for (let i = 0; i < nextPlaylist.length; i += 1) {
-                if (i === playlistIndex) continue;
-                const entry = nextPlaylist[i];
-                if (entry && entry.lyricText) {
-                    nextPlaylist[i] = { ...entry, lyricText: '' };
+            // [FIXED 1.0.93] Guard the cull with playlistIndex >= 0: with -1
+            // (queue-external track) the old loop stripped lyricText from EVERY
+            // entry including the playing one.
+            if (playlistIndex >= 0) {
+                for (let i = 0; i < nextPlaylist.length; i += 1) {
+                    if (i === playlistIndex) continue;
+                    const entry = nextPlaylist[i];
+                    if (entry && entry.lyricText) {
+                        nextPlaylist[i] = { ...entry, lyricText: '' };
+                    }
                 }
             }
             this.resetPlaybackReport(normalizedTrack);
@@ -2607,7 +2677,7 @@ class MusicPlayerService {
                 duration,
                 lyricLines,
                 playlist: nextPlaylist,
-                playlistIndex: playlistIndex >= 0 ? playlistIndex : this.state.playlistIndex,
+                playlistIndex: playlistIndex >= 0 ? playlistIndex : -1,
                 error: ''
             });
             this.startProgressTimer();
@@ -2624,12 +2694,11 @@ class MusicPlayerService {
             if (requestId === this.playbackRequestId) {
                 mpLog('[MusicPlayerService] play error:', error);
                 this.playbackPrepared = false;
+                // [FIXED 1.0.93] Keep the previous track's metadata on failure:
+                // wiping currentTrack/lyrics orphaned a track that was playing
+                // seconds ago; only the playing state is actually wrong now.
                 this.updateState({
-                    currentTrack: null,
                     isPlaying: false,
-                    position: 0,
-                    duration: 0,
-                    lyricLines: [],
                     error: error?.message || '播放失败'
                 });
                 this.stopProgressTimer();
@@ -2638,7 +2707,7 @@ class MusicPlayerService {
         }
     }
 
-    pause() {
+    async pause() {
         try {
             // [FIXED 1.0.88] Pause must fully RELEASE the hw PCM, not park it:
             // - a PAUSED gstreamer bridge pipeline keeps the device open, and
@@ -2652,7 +2721,12 @@ class MusicPlayerService {
             if (this.audioBridge && typeof this.audioBridge.stopAudio === 'function') {
                 this.audioBridge.stopAudio();
             }
-            void releaseAudioDevice();
+            try {
+                // [FIXED 1.0.93] Await the release so a fast pause→resume (or
+                // the system player grabbing the device right after) cannot race
+                // the async release that pause exists to guarantee.
+                await releaseAudioDevice();
+            } catch (_) {}
             const player = this.soundPlayer;
             if (player && typeof player.stop === 'function') {
                 player.stop();
@@ -2704,7 +2778,11 @@ class MusicPlayerService {
         const delay = attempt === 0 ? 120 : 220;
         setTimeout(() => {
             const current = this.state.currentTrack;
-            if (!current || Math.abs(this.state.position - target) > 3) return;
+            // [FIXED 1.0.93] Compare against the requested seek target, not
+            // state.position: the progress tick overwrites position from the
+            // real (pre-seek) playhead, so the old guard could bail on every
+            // retry and silently abandon the seek.
+            if (!current || this.seekWatchTarget !== target) return;
             if (bridge.seekAudio(Math.floor(target * 1000)) !== false) {
                 mpLog('[MusicPlayerService] seek accepted on retry', JSON.stringify({ target, attempt }));
                 return;
