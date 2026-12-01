@@ -1,6 +1,7 @@
 import { defineComponent } from 'vue';
 import { ArtistSummary, AlbumSummary, Song, getArtistDetailPage, getArtistSongPage, getArtistAlbums, formatDuration } from '../utils/musicApi';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { setPendingSongDetail } from '../utils/songDetailNav';
 import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the artist header; only used for the end-of-list test. */
@@ -155,9 +156,14 @@ export default defineComponent({
                 contextType: 'artist',
                 contextId: this.artistId,
                 contextName: this.artistName,
-                contextSongs
+                contextSongs,
+                autoPlay: true
             };
             // [RECOVERED] Trigger refresh event before navigation (evidence: disasm neteaseArtist.txt openSong function)
+            // [PENMUSIC-PORT] plus the pending-store deposit: the refresh event
+            // only reaches an ALREADY-MOUNTED detail page, the deposit covers
+            // the fresh-instance case and the stale-options case alike.
+            setPendingSongDetail(songData);
             $falcon.trigger('netease_song_detail_refresh', songData);
             $falcon.navTo('neteaseSongDetail', songData);
         }

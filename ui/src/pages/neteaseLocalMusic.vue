@@ -53,7 +53,7 @@
                 class="local-row"
                 v-for="track in (groupMode === 'song' || activeGroup ? visibleTracks : [])"
                 :key="track.path"
-                @click="deleteMode ? askDelete(track) : play(track)"
+                @click="deleteMode ? toggleChecked(track) : play(track)"
             >
                 <image v-if="track.cover" class="local-cover" :src="track.cover" resize="cover" />
                 <div v-else class="local-cover local-cover-fallback">
@@ -64,7 +64,7 @@
                     <text class="local-artist">{{ track.artist }} · {{ track.album }}</text>
                 </div>
                 <text class="local-duration">{{ formatDuration(track.duration) }}</text>
-                <text class="local-del" v-if="deleteMode">删除</text>
+                <text class="local-check" v-if="deleteMode">{{ isChecked(track) ? '☑' : '☐' }}</text>
             </div>
 
             <!-- Deletion is destructive and the files live outside the app
@@ -95,6 +95,16 @@
 
             <div class="bottom-gap"></div>
         </scroller>
+
+        <!-- [PENMUSIC-PORT 1.0.95] Multi-select toolbar (PenMusic 批量操作). -->
+        <div class="local-toolbar" v-if="deleteMode">
+            <div class="local-tool-btn" @click="selectAllVisible">
+                <text class="local-tool-text">{{ checked.length === visibleTracks.length && visibleTracks.length ? '取消全选' : '全选' }}</text>
+            </div>
+            <div class="local-tool-btn local-tool-danger" @click="deleteChecked">
+                <text class="local-tool-text">删除({{ checked.length }})</text>
+            </div>
+        </div>
 
         <text class="local-toast" v-if="toast">{{ toast }}</text>
     </div>

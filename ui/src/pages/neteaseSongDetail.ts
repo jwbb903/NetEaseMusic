@@ -3,6 +3,7 @@ import { SongComment, SongDetail, SongArtist, getSongComments, getSongDetail, So
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
 import { HUB_TABS, HubTab, setPendingTab } from '../utils/uiState';
+import { setPendingSongDetail, takePendingSongDetail } from '../utils/songDetailNav';
 
 // [RECOVERED] buildStreamTrack with 5 parameters to match bytecode
 function buildStreamTrack(song: Song, url: string, lyric: string, sourceId?: string, streamFallbackUrls?: string[]) {
@@ -65,19 +66,29 @@ export default defineComponent({
     /**
      * Reopening this page for a different song must not show the previous one.
      *
-     * `openSong()` on the artist page emits `netease_song_detail_refresh`, but
-     * the album / playlist / search / home callers just `navTo()`, and when the
-     * runtime reuses the existing page instance `mounted()` never runs again —
-     * so navigating 正在播放 → 歌手 → 专辑 → 点歌 kept showing the song that was
-     * already playing. `onShow` fires on every re-entry and re-reads the
-     * navigation options, which covers every caller without touching each one.
+     * [PENMUSIC-PORT] The original fix read `$page.options` here, but the
+     * runtime does NOT reliably refresh options when `navTo` re-enters an
+     * existing instance — the reported bug (歌曲页 → 歌手 → 专辑 → 点歌 仍旧显示
+     * 原来的歌) survived it. The pending store (`songDetailNav.ts`) is now the
+     * primary source: every caller deposits the payload BEFORE navigating, so
+     * re-entry always sees the newly requested song regardless of what the
+     * framework did with options. Options remain as a fallback for callers
+     * that bypass the store. `autoPlay` matches PenMusic: tapping a song in a
+     * list opens the detail page AND starts playback.
      */
     onShow() {
+        const pending = takePendingSongDetail();
         const options = (this.$page.options || {}) as any;
-        const requested = String(options.id || options.mid || '');
+        const source: any = pending || options;
+        const requested = String(source.id || source.mid || '');
         const current = this.song ? String((this.song as Song).mid || '') : '';
         if (requested && requested !== current) {
-            void this.loadRequestedSong(options);
+            void (async () => {
+                await this.loadRequestedSong(source);
+                if (source.autoPlay && this.song) {
+                    await this.playSong();
+                }
+            })();
         }
     },
     beforeDestroy() {

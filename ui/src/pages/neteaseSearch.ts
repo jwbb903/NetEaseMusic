@@ -2,6 +2,7 @@ import { defineComponent } from 'vue';
 import { AlbumSummary, ArtistSummary, searchAlbums, searchArtists, searchMusic, Song } from '../utils/musicApi';
 import { storage } from '../utils/musicService';
 import { getGlobalModule } from '../utils/keyboard';
+import { setPendingSongDetail } from '../utils/songDetailNav';
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
 
@@ -228,8 +229,10 @@ export default defineComponent({
             }
             return rows;
         },
+        /** [PENMUSIC-PORT] autoPlay + pending-store deposit — same fix as the
+         *  album/playlist pages for the stale-song-on-reentry bug. */
         openSongDetail(song: Song) {
-            $falcon.navTo('neteaseSongDetail', {
+            const payload = {
                 id: song.mid,
                 name: song.name,
                 singer: song.singer,
@@ -239,8 +242,11 @@ export default defineComponent({
                 fee: song.fee || 0,
                 contextType: 'search',
                 contextKeyword: this.keyword,
-                contextSongs: this.songs
-            });
+                contextSongs: this.songs,
+                autoPlay: true
+            };
+            setPendingSongDetail(payload);
+            $falcon.navTo('neteaseSongDetail', payload);
         },
         onEditFinished() {
             const gm = getGlobalModule();

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "GstLib.hpp"
+#include "Media/MediaKeyMonitor.hpp"
+#include <memory>
 #include <jqutil_v2/jqutil.h>
 #include <cstddef>
 #include <mutex>
@@ -100,6 +102,12 @@ private:
     bool* busErrorFlag = nullptr;                   // +176  -> state+0x16c
     bool* autoAdvanceArmed = nullptr;               // +184  -> state+0x16d
     bool* monitorSawEos = nullptr;                   // +188  -> state+0x16e
+
+    // [PENMUSIC-PORT 1.0.95] Headset media-key monitor (owned, not part of the
+    // recovered layout — pure addition).
+    std::unique_ptr<MediaKeyMonitor> mediaKeys;
+    std::mutex mediaKeyLifecycle;
+    bool mediaKeysAllowed = true;
     std::mutex* mutexPtr = nullptr;                 // +192  -> sharedAudioMutex()
 
     bool isHttpUrl(const std::string& path) const;
@@ -153,6 +161,13 @@ public:
     void releaseAudioDevice(JQFunctionInfo& info);
     void acquireAudioDevice(JQFunctionInfo& info);
     void getAudioDeviceState(JQFunctionInfo& info);
+
+    // [PENMUSIC-PORT 1.0.95] Bluetooth headset media keys (from PenMusic, MIT).
+    // Read-only evdev monitor for AVRCP PLAY/PAUSE; publishes the "mediaKey"
+    // topic via the JQPublishObject bus for JS subscribers.
+    void startMediaKeys(JQFunctionInfo& info);
+    void stopMediaKeys(JQFunctionInfo& info);
+    void getMediaKeyState(JQFunctionInfo& info);
 
     // [RECOVERED] queue / auto-advance API registered in v1.6.56
     void appendNextTrack(JQFunctionInfo& info);

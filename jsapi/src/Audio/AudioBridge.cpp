@@ -151,7 +151,15 @@ AudioBridge::AudioBridge() {
 
 // [RECOVERED] funcs/0609_AudioBridge::_AudioBridge__.txt — the shipped dtor is
 // trivial (vtable reset + JQPublishObject dtor); it does NOT lock or clean up.
-AudioBridge::~AudioBridge() = default;
+AudioBridge::~AudioBridge() {
+    // [PENMUSIC-PORT 1.0.95] Our addition: stop the media-key thread before the
+    // publish bus dies, or the callback would fire into a half-destructed object.
+    if (mediaKeys) {
+        std::lock_guard<std::mutex> lock(mediaKeyLifecycle);
+        mediaKeysAllowed = false;
+        mediaKeys->stop();
+    }
+}
 
 // [SURVIVOR] unchanged behaviour, adapted to the pointer members.
 bool AudioBridge::isHttpUrl(const std::string& path) const {
@@ -1178,6 +1186,66 @@ void AudioBridge::getAudioDeviceState(JQFunctionInfo& info) {
     info.GetReturnValue().Set(JS_NewString(info.GetContext(), state.c_str()));
 }
 
+// ------------------------------------------------------------ headset media keys
+// [PENMUSIC-PORT 1.0.95] Three thin wrappers over MediaKeyMonitor (PenMusic,
+// MIT). The monitor reads /dev/input read-only and reports AVRCP
+// PLAY/PAUSE/PLAYPAUSE presses; we forward them to JS as "mediaKey" publish
+// events carrying {command, device, code}. startMediaKeys is a sync method
+// (like the rest of this class) returning a boolean.
+void AudioBridge::startMediaKeys(JQFunctionInfo& info) {
+    {
+        std::lock_guard<std::mutex> lock(mediaKeyLifecycle);
+        if (!mediaKeysAllowed) {
+            info.GetReturnValue().Set(JS_NewBool(info.GetContext(), false));
+            return;
+        }
+        if (!mediaKeys) {
+            mediaKeys.reset(new MediaKeyMonitor());
+        }
+        const bool started = mediaKeys->start([this](const MediaKeyEvent& event) {
+            std::string json = "{";
+            json += "\"command\":\"" + event.command + "\",";
+            json += "\"device\":\"" + escapePipelineValue(event.device) + "\",";
+            json += "\"code\":" + std::to_string(static_cast<int>(event.code));
+            json += "}";
+            // publishJSON queues onto the JS thread and keeps this object alive
+            // until delivery, exactly like PenMusic's JSAudioBridge.
+            publishJSON("mediaKey", json);
+        });
+        info.GetReturnValue().Set(JS_NewBool(info.GetContext(), started));
+    }
+}
+
+void AudioBridge::stopMediaKeys(JQFunctionInfo& info) {
+    {
+        std::lock_guard<std::mutex> lock(mediaKeyLifecycle);
+        if (mediaKeys) {
+            mediaKeys->stop();
+        }
+        info.GetReturnValue().Set(JS_NewBool(info.GetContext(), true));
+    }
+}
+
+void AudioBridge::getMediaKeyState(JQFunctionInfo& info) {
+    JSContext* ctx = info.GetContext();
+    std::lock_guard<std::mutex> statusLock(mediaKeyLifecycle);
+    const MediaKeyStatus state = mediaKeys ? mediaKeys->status() : MediaKeyStatus{};
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "running", JS_NewBool(ctx, state.running));
+    JS_SetPropertyStr(ctx, obj, "devices", JS_NewInt32(ctx, state.devices));
+    JS_SetPropertyStr(ctx, obj, "denied", JS_NewInt32(ctx, state.denied));
+    JS_SetPropertyStr(ctx, obj, "events", JS_NewInt32(ctx, static_cast<int>(state.events)));
+    JS_SetPropertyStr(ctx, obj, "lastCommand", JS_NewString(ctx, state.lastCommand.c_str()));
+    JS_SetPropertyStr(ctx, obj, "lastDevice", JS_NewString(ctx, state.lastDevice.c_str()));
+    JS_SetPropertyStr(ctx, obj, "error", JS_NewString(ctx, state.error.c_str()));
+    JSValue names = JS_NewArray(ctx);
+    for (size_t i = 0; i < state.names.size(); ++i) {
+        JS_SetPropertyUint32(ctx, names, i, JS_NewString(ctx, state.names[i].c_str()));
+    }
+    JS_SetPropertyStr(ctx, obj, "names", names);
+    info.GetReturnValue().Set(obj);
+}
+
 // [RECOVERED] funcs/0583_createAudioBridge...txt — registration order and the
 // 22 method names are exact (literal offsets 0x4fc79..0x4fdad).
 JSValue createAudioBridge(JQModuleEnv* env) {
@@ -1213,6 +1281,14 @@ JSValue createAudioBridge(JQModuleEnv* env) {
     tpl->SetProtoMethod("releaseAudioDevice", &AudioBridge::releaseAudioDevice);
     tpl->SetProtoMethod("acquireAudioDevice", &AudioBridge::acquireAudioDevice);
     tpl->SetProtoMethod("getAudioDeviceState", &AudioBridge::getAudioDeviceState);
+    // [PENMUSIC-PORT 1.0.95] Headset media keys + pub/sub bus.
+    tpl->SetProtoMethod("startMediaKeys", &AudioBridge::startMediaKeys);
+    tpl->SetProtoMethod("stopMediaKeys", &AudioBridge::stopMediaKeys);
+    tpl->SetProtoMethod("getMediaKeyState", &AudioBridge::getMediaKeyState);
+
+    // [PENMUSIC-PORT 1.0.95] Expose the pub/sub bus so JS can subscribe to
+    // native topics (mediaKey). Ported from PenMusic (MIT, yuzechen45).
+    JQPublishObject::InitTpl(tpl);
 
     return tpl->CallConstructor();
 }

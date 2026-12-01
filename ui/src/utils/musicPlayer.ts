@@ -100,6 +100,8 @@ import {
     startAudioRouteMonitor
 } from './bluetoothAudio';
 import { musicConfig } from './musicConfig';
+import { createMediaKeyController } from './mediaKeys';
+import { createSleepTimer } from './sleepTimer';
 
 const PLAYER_STATE_KEY = 'player_last_state';
 
@@ -748,6 +750,16 @@ class MusicPlayerService {
     private activeTrack: PlayableTrack | null = null;
     private pendingSeekAfterPlay = 0;
     private seekWatchTarget = 0;
+
+    /** [PENMUSIC-PORT 1.0.95] Headset media-key controller + bind state. */
+    private mediaKeyController: { bind(raw: any): Promise<boolean>; dispose(): Promise<any> } | null = null;
+    private mediaKeysReady = false;
+
+    /** [PENMUSIC-PORT 1.0.95] Sleep timer (PenMusic 定时播放). */
+    readonly sleepTimer = createSleepTimer(() => {
+        mpLog('[MusicPlayerService] sleep timer fired');
+        void this.pause();
+    });
     private seekWatchDeadline = 0;
     private seekRecoveryDone = false;
     private audioBridgeObservedPlaying = false;
@@ -1600,6 +1612,58 @@ class MusicPlayerService {
     init(): void {
         this.startAudioRouteWatcher();
         void this.loadWiredOutputMode();
+        this.initMediaKeys();
+    }
+
+    /** [PENMUSIC-PORT 1.0.95] Bind Bluetooth-headset AVRCP keys (PenMusic, MIT).
+     *  Fired once from init(); native monitor publishes "mediaKey" events.
+     *  Failure is silent — the app plays fine without a headset. */
+    initMediaKeys(): void {
+        if (this.mediaKeysReady) return;
+        try {
+            const raw: any = (sixi as any).AudioBridge;
+            if (!raw || typeof raw.startMediaKeys !== 'function') return;
+            this.mediaKeyController = createMediaKeyController((command) =>
+                this.mediaKeyCommand(command));
+            void this.mediaKeyController.bind(raw).then((ok) => {
+                this.mediaKeysReady = ok;
+                if (ok) mpLog('[MusicPlayerService] media keys bound');
+            });
+        } catch (error) {
+            mpLog('[MusicPlayerService] media keys unavailable:', String(error));
+        }
+    }
+
+    /** Map a headset key to player behaviour. Returns true when consumed. */
+    mediaKeyCommand(command: string): boolean {
+        const state = this.state;
+        if (command === 'play') {
+            if (!state.isPlaying && state.currentTrack) {
+                void this.resume();
+                return true;
+            }
+            return false;
+        }
+        if (command === 'pause') {
+            if (state.isPlaying) {
+                void this.pause();
+                return true;
+            }
+            return false;
+        }
+        if (command === 'toggle') {
+            if (state.isPlaying) {
+                void this.pause();
+            } else if (state.currentTrack) {
+                void this.resume();
+            } else if (this.state.playlist.length > 0) {
+                void this.play(this.state.playlist[0]);
+            } else {
+                return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     /** Called by `bluetoothAudioPrompt` after the user decided. */

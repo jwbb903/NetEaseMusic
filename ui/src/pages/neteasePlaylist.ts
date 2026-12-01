@@ -3,6 +3,7 @@ import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPag
 import { musicPlayer } from '../utils/musicPlayer';
 import { storage, musicDownloader } from '../utils/musicService';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { setPendingSongDetail } from '../utils/songDetailNav';
 import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the playlist header; only used for the end-of-list test. */
@@ -189,8 +190,11 @@ export default defineComponent({
                 this.loadMore();
             }, 120);
         },
+        /** [PENMUSIC-PORT] autoPlay + pending-store deposit (see neteaseAlbum
+         *  openSongDetail): navTo re-entry keeps stale $page.options, which is
+         *  exactly the "进入专辑点歌还显示原来那首" bug. */
         openSongDetail(song: Song) {
-            $falcon.navTo('neteaseSongDetail', {
+            const payload = {
                 id: song.mid,
                 name: song.name,
                 singer: song.singer,
@@ -201,8 +205,11 @@ export default defineComponent({
                 contextType: 'playlist',
                 contextId: this.playlistId,
                 contextName: this.playlistName,
-                contextSongs: this.songs
-            });
+                contextSongs: this.songs,
+                autoPlay: true
+            };
+            setPendingSongDetail(payload);
+            $falcon.navTo('neteaseSongDetail', payload);
         },
         async getPlaybackQuality(): Promise<number> {
             const preferred = await storage.get(NETEASE_QUALITY_KEY);

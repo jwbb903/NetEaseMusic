@@ -56,6 +56,13 @@
                     </div>
                     <text class="setting-value">{{ neteaseAccount }}</text>
                 </div>
+                <div class="setting-row" @click="cycleSleepTimer">
+                    <div class="setting-left">
+                        <text class="setting-label">定时播放</text>
+                        <text class="setting-hint">倒计时结束后自动暂停播放（PenMusic 同款）</text>
+                    </div>
+                    <text class="setting-value">{{ sleepTimerLabel() }}</text>
+                </div>
                 <div class="setting-row" @click="toggleBackgroundPlayback">
                     <div class="setting-left">
                         <text class="setting-label">后台播放</text>

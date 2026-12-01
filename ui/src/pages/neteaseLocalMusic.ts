@@ -1,48 +1,17 @@
 import { defineComponent } from 'vue';
-import { musicDownloader, getLocalTrackDurations } from '../utils/musicService';
+import { musicDownloader } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
-
-interface LocalTrack {
-    path: string;
-    size: number;
-    title: string;
-    artist: string;
-    album: string;
-    /** Cover path written by the downloader, when it exists. */
-    cover: string;
-    duration: number;
-    /** Extension, shown as the fallback badge when there is no cover. */
-    format: string;
-}
+import {
+    ensureStartupScan, getTracks, isScanning, refresh as rescanIndex,
+    subscribe as subscribeIndex, LocalTrack
+} from '../utils/localMusicIndex';
+import { imageSrc } from '../utils/localMusicShared';
 
 interface GroupRow {
     name: string;
     count: number;
     cover: string;
-}
-
-const AUDIO_EXT = /\.(mp3|flac|wav|m4a|aac|ogg|opus|ape)$/i;
-const IMAGE_EXT = /\.(jpg|jpeg|png|webp)$/i;
-const META_EXT = /\.json$/i;
-
-function stripExtension(path: string): string {
-    const slash = path.lastIndexOf('/');
-    const dot = path.lastIndexOf('.');
-    return dot > slash ? path.substring(0, dot) : path;
-}
-
-/** `<image src>` needs a URL, not a bare path.
- *
- *  Falcon resolves `http(s)://`, `file://` and `data:`; a plain `/userdisk/...`
- *  string renders as an empty box with no error (LoliAPP's `qqbot.js` prefixes
- *  `file://` for exactly this reason). Sidecars may store a remote cover URL
- *  instead of a local file, so only bare paths get the prefix. */
-function imageSrc(raw: string): string {
-    const value = String(raw || '').trim();
-    if (!value) return '';
-    if (/^(https?:\/\/|file:\/\/|data:|res:\/\/)/i.test(value)) return value;
-    return 'file://' + value;
 }
 
 /**
@@ -63,6 +32,8 @@ export default defineComponent({
             tracks: [] as LocalTrack[],
             /** Edit mode: rows delete instead of play. */
             deleteMode: false,
+            /** [PENMUSIC-PORT 1.0.95] Multi-select: paths of checked tracks. */
+            checked: [] as string[],
             pendingDelete: null as LocalTrack | null,
             /** Transient one-line feedback (deletion result). */
             toast: '',
@@ -73,14 +44,29 @@ export default defineComponent({
             /** Set while drilling into one artist/album. */
             activeGroup: '',
             inputTaskUuid: '',
-            editFinished: null as any
+            editFinished: null as any,
+            /** Unsubscribe from the startup index (localMusicIndex). */
+            unsubIndex: null as (() => void) | null
         };
     },
     async mounted() {
         this.onEditFinished();
-        await this.reload();
+        // [PENMUSIC-PORT] render the startup index instantly instead of
+        // re-walking the directory on every page entry; live-update while a
+        // scan is still running.
+        this.tracks = getTracks() as LocalTrack[];
+        this.isLoading = isScanning();
+        this.unsubIndex = subscribeIndex((list: LocalTrack[]) => {
+            this.tracks = list;
+            this.isLoading = false;
+        });
+        ensureStartupScan();
     },
     beforeDestroy() {
+        if (this.unsubIndex) {
+            this.unsubIndex();
+            this.unsubIndex = null;
+        }
         const gm = getGlobalModule();
         if (gm.closeTextEdit && this.inputTaskUuid) {
             gm.closeTextEdit(this.inputTaskUuid);
@@ -190,10 +176,41 @@ export default defineComponent({
         },
         enterDeleteMode() {
             this.deleteMode = true;
+            this.checked = [];
         },
         cancelDeleteMode() {
             this.deleteMode = false;
             this.pendingDelete = null;
+            this.checked = [];
+        },
+        /** [PENMUSIC-PORT 1.0.95] Multi-select: tap a row in delete mode to
+         *  toggle it, then 批量删除 / 全选 from the toolbar. */
+        isChecked(track: LocalTrack) {
+            return this.checked.indexOf(track.path) >= 0;
+        },
+        toggleChecked(track: LocalTrack) {
+            const at = this.checked.indexOf(track.path);
+            if (at >= 0) this.checked = this.checked.filter((p) => p !== track.path);
+            else this.checked = this.checked.concat([track.path]);
+        },
+        selectAllVisible() {
+            const all = this.visibleTracks.map((item) => item.path);
+            this.checked = this.checked.length === all.length ? [] : all;
+        },
+        async deleteChecked() {
+            if (!this.checked.length) {
+                this.flash('先勾选要删除的歌曲');
+                return;
+            }
+            const paths = this.checked.slice();
+            let removed = 0;
+            for (const path of paths) {
+                if (await musicDownloader.deleteMusic(path)) removed += 1;
+            }
+            this.checked = [];
+            await this.reload();
+            this.flash(removed === paths.length ? `已删除 ${removed} 首`
+                                               : `已删除 ${removed}/${paths.length} 首`);
         },
         askDelete(track: LocalTrack) {
             this.pendingDelete = track;
@@ -217,67 +234,14 @@ export default defineComponent({
             }, 2200);
         },
 
+        /** Pull-to-refresh / post-delete rescan: run the background scanner
+         *  once and adopt its result (page re-render comes from the same
+         *  listener as the startup path). */
         async reload() {
             this.isLoading = true;
-            try {
-                const files = await musicDownloader.getAllLocalFiles();
-                // Covers and sidecars are separate files; collect them first.
-                const covers: Record<string, string> = {};
-                const metas: Record<string, string> = {};
-                files.forEach((file) => {
-                    if (file.isDirectory) return;
-                    if (IMAGE_EXT.test(file.path)) covers[stripExtension(file.path).toLowerCase()] = file.path;
-                    else if (META_EXT.test(file.path)) metas[stripExtension(file.path).toLowerCase()] = file.path;
-                });
-
-                const audio = files.filter((file) => !file.isDirectory && AUDIO_EXT.test(file.path));
-                const tracks: LocalTrack[] = [];
-                // Sidecars are small; read them in parallel rather than serially.
-                const parsed = await Promise.all(audio.map((file) => {
-                    const metaPath = metas[stripExtension(file.path).toLowerCase()];
-                    return metaPath ? musicDownloader.readTrackMeta(metaPath) : Promise.resolve(null);
-                }));
-
-                audio.forEach((file, index) => {
-                    const base = stripExtension(file.path);
-                    const meta = parsed[index];
-                    const fallback = String(file.name || base).replace(/\.[^.]+$/, '');
-                    const parts = fallback.split(' - ');
-                    const ext = (file.path.match(/\.([^.]+)$/) || ['', ''])[1] || '';
-                    tracks.push({
-                        path: file.path,
-                        size: file.size,
-                        title: String((meta && meta.title) || (parts.length > 1 ? parts[0] : fallback)),
-                        artist: String((meta && meta.artist) || (parts.length > 1 ? parts[1] : '未知歌手')),
-                        album: String((meta && meta.album) || '未知专辑'),
-                        cover: imageSrc(String((meta && meta.cover) || covers[base.toLowerCase()] || '')),
-                        // No sidecar duration means unknown. It used to guess
-                        // from the file size assuming 320 kbps, but pen downloads
-                        // are often 64 kbps, so a 4-minute track was listed as
-                        // 1 minute. A wrong number is worse than none: the real
-                        // value is written back the first time the track plays
-                        // (see `persistLocalDuration`).
-                        duration: Number((meta && meta.duration) || 0),
-                        format: ext.toUpperCase()
-                    });
-                });
-                tracks.sort((a, b) => a.title.localeCompare(b.title));
-                // Durations are measured the first time a track actually plays
-                // (`saveLocalTrackDuration`), which retroactively fixes files that
-                // were downloaded before any sidecar existed.
-                const measured = await getLocalTrackDurations();
-                tracks.forEach((track) => {
-                    if (!track.duration && measured[track.path]) {
-                        track.duration = Number(measured[track.path]);
-                    }
-                });
-                this.tracks = tracks;
-            } catch (error) {
-                console.warn('[neteaseLocalMusic] scan error:', String(error));
-                this.tracks = [];
-            } finally {
-                this.isLoading = false;
-            }
+            const list = await rescanIndex();
+            this.tracks = list;
+            this.isLoading = false;
         },
         /**
          * Play a track with the whole visible list as the queue, so 下一首 and the

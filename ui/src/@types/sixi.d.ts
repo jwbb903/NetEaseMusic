@@ -142,6 +142,27 @@ declare module 'sixi' {
         static setAudioDevice(device: string): boolean;
         static getAudioDevice(): string;
         static listAudioDevices(): { name: string; description: string; isBluetooth: boolean; mac?: string }[];
+        static releaseAudioDevice(): string;
+        static acquireAudioDevice(): string;
+        static getAudioDeviceState(): string;
+        static getLastError(): string;
+        /** [PENMUSIC-PORT 1.0.95] Headset media keys + pub/sub bus (native). */
+        static startMediaKeys(): boolean;
+        static stopMediaKeys(): boolean;
+        static getMediaKeyState(): MediaKeyNativeState;
+        static on(event: string, callback: (payload: any) => void): number;
+        static off(event?: string, callbackOrToken?: ((event: any) => void) | number): void;
+    }
+
+    export interface MediaKeyNativeState {
+        running: boolean;
+        devices: number;
+        denied?: number;
+        events?: number;
+        names?: string[];
+        error?: string;
+        lastCommand?: string;
+        lastDevice?: string;
     }
 
     export class ScanInput {

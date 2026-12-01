@@ -10,6 +10,7 @@ import {
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
 import { chunkRowsFor } from '../utils/listLayout';
+import { setPendingSongDetail } from '../utils/songDetailNav';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
@@ -74,9 +75,12 @@ export default defineComponent({
         },
         /** Cards open the song page, so lyrics are one tap away — the album
          *  list used to start playback directly and there was no way to reach
-         *  the lyric view from it. */
+         *  the lyric view from it.
+         *  [PENMUSIC-PORT] tap now plays too (autoPlay), and the payload goes
+         *  through the pending store: navTo re-entry does not refresh
+         *  $page.options, which is what kept the previous song on screen. */
         openSongDetail(song: Song) {
-            $falcon.navTo('neteaseSongDetail', {
+            const payload = {
                 id: song.mid,
                 name: song.name,
                 singer: song.singer,
@@ -87,8 +91,11 @@ export default defineComponent({
                 contextType: 'album',
                 contextId: this.album.id,
                 contextName: this.album.name,
-                contextSongs: this.songs
-            });
+                contextSongs: this.songs,
+                autoPlay: true
+            };
+            setPendingSongDetail(payload);
+            $falcon.navTo('neteaseSongDetail', payload);
         },
         /** Transient one-line message in the page bar (no toast API on Falcon). */
         showStatus(message: string) {

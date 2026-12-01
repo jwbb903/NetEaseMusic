@@ -52,6 +52,8 @@ import { getGlobalModule } from '../utils/keyboard';
 import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 import { chunkRows, chunkRowsFor, reachedListEnd } from '../utils/listLayout';
 import { viewport } from '../utils/viewport';
+import { setPendingSongDetail } from '../utils/songDetailNav';
+import { ensureStartupScan } from '../utils/localMusicIndex';
 
 /** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
  *  viewport field, so these come from the page layout. Over-estimating only
@@ -194,6 +196,10 @@ export default defineComponent({
         };
     },
     async mounted() {
+        // [PENMUSIC-PORT] kick off the local-music index once per launch, in
+        // the background — entering 本地音乐 then renders from memory instead
+        // of walking the directory on the spot (the "搜本地音乐太慢" report).
+        ensureStartupScan();
         const params = (this.$page && (this.$page as any).params) || {};
         const wanted = params.tab || takePendingTab();
         if (wanted) {
@@ -1108,7 +1114,7 @@ export default defineComponent({
             // Must come after setPlaylist(): that call deliberately clears any
             // previous extender, so installing it earlier would be a no-op.
             musicPlayer.setQueueExtender(extender || null);
-            $falcon.navTo('neteaseSongDetail', {
+            const detailPayload = {
                 id: song.mid,
                 name: song.name,
                 singer: song.singer,
@@ -1120,7 +1126,11 @@ export default defineComponent({
                 contextName: this.feedMode === 'fm' ? '私人FM' : '推荐歌曲',
                 contextSongs: source,
                 autoPlay: startPlaying
-            });
+            };
+            // [PENMUSIC-PORT] pending store first: navTo re-entry keeps stale
+            // $page.options (the stale-song bug), this bypasses it.
+            setPendingSongDetail(detailPayload);
+            $falcon.navTo('neteaseSongDetail', detailPayload);
         },
         /** Songs that make up the queue for the feed currently on screen. */
         queueForCurrentFeed(): Song[] {

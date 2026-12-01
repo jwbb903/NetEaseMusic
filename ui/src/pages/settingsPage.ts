@@ -168,6 +168,28 @@ export default defineComponent({
         toggleSection(section: string) {
             this.expandedSection = this.expandedSection === section ? '' : section;
         },
+        /** [PENMUSIC-PORT 1.0.95] Sleep timer (定时播放): cycle through the
+         *  PenMusic presets — off → 15 → 30 → 60 → 90 minutes. */
+        sleepTimerLabel() {
+            const timer = musicPlayer.sleepTimer;
+            if (!timer) return '关闭';
+            const state = timer.state();
+            if (!state.active) return '关闭';
+            const minutes = Math.ceil(timer.remainingMs() / 60000);
+            return `剩余 ${minutes} 分钟`;
+        },
+        cycleSleepTimer() {
+            const timer = musicPlayer.sleepTimer;
+            if (!timer) return;
+            const presets = [0, 15, 30, 60, 90];
+            const current = timer.remainingMs();
+            const curMin = Math.ceil(current / 60000);
+            // Pick the next preset ABOVE the current setting (or wrap to 0/off).
+            let next = presets.find((m) => m > curMin);
+            if (next === undefined) next = 0;
+            timer.set(next);
+            this.showStatus(next ? `定时播放：${next} 分钟后暂停` : '定时播放已关闭');
+        },
         isSectionExpanded(section: string) {
             return this.expandedSection === section;
         },
