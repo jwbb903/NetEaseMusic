@@ -40,7 +40,7 @@
 @card-gap: 3.5vh;                   // PenMusic: gap between cards (~8px)
 @fs-song: 8.5vh;                    // PenMusic song title (~20px)
 @fs-artist: 5.6vh;                  // PenMusic artist in a row (~13px)
-@rail-btn: 22vh;                     // PenMusic NavRail tile, verbatim (~51px square)
+@rail-btn: 24vh;                     // PenMusic NavRail tile (~56px square, tap-target floor)
 @rail-gap: 7vh;                      // PenMusic gap between tiles (~16px)
 @rail-pad: 1.5vw;                    // PenMusic rail left margin
 @rail-top: 6.5vh;                    // PenMusic rail top margin
@@ -79,9 +79,9 @@
 
 /* ---------------------------------------------------------- side nav rail */
 .rail {
-    /* PenMusic NavRail, verbatim: a 22vh-wide, 100vh-tall scroller of 22vh
+    /* PenMusic NavRail, verbatim: a 24vh-wide, 100vh-tall scroller of 24vh
      * square tiles 7vh apart, no text labels. Its own scroll, independent of
-     * the list. 6.5 + 22 + 7 + 22 + 7 + 22 = 86.5vh, so exactly three tiles fill
+     * the list. 6.5 + 24 + 7 + 24 + 7 + 24 = 92.5vh, so exactly three tiles fill
      * the screen and the fourth peeks out — that is the intended look. */
     width: @rail-btn;
     height: 100%;
@@ -96,7 +96,7 @@
 
 .rail-item {
     display: flex;
-    /* PenMusic IconButton (doge): 22vh square, radius 7vh, #1a1b1f, icon at
+    /* PenMusic IconButton (doge): 24vh square, radius 7vh, #1a1b1f, icon at
      * 45%. The icon is centred by the flex container alone — nothing else is
      * in the tile, so nothing can push it off centre. */
     width: @rail-btn;
@@ -154,10 +154,12 @@
 
 .feed-seg {
     /* Feed switcher chips sit in the 12vh head: PenMusic keeps controls at
-     * body size (~14px) with pill radius and a @surface fill. */
+     * body size (~14px) with pill radius and a @surface fill. Vertical padding
+     * raised to 5.2vh (~12 design px) so the chip itself clears the ~44px
+     * tap-target floor on the pen's narrow strip. */
     font-size: 6vh;
     color: @text-2;
-    padding: 1.5vh 3.5vh;
+    padding: 5.2vh 3.5vh;
     margin-right: 2vh;
     border-radius: @r-chip;
     background-color: @surface;
@@ -182,9 +184,10 @@
  * @surface fill). The only player entry on the hub now that the rail has no
  * trailing play tile. */
 .now-pill {
-    /* PenMusic `.mf-srcbtn`, verbatim: 8vh pill, flex row, centred. */
+    /* PenMusic `.mf-srcbtn`, verbatim: pill, flex row, centred. Height raised
+     * to 20.6vh (~48 design px) for the tap-target floor. */
     box-sizing: border-box;
-    height: 8vh;
+    height: 20.6vh;
     padding: 0 3vh;
     margin-left: 3vh;
     border-radius: @r-chip;
@@ -209,8 +212,8 @@
 }
 
 .feed-icon {
-    width: 9vh;
-    height: 9vh;
+    width: 20.6vh;
+    height: 20.6vh;
     margin-left: 4vh;
     /* Same vertical centre as the title and chips: the head is a flex row,
      * so the icons line up with the text's optical middle instead of its box. */
@@ -535,13 +538,13 @@
 }
 
 .section-label-action {
-    padding: 4px 12px;
+    padding: 13px 20px;
     border-radius: 12px;
     background-color: rgba(236, 65, 70, 0.16);
 }
 
 .section-label-action-text {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #ec4141;
     font-weight: bold;
 }
@@ -614,7 +617,8 @@
  * + the three type pills. */
 .srcbar {
     box-sizing: border-box;
-    height: 10vh;
+    /* 20.6vh pills + the 1vh top/bottom padding below. */
+    height: 22.6vh;
     margin: 0 1.6vw 1.6vh 1.6vw;
     display: flex;
     flex-direction: row;
@@ -628,7 +632,7 @@
     box-sizing: border-box;
     flex: 1;
     min-width: 0;
-    height: 8vh;
+    height: 20.6vh;
     padding: 0 4vw;
     margin-right: 2vw;
     border-radius: @r-chip;
@@ -649,7 +653,7 @@
  * (#232428, PenMusic) and `-active` the picked one (#4fe0c4). */
 .search-mode {
     box-sizing: border-box;
-    height: 8vh;
+    height: 20.6vh;
     padding: 0 4vw;
     margin-right: 2vw;
     border-radius: @r-chip;
@@ -776,7 +780,7 @@
 
 .history-chip {
     box-sizing: border-box;
-    height: 8vh;
+    height: 20.6vh;
     padding: 0 4vw;
     margin-right: 2vw;
     margin-bottom: 1.6vh;
@@ -860,10 +864,10 @@
     text-overflow: ellipsis;
 }
 
-/* PenMusic `.mf-srcbtn` picked state: accent pill, 8vh. */
+/* PenMusic `.mf-srcbtn` picked state: accent pill, tap-target height. */
 .mine-hero-btn {
     box-sizing: border-box;
-    height: 8vh;
+    height: 20.6vh;
     padding: 0 4vw;
     border-radius: @r-chip;
     background-color: @accent;
@@ -1032,7 +1036,7 @@
 .modal-btn {
     display: flex;
     flex: 1;
-    height: 8vh;
+    height: 20.6vh;
     border-radius: @r-chip;
     align-items: center;
     justify-content: center;

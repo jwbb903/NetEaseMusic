@@ -21,7 +21,8 @@
 /* ---------------------------------------------------------------- top bar */
 .page-bar {
     display: flex;
-    height: 34px;
+    /* 48px: the top bar is the tap area for the back/action controls. */
+    height: 48px;
     flex-direction: row;
     align-items: center;
     padding-left: 14px;
@@ -33,7 +34,8 @@
 .page-back {
     font-size: @font-md;
     color: @accent;
-    padding-right: 12px;
+    /* Vertical padding gives the back link a ≥48px tap area. */
+    padding: 13px 12px 13px 0;
 }
 
 .page-title {
@@ -60,17 +62,16 @@
 /* Two actions sit next to each other in the bar; without a gap they render as
  * one label ("选择清除已完成") and read as a single unclickable string. */
 .page-action {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @accent;
     margin-left: 14px;
-    padding-left: 2px;
-    padding-right: 2px;
+    padding: 13px 8px;
 }
 
 /* ------------------------------------------------------------ search bar */
 .search-bar {
     display: flex;
-    height: 34px;
+    height: 48px;
     flex-direction: row;
     align-items: center;
     padding-left: 14px;
@@ -79,7 +80,7 @@
 
 .search-input {
     flex: 1;
-    height: 28px;
+    height: 48px;
     font-size: @font-md;
     color: @text;
     background-color: @card;
@@ -89,9 +90,10 @@
 }
 
 .search-clear {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-3;
     margin-left: 10px;
+    padding: 13px 8px;
 }
 
 /* ------------------------------------------------------------------- list */
@@ -238,16 +240,16 @@
     flex: 1;
     flex-direction: row;
     align-items: center;
-    height: 26px;
+    height: 48px;
     overflow: hidden;
 }
 
 .quality-chip {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-2;
     background-color: @card;
     border-radius: @r-chip;
-    padding: 4px 10px;
+    padding: 13px 10px;
     margin-right: 6px;
 }
 
@@ -263,16 +265,17 @@
     flex-direction: row;
     align-items: center;
     padding: 0 12px;
-    height: 30px;
+    height: 48px;
     background-color: #16161a;
     border-bottom-width: 1px;
     border-bottom-color: #232329;
 }
 
 .select-all {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #38c6e4;
     margin-right: 12px;
+    padding: 13px 0;
 }
 
 .select-count {
@@ -282,9 +285,9 @@
 }
 
 .select-delete {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #55565c;
-    padding: 0 4px;
+    padding: 13px 4px;
 }
 
 .select-delete-on {
@@ -316,9 +319,9 @@
 }
 
 .task-del {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #ec4141;
-    padding: 0 6px;
+    padding: 13px 6px;
     margin-left: 6px;
 }
 
@@ -331,13 +334,14 @@
     align-items: center;
     padding-left: 14px;
     padding-right: 14px;
-    height: 30px;
+    height: 48px;
     background-color: #17171a;
 }
 
 .select-all {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @accent;
+    padding: 13px 0;
 }
 
 .select-count {
@@ -348,10 +352,9 @@
 }
 
 .select-delete {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #6a6c74;
-    padding-left: 14px;
-    padding-right: 2px;
+    padding: 13px 2px 13px 14px;
 }
 
 .select-delete-on {
@@ -385,7 +388,8 @@
 }
 
 .task-del {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: #ec4141;
     margin-left: 10px;
+    padding: 13px 0;
 }

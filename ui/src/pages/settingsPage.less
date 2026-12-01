@@ -126,7 +126,8 @@
 }
 
 .setting-row {
-    min-height: 44px;
+    /* Tap-target floor: rows are the primary click targets of this page. */
+    min-height: 48px;
     padding: 6px 0;
     border-bottom-width: 1px;
     border-bottom-color: @border-light;
@@ -208,7 +209,7 @@
 
 .quality-chip {
     margin: 3px;
-    padding: 6px 13px;
+    padding: 13px 13px;
     border-radius: @radius-pill;
     background-color: @bg-tertiary;
 }
@@ -218,7 +219,7 @@
 }
 
 .quality-chip-text {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-secondary;
 }
 

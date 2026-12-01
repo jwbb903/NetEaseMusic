@@ -106,6 +106,8 @@
 
 .artist-link {
     color: @accent;
+    /* Text link: pad it up to the ~44px tap-target floor. */
+    padding: 13px 12px 13px 0;
 }
 
 /* --------------------------------------------------------------- artists */
@@ -129,7 +131,8 @@
     align-items: center;
     background-color: rgba(255, 255, 255, 0.06);
     border-radius: @r-chip;
-    padding: 4px 11px 4px 4px;
+    /* Clickable chip (opens the artist page): vertical padding for the tap floor. */
+    padding: 13px 11px 13px 4px;
     margin-right: 8px;
     margin-top: 4px;
 }
@@ -143,7 +146,7 @@
 }
 
 .artist-chip-name {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-2;
 }
 
@@ -189,11 +192,12 @@
 }
 
 .meta-item {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-2;
     background-color: @card;
     border-radius: @r-chip;
-    padding: 5px 10px;
+    /* The album chip is a link; uniform vertical padding keeps all chips tappable. */
+    padding: 13px 10px;
     margin-right: 6px;
     margin-top: 6px;
     lines: 1;
@@ -210,10 +214,10 @@
 }
 
 .action-btn {
-    font-size: @font-sm;
+    font-size: @font-md;
     text-align: center;
     border-radius: @r-chip;
-    padding: 7px 0;
+    padding: 13px 0;
     margin-bottom: 6px;
 }
 
@@ -287,8 +291,10 @@
 }
 
 .comment-like {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-3;
+    /* Text button: vertical padding for the tap floor. */
+    padding: 13px 8px;
 }
 
 .comment-like-active {
@@ -318,18 +324,19 @@
 }
 
 .comment-floor {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-3;
+    padding: 13px 12px 13px 0;
 }
 
 .load-more-row {
     display: flex;
     align-items: center;
-    padding: 14px 0 6px 0;
+    padding: 14px 0;
 }
 
 .load-more-text {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @accent;
 }
 
@@ -375,7 +382,8 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 0;
+    /* Clickable row (starts the download). */
+    padding: 13px 0;
     border-bottom-width: 1px;
     border-bottom-color: @line;
 }
@@ -395,6 +403,7 @@
     color: @text-2;
     text-align: center;
     margin-top: 12px;
+    padding: 13px 0;
 }
 
 /* Album name is a link to the album page. */

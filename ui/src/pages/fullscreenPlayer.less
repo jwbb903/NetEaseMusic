@@ -69,7 +69,8 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 24px;
+    /* Tap strip that closes the player: 48px so it is actually hittable. */
+    height: 48px;
     z-index: 6;
 }
 
@@ -247,9 +248,10 @@
 .mode-inline {
     display: flex;
     margin: 0 6px 0 6px;
-    width: 32px;
-    height: 32px;
-    border-radius: 16px;
+    /* Icon-only toggles: 48px tap area. */
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
     background-color: rgba(255, 255, 255, 0.08);
     align-items: center;
     justify-content: center;
@@ -266,8 +268,8 @@
     display: flex;
     margin: 0 6px 0 6px;
     padding: 0 8px;
-    height: 32px;
-    border-radius: 16px;
+    height: 48px;
+    border-radius: 24px;
     background-color: rgba(255, 255, 255, 0.08);
     align-items: center;
     justify-content: center;
@@ -526,7 +528,8 @@
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 9px 0 9px 0;
+    /* Clickable row (jumps to that track): roomier vertical padding. */
+    padding: 13px 0 13px 0;
     border-bottom-width: 1px;
     border-bottom-color: @line;
 }

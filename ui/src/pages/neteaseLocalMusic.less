@@ -24,10 +24,10 @@
 }
 
 /* ---------------------------------------------------------------- top bar */
-/* One 34px row: the 234px band cannot afford a title block plus a tab bar. */
+/* One 48px row: the tap-target floor for the back/refresh controls. */
 .page-bar {
     display: flex;
-    height: 34px;
+    height: 48px;
     flex-direction: row;
     align-items: center;
     padding-left: 14px;
@@ -39,7 +39,8 @@
 .page-back {
     font-size: @font-md;
     color: @accent;
-    padding-right: 12px;
+    /* Vertical padding gives the back link a ≥48px tap area. */
+    padding: 13px 12px 13px 0;
 }
 
 .page-title {
@@ -56,11 +57,11 @@
 }
 
 .page-refresh {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @accent;
     background-color: @surface;
     border-radius: @r-chip;
-    padding: 5px 12px;
+    padding: 13px 12px;
 }
 
 /* ---------------------------------------------------------------- content */
@@ -163,7 +164,7 @@
    startTextEdit, so no <input> element is involved. */
 .search-bar {
     display: flex;
-    height: 36px;
+    height: 48px;
     flex-direction: row;
     align-items: center;
     margin-bottom: 8px;
@@ -186,6 +187,13 @@
     color: @text-3;
 }
 
+/* 清空 link inside the search bar (tap target: ≥48px with vertical padding). */
+.search-clear {
+    font-size: @font-md;
+    color: @text-3;
+    padding: 13px 8px;
+}
+
 /* Group index (歌曲 / 歌手 / 专辑). */
 .group-tabs {
     display: flex;
@@ -195,9 +203,9 @@
 }
 
 .group-tab {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-3;
-    padding: 5px 14px;
+    padding: 13px 14px;
     margin-right: 8px;
     border-radius: @r-chip;
     background-color: @card;
@@ -382,7 +390,7 @@
 .modal-btn {
     display: flex;
     flex: 1;
-    height: 34px;
+    height: 48px;
     border-radius: @r-chip;
     align-items: center;
     justify-content: center;

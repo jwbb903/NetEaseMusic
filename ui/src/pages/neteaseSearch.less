@@ -41,7 +41,7 @@
 }
 
 .toolbar {
-    height: 46px;
+    height: 64px;
     padding: 0 16px;
     display: flex;
     flex-direction: row;
@@ -51,7 +51,7 @@
 
 .input-wrap {
     flex: 1;
-    height: 34px;
+    height: 48px;
     background-color: @card;
     border-radius: @pill;
     display: flex;
@@ -68,7 +68,7 @@
 
 .search-confirm {
     margin-left: 8px;
-    padding: 8px 16px;
+    padding: 14px 24px;
     background-color: @accent;
     color: @accent-ink;
     font-size: @font-md;
@@ -79,7 +79,7 @@
 /* Result-kind filter row. Sits between the search box and the scroller; the
    scroller is `flex: 1` so it absorbs the extra 34px automatically. */
 .type-tabs {
-    height: 34px;
+    height: 52px;
     padding: 0 16px;
     display: flex;
     flex-direction: row;
@@ -87,9 +87,9 @@
 }
 
 .type-tab {
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @text-3;
-    padding: 5px 14px;
+    padding: 13px 22px;
     margin-right: 8px;
     border-radius: @r-chip;
     background-color: @card;
@@ -131,17 +131,17 @@
 .history-tag {
     margin-right: 8px;
     margin-bottom: 8px;
-    padding: 6px 12px;
+    padding: 13px 20px;
     background-color: @card;
     color: @text-2;
-    font-size: @font-sm;
+    font-size: @font-md;
     border-radius: @pill;
 }
 
 .history-clear {
-    padding: 6px 12px;
+    padding: 13px 20px;
     color: @text-3;
-    font-size: @font-sm;
+    font-size: @font-md;
 }
 
 .status-box {
@@ -253,9 +253,9 @@
 .btn-play,
 .btn-dl {
     margin-right: 8px;
-    padding: 7px 14px;
+    padding: 13px 20px;
     border-radius: @pill;
-    font-size: @font-sm;
+    font-size: @font-md;
 }
 
 /* Cyan for "play" (the constructive action), a quiet surface for "download". */
@@ -271,17 +271,18 @@
 }
 
 .artist-open {
-    padding: 6px 12px;
+    padding: 13px 20px;
     border-radius: @pill;
     background-color: @card;
     color: @accent;
-    font-size: @font-sm;
+    font-size: @font-md;
 }
 
 .load-more {
     margin-top: 8px;
+    padding: 12px 0;
     text-align: center;
-    font-size: @font-sm;
+    font-size: @font-md;
     color: @accent;
 }
 
