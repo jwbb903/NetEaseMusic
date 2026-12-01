@@ -44,6 +44,17 @@
                 </div>
             </div>
 
+            <!-- [PENMUSIC-PORT 1.0.97] Open-source attribution. This app ports
+                 UI ideas and logic from PenMusic (MIT) and BetterPenNcm (GPL-3.0);
+                 both licenses require visible attribution in the distributed app. -->
+            <div class="section-card">
+                <text class="section-title">开源致谢</text>
+                <text class="license-name">PenMusic（MIT License）</text>
+                <text class="license-text">作者 yuzechen45 · github.com/yuzechen45/PenMusic。本应用的侧边导航、歌曲列表与多选批量操作等交互移植自该项目。</text>
+                <text class="license-name">BetterPenNcm（GNU GPL-3.0）</text>
+                <text class="license-text">作者 hxabcd · github.com/hxabcd/BetterPenNcm。本应用的歌单/评论/下载等功能的实现参考了该项目。依据 GPL-3.0 协议，本应用的完整源代码已随安装包发布，你可向作者索取或在本项目仓库获取；本应用整体以 GPL-3.0 授权分发。</text>
+            </div>
+
             <div class="section-card">
                 <text class="section-title">反馈与交流</text>
                 <text class="info-text">QQ 群：768030535</text>

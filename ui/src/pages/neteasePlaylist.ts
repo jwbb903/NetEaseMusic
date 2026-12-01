@@ -50,9 +50,13 @@ export default defineComponent({
             statusText: '',
             isLoading: false,
             isLoadingMore: false,
+            isLoadingAll: false,
             playlistLoaded: false,
             autoLoadTimer: 0 as any,
-            lastLoadMoreAt: 0
+            lastLoadMoreAt: 0,
+            // [1.0.97] per-song download selection
+            selectMode: false,
+            selectedMids: [] as string[]
         };
     },
     async mounted() {
@@ -74,20 +78,97 @@ export default defineComponent({
             if (!this.songs.length) return;
             await this.playSong(this.songs[0]);
         },
-        /** Batch-download every song already loaded for this playlist. */
+        /** Batch-download EVERY song of the playlist: pages in the remaining
+         *  tracks (the API returns 50 per call), showing progress, then enqueues
+         *  all of them. Previously this only enqueued what was already on
+         *  screen, so a 600-song playlist downloaded 50. */
         async downloadAll() {
+            if (!this.playlistId) {
+                this.showStatus('缺少歌单 ID');
+                return;
+            }
+            if (this.isLoadingAll) return;
+            this.isLoadingAll = true;
+            try {
+                // Drain the remaining pages into `songs` first.
+                let guard = 0;
+                while (this.hasMore && guard < 40) {
+                    guard += 1;
+                    this.showStatus(`正在加载全部歌曲 ${this.songs.length}/${this.totalTracks || '?'}`);
+                    const page = await getPlaylistTrackPage(this.playlistId, TRACK_PAGE_SIZE, this.nextOffset);
+                    if (!page) break;
+                    const detail: PlaylistDetailPage = {
+                        ...(this.playlist as PlaylistDetailPage),
+                        tracks: page.tracks,
+                        trackOffset: page.offset,
+                        trackLimit: page.limit,
+                        totalTracks: page.total || this.totalTracks,
+                        hasMoreTracks: page.hasMore
+                    };
+                    this.applyPlaylistPage(detail, true);
+                }
+                if (!this.songs.length) {
+                    this.showStatus('还没有加载到歌曲');
+                    return;
+                }
+                const quality = Number(await storage.get('netease_download_quality') || 5);
+                const added = musicDownloader.enqueueAll(this.songs.map((song: Song) => ({
+                    mid: song.mid,
+                    name: song.name,
+                    singer: song.singer,
+                    quality,
+                    cover: song.albumImg
+                })));
+                this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
+            } catch (error) {
+                this.showStatus('加载全部歌曲失败：' + String(error).slice(0, 40));
+            } finally {
+                this.isLoadingAll = false;
+            }
+        },
+        /* ---- [1.0.97] per-song selection for downloads ---- */
+        enterSelectMode() {
             if (!this.songs.length) {
                 this.showStatus('还没有加载到歌曲');
                 return;
             }
+            this.selectMode = true;
+            this.selectedMids = [];
+        },
+        exitSelectMode() {
+            this.selectMode = false;
+            this.selectedMids = [];
+        },
+        isSelected(song: Song) {
+            return this.selectedMids.indexOf(song.mid) >= 0;
+        },
+        toggleSelected(song: Song) {
+            const at = this.selectedMids.indexOf(song.mid);
+            if (at >= 0) this.selectedMids.splice(at, 1);
+            else this.selectedMids.push(song.mid);
+        },
+        selectAllSongs() {
+            if (this.selectedMids.length >= this.songs.length) {
+                this.selectedMids = [];
+                return;
+            }
+            this.selectedMids = this.songs.map((song: Song) => song.mid);
+        },
+        async downloadSelected() {
+            if (!this.selectedMids.length) {
+                this.showStatus('先勾选要下载的歌曲');
+                return;
+            }
+            const picked = this.songs.filter((song: Song) => this.selectedMids.indexOf(song.mid) >= 0);
             const quality = Number(await storage.get('netease_download_quality') || 5);
-            const added = musicDownloader.enqueueAll(this.songs.map((song: Song) => ({
+            const added = musicDownloader.enqueueAll(picked.map((song: Song) => ({
                 mid: song.mid,
                 name: song.name,
                 singer: song.singer,
                 quality,
                 cover: song.albumImg
             })));
+            this.exitSelectMode();
             this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
         },
         showStatus(msg: string, duration = 2200) {

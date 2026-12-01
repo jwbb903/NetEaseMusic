@@ -4,7 +4,7 @@
             <text class="page-back" @click="activeGroup ? leaveGroup() : goBack()">{{ activeGroup ? '分类' : '返回' }}</text>
             <text class="page-title">{{ activeGroup || '本地音乐' }}</text>
             <text class="page-count">{{ visibleTracks.length }} 首</text>
-            <text class="page-refresh" @click="deleteMode ? cancelDeleteMode() : enterDeleteMode()">{{ deleteMode ? '完成' : '删除' }}</text>
+            <text class="page-refresh" @click="deleteMode ? cancelDeleteMode() : enterDeleteMode()">{{ deleteMode ? '完成' : '批量删除' }}</text>
             <text class="page-refresh" v-if="!deleteMode" @click="reload">刷新</text>
         </div>
 

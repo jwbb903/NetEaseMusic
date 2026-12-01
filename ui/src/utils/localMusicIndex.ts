@@ -15,9 +15,10 @@
  *     scan so an open page updates live.
  *   - `refresh()` — explicit rescan (pull-to-refresh, post-download hooks).
  */
-import { musicDownloader, getLocalTrackDurations } from './musicService';
+import { musicDownloader, getLocalTrackDurations, saveLocalTrackDuration } from './musicService';
 import * as db from './db';
 import { imageSrc, stripExtension, AUDIO_EXT, IMAGE_EXT, META_EXT } from './localMusicShared';
+import sixi from 'sixi';
 
 export interface LocalTrack {
     path: string;
@@ -33,6 +34,49 @@ export interface LocalTrack {
 }
 
 const CACHE_KEY = 'local_music_index_v1';
+
+/**
+ * [1.0.97] Probe missing durations with `gst-discoverer-1.0 <file>` and parse
+ * the `Duration: 0:04:12.345` line from its output. Serial on purpose — each
+ * probe spawns a GStreamer process and the pen only has 256 MB of RAM. Runs
+ * in the background; every resolved track is persisted and republished so an
+ * open local-music page updates live. Skipped entirely when `Shell` is
+ * unavailable (e.g. unit-test environments).
+ */
+let measuringDurations = false;
+async function measureMissingDurations(list: LocalTrack[]): Promise<void> {
+    if (measuringDurations) return;
+    const shell = (sixi as any)?.Shell;
+    if (!shell || typeof shell.exec !== 'function') return;
+    const pending = list.filter((track) => !track.duration);
+    if (!pending.length) return;
+    measuringDurations = true;
+    try {
+        for (const track of pending) {
+            // The index may have been rescanned mid-loop; re-check liveness.
+            const current = tracks.find((item) => item.path === track.path);
+            if (current && current.duration) continue;
+            try {
+                const output = String(await shell.exec(
+                    `gst-discoverer-1.0 '${track.path.replace(/'/g, '')}' 2>/dev/null`
+                ) || '');
+                const match = output.match(/Duration:\s*(\d+):(\d{2}):(\d{2})\.\d+/);
+                if (!match) continue;
+                const seconds = Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+                if (!(seconds > 0)) continue;
+                if (current) {
+                    current.duration = seconds;
+                }
+                void saveLocalTrackDuration(track.path, seconds);
+                publish();
+            } catch (error) {
+                // Single-file probe failure is not fatal; keep going.
+            }
+        }
+    } finally {
+        measuringDurations = false;
+    }
+}
 
 type Listener = (tracks: LocalTrack[]) => void;
 
@@ -140,6 +184,12 @@ export async function refresh(): Promise<LocalTrack[]> {
         tracks = built;
         publish();
         void db.set(CACHE_KEY, built);
+        // [1.0.97] Tracks still without a duration (downloaded elsewhere or
+        // before the sidecar system) get measured in the background with
+        // `gst-discoverer-1.0`, which is present in the pen firmware. Results
+        // persist through `saveLocalTrackDuration`, so this is one-time work
+        // per file and durations fill in progressively while the page is open.
+        void measureMissingDurations(built);
         return tracks;
     } catch (error) {
         console.warn('[localMusicIndex] scan error:', String(error));
