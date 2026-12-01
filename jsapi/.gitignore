@@ -3,3 +3,4 @@ build_docker/
 /toolchains
 /lib
 /include
+build_slim/

@@ -114,6 +114,9 @@
                                 <image v-else-if="playerState.playMode === 'shuffle'" class="control-icon control-icon-small" :src="require('../images/icons/shuffle.png')" resize="contain" />
                                 <image v-else class="control-icon control-icon-small" :src="require('../images/icons/repeat.png')" resize="contain" />
                             </div>
+                            <div :class="sleepTimerMinutes ? 'sleep-timer-btn sleep-timer-btn-active' : 'sleep-timer-btn'" @click="cycleSleepTimer">
+                                <text class="sleep-timer-text">{{ sleepTimerLabel() }}</text>
+                            </div>
                         </div>
                     </div>
                 </div>

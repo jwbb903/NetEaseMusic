@@ -362,6 +362,47 @@ export async function officialRequest(
             return { code: 200, ids: [] };
         }
 
+        // ------------------------------------------- writes (1.0.92, playlist/comment management)
+        // [NetEaseMusic] Write endpoints behind the same eapi identity as reads
+        // (os=pc; appver=2.9.7 cookie). Success contract: code 200 (subscribe
+        // returns 200 with no body; manipulate returns bodyCode 200).
+        case '/comment/add':
+            // Song comments live on thread R_SO_4_<songId> (same thread the
+            // floor reader resolves). t=1 = add, t=2 = reply (needs
+            // parentCommentId), matching the official client contract.
+            return call('/api/comment', {
+                threadId: String(params.threadId || `R_SO_4_${params.id || ''}`),
+                content: String(params.content || ''),
+                t: params.parentCommentId ? 2 : 1,
+                ...(params.parentCommentId ? { parentCommentId: String(params.parentCommentId) } : {})
+            });
+        case '/playlist/create':
+            return call('/api/playlist/create', { name: String(params.name || '') });
+        case '/playlist/rename':
+            return call('/api/playlist/name/update', {
+                id: Number(params.id) || params.id,
+                name: String(params.name || '')
+            });
+        case '/playlist/delete':
+            return call('/api/playlist/delete', { id: Number(params.id) || params.id });
+        case '/playlist/subscribe':
+            // t=1 collect, t=2 cancel (matches official client semantics).
+            return call('/api/playlist/subscribe', {
+                id: Number(params.id) || params.id,
+                t: Number(params.t) === 2 ? 2 : 1
+            });
+        case '/playlist/manipulate': {
+            const trackIds = Array.isArray(params.trackIds)
+                ? (params.trackIds as Array<string | number>).map((t) => String(t))
+                : String(params.trackIds || '').split(',').filter(Boolean);
+            if (!trackIds.length) return { code: 400, message: 'no tracks' };
+            return call('/api/playlist/manipulate/tracks', {
+                op: params.op === 'del' ? 'del' : 'add',
+                pid: Number(params.pid) || params.pid,
+                trackIds: trackIds.join(',')
+            });
+        }
+
         // ------------------------------------------------------------ qr login
         case '/login/qr/key': {
             // [NetEaseMusic] Legacy endpoint on purpose: the eapi gateway answers

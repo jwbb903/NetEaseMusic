@@ -115,10 +115,15 @@
 
             <!-- 歌单：我的歌单 + 推荐歌单，都在本页 -->
             <scroller class="feed-scroller" scroll-direction="vertical" @scroll="handlePlaylistScroll" @loadmore="onPlaylistLoadMore" v-else-if="activeTab === 'playlists'">
-                <text class="section-label" v-if="userPlaylists.length > 0">我的歌单</text>
+                <div class="section-label-row">
+                    <text class="section-label" v-if="userPlaylists.length > 0">我的歌单</text>
+                    <div class="section-label-action" @click="openCreatePlaylist">
+                        <text class="section-label-action-text">＋新建歌单</text>
+                    </div>
+                </div>
                 <!-- Same card grid as the song lists, so every catalog page looks alike. -->
                 <div class="song-row" v-for="(row, rowIndex) in userPlaylistRows()" :key="'upr' + rowIndex">
-                    <div class="song-cell" v-for="playlist in row" :key="playlist.id" @click="openPlaylistPage(playlist)">
+                    <div class="song-cell" v-for="playlist in row" :key="playlist.id" @click="playlistTap(playlist)" @longpress="playlistHold(playlist)">
                         <image v-if="playlist.coverImgUrl" class="song-cell-cover" :src="playlist.coverImgUrl" resize="cover" />
                         <div v-else class="song-cell-cover-empty">
                             <image class="song-cell-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
@@ -129,7 +134,7 @@
                 </div>
                 <text class="section-label">推荐歌单</text>
                 <div class="song-row" v-for="(row, rowIndex) in recommendPlaylistRows()" :key="'rpr' + rowIndex">
-                    <div class="song-cell" v-for="playlist in row" :key="'r' + playlist.id" @click="openPlaylistPage(playlist)">
+                    <div class="song-cell" v-for="playlist in row" :key="'r' + playlist.id" @click="playlistTap(playlist)" @longpress="playlistHold(playlist)">
                         <image v-if="playlist.coverImgUrl" class="song-cell-cover" :src="playlist.coverImgUrl" resize="cover" />
                         <div v-else class="song-cell-cover-empty">
                             <image class="song-cell-cover-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />
@@ -346,6 +351,33 @@
                     </div>
                     <div class="modal-btn modal-ok" @click="loginGuest">
                         <text class="modal-btn-text modal-ok-text">继续</text>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="modal-mask" v-if="manageModalVisible" @click="closeManageModal">
+            <div class="modal-card" @click.stop="">
+                <text class="modal-title">{{ managePlaylist ? managePlaylist.name : '' }}</text>
+                <div class="modal-actions" v-if="managePlaylist && isOwnPlaylist(managePlaylist)">
+                    <div class="modal-btn modal-cancel" @click="closeManageModal">
+                        <text class="modal-btn-text">取消</text>
+                    </div>
+                    <div class="modal-btn modal-ok" @click="renameFromManageModal">
+                        <text class="modal-btn-text modal-ok-text">重命名</text>
+                    </div>
+                </div>
+                <div class="modal-actions" v-if="managePlaylist && isOwnPlaylist(managePlaylist)">
+                    <div :class="manageConfirmDelete ? 'modal-btn modal-ok' : 'modal-btn modal-cancel'" @click="confirmManageAction">
+                        <text class="modal-btn-text">{{ manageConfirmDelete ? '再点确认删除' : '删除歌单' }}</text>
+                    </div>
+                </div>
+                <div class="modal-actions" v-if="managePlaylist && !isOwnPlaylist(managePlaylist)">
+                    <div class="modal-btn modal-cancel" @click="closeManageModal">
+                        <text class="modal-btn-text">取消</text>
+                    </div>
+                    <div class="modal-btn modal-ok" @click="subscribeFromManageModal">
+                        <text class="modal-btn-text modal-ok-text">收藏到我的歌单</text>
                     </div>
                 </div>
             </div>

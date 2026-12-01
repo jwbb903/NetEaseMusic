@@ -426,6 +426,11 @@ export default defineComponent({
                 playlistIndex: -1
             },
             viewMode: 'lyrics' as 'lyrics' | 'playlist',
+            // [1.0.92] sleep timer (定时播放): 0 = off; otherwise minutes. The
+            // countdown pauses playback (not stop — tracks stay queued) on expiry.
+            sleepTimerMinutes: 0,
+            sleepTimerEndsAt: 0,
+            sleepTimerHandle: 0 as any,
             pendingSeekTarget: -1,
             // [RECOVERED] swipe-to-seek state
             swipeStartPoint: null as { x: number; y: number } | null,
@@ -520,8 +525,43 @@ export default defineComponent({
             clearTimeout(this.favoriteStatusTimer);
             this.favoriteStatusTimer = null;
         }
+        if (this.sleepTimerHandle) {
+            clearTimeout(this.sleepTimerHandle);
+            this.sleepTimerHandle = 0 as any;
+        }
     },
     methods: {
+        /** [1.0.92] Sleep timer: cycle 关 → 15 → 30 → 60 → 90 → 关 (minutes).
+         *  Re-tapping while armed restarts from the next step in the cycle; the
+         *  countdown pauses playback when it expires (playlist stays intact). */
+        cycleSleepTimer() {
+            const steps = [0, 15, 30, 60, 90];
+            const next = steps[(steps.indexOf(this.sleepTimerMinutes) + 1) % steps.length];
+            if (this.sleepTimerHandle) {
+                clearTimeout(this.sleepTimerHandle);
+                this.sleepTimerHandle = 0 as any;
+            }
+            this.sleepTimerMinutes = next;
+            if (!next) {
+                this.sleepTimerEndsAt = 0;
+                return;
+            }
+            this.sleepTimerEndsAt = Date.now() + next * 60 * 1000;
+            this.sleepTimerHandle = setTimeout(() => {
+                this.sleepTimerHandle = 0 as any;
+                this.sleepTimerMinutes = 0;
+                this.sleepTimerEndsAt = 0;
+                if (musicPlayer.getState().isPlaying) {
+                    musicPlayer.pause();
+                }
+            }, next * 60 * 1000) as any;
+        },
+        sleepTimerLabel() {
+            if (!this.sleepTimerMinutes) return '定时';
+            const remainMs = Math.max(0, this.sleepTimerEndsAt - Date.now());
+            const remainMin = Math.ceil(remainMs / 60000);
+            return `定时 ${this.sleepTimerMinutes}′ ${remainMin}′`;
+        },
         closeFullscreen() {
             $falcon.back();
         },

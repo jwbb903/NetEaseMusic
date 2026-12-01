@@ -259,6 +259,29 @@
     background-color: rgba(56, 198, 228, 0.26);
 }
 
+/* [1.0.92] sleep timer button — text label instead of an icon (no timer glyph
+   in the bundled icon set). Own class because Falcon only resolves single-class
+   selectors. */
+.sleep-timer-btn {
+    display: flex;
+    margin: 0 6px 0 6px;
+    padding: 0 8px;
+    height: 32px;
+    border-radius: 16px;
+    background-color: rgba(255, 255, 255, 0.08);
+    align-items: center;
+    justify-content: center;
+}
+
+.sleep-timer-btn-active {
+    background-color: rgba(56, 198, 228, 0.26);
+}
+
+.sleep-timer-text {
+    font-size: @font-xs;
+    color: #e8eaef;
+}
+
 .control-icon {
     width: 22px;
     height: 22px;

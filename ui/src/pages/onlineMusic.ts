@@ -37,6 +37,10 @@ import {
     searchMusic,
     searchArtists,
     searchAlbums,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    subscribePlaylist,
     ArtistSummary,
     AlbumSummary,
     Song
@@ -142,6 +146,14 @@ export default defineComponent({
             /** Tappable 热门搜索 chips on the empty search page. */
             hotKeywords: [] as string[],
             userPlaylists: [] as PlaylistSummary[],
+            // [1.0.92] 歌单管理弹层：null = 收藏推荐歌单的确认态，非 null = 管理自己的歌单
+            managePlaylist: null as PlaylistSummary | null,
+            manageModalVisible: false,
+            manageBusy: false,
+            manageConfirmDelete: false,
+            manageInputUuid: '',
+            manageEditFinished: null as ((uuid: string, jsonData: string) => void) | null,
+            manageInputMode: '' as '' | 'create' | 'rename',
             session: null as NeteaseSession | null,
             isLoading: false,
             statusText: '',
@@ -584,6 +596,11 @@ export default defineComponent({
         searchAlbumRows(): AlbumSummary[][] {
             return chunkRowsFor(this.searchAlbumList);
         },
+        /** True when the playlist belongs to the logged-in account (it is in
+         *  `userPlaylists`); recommended playlists only get 收藏 in the sheet. */
+        isOwnPlaylist(playlist: PlaylistSummary): boolean {
+            return this.userPlaylists.some((p: PlaylistSummary) => p.id === playlist.id);
+        },
         userPlaylistRows(): PlaylistSummary[][] {
             return chunkRows(this.userPlaylists);
         },
@@ -913,6 +930,123 @@ export default defineComponent({
         },
         openSettingsPage() {
             $falcon.navTo('settingsPage', {});
+        },
+        // --------------------------------------------- 歌单管理（1.0.92）
+        /** Tap-guard twin of `cardTap`: the native layer emits a click right
+         *  after a long-press, which would otherwise open the playlist page on
+         *  the way to the manage sheet. */
+        playlistTap(playlist: PlaylistSummary) {
+            if (Date.now() - (this.holdAt || 0) < 3000) return;
+            this.openPlaylistPage(playlist);
+        },
+        /** Long-press on MY playlist → manage sheet (rename/delete); on a
+         *  recommended playlist → collect confirm. */
+        playlistHold(playlist: PlaylistSummary) {
+            this.holdAt = Date.now();
+            this.manageConfirmDelete = false;
+            this.managePlaylist = playlist;
+            this.manageModalVisible = true;
+        },
+        openCreatePlaylist() {
+            this.managePlaylist = null;
+            this.manageInputMode = 'create';
+            this.startPlaylistNameKeyboard('');
+        },
+        closeManageModal() {
+            this.manageModalVisible = false;
+            this.managePlaylist = null;
+            this.manageConfirmDelete = false;
+        },
+        async confirmManageAction() {
+            if (this.manageBusy || !this.managePlaylist) return;
+            const playlist = this.managePlaylist;
+            this.manageBusy = true;
+            try {
+                if (!this.manageConfirmDelete) {
+                    this.manageConfirmDelete = true;
+                    this.showStatus('再点一次确认删除');
+                    return;
+                }
+                const ok = await deletePlaylist(playlist.id);
+                this.showStatus(ok ? '歌单已删除' : '删除失败');
+                if (ok) {
+                    this.closeManageModal();
+                    await this.loadUserPlaylists();
+                }
+            } finally {
+                this.manageBusy = false;
+            }
+        },
+        renameFromManageModal() {
+            if (!this.managePlaylist || this.manageBusy) return;
+            this.manageInputMode = 'rename';
+            this.startPlaylistNameKeyboard(this.managePlaylist.name);
+        },
+        /** [1.0.92] Collect a recommended playlist into the account. */
+        async subscribeFromManageModal() {
+            if (!this.managePlaylist || this.manageBusy) return;
+            this.manageBusy = true;
+            try {
+                const ok = await subscribePlaylist(this.managePlaylist.id, true);
+                this.showStatus(ok ? '已收藏到我的歌单' : '收藏失败');
+                if (ok) {
+                    this.closeManageModal();
+                    await this.loadUserPlaylists();
+                }
+            } finally {
+                this.manageBusy = false;
+            }
+        },
+        startPlaylistNameKeyboard(initial: string) {
+            const gm = getGlobalModule();
+            if (!gm || !gm.startTextEdit || this.manageInputUuid) return;
+            this.manageInputUuid = gm.startTextEdit(JSON.stringify({
+                text: initial,
+                placeholder: this.manageInputMode === 'create' ? '新歌单名称' : '歌单名称',
+                placeholderColor: '#878A99',
+                autofocus: true,
+                maxlength: 40,
+                showCursor: true,
+                cursorColor: '#ec4141',
+                cursorSize: 3,
+                confirmButtonDisabledOnTextEmpty: true,
+                inputType: 'ZhCNPreferred',
+                multiLinesEditVisible: false,
+                capsLockSwitchOn: false,
+                enterButtonText: '确定'
+            }));
+            if (this.manageEditFinished) return;
+            this.manageEditFinished = async (uuid: string, jsonData: string) => {
+                if (uuid !== this.manageInputUuid) return;
+                this.manageInputUuid = '';
+                let name = '';
+                try {
+                    const result = JSON.parse(jsonData);
+                    if (!result.editConfirmed) return;
+                    name = String(result.text || '').replace(/\n/g, ' ').trim();
+                } catch (error) {
+                    console.log('[onlineMusic] playlist name parse error:', error);
+                    return;
+                }
+                if (!name) return;
+                this.manageBusy = true;
+                try {
+                    if (this.manageInputMode === 'create') {
+                        const created = await createPlaylist(name);
+                        this.showStatus(created ? '歌单已创建' : '创建失败');
+                    } else if (this.manageInputMode === 'rename' && this.managePlaylist) {
+                        const ok = await renamePlaylist(this.managePlaylist.id, name);
+                        this.showStatus(ok ? '已重命名' : '重命名失败');
+                    }
+                    await this.loadUserPlaylists();
+                } finally {
+                    this.manageBusy = false;
+                    this.manageInputMode = '';
+                }
+            };
+            if (gm.textEditFinished) {
+                gm.textEditFinished.on(this.manageEditFinished);
+            }
         },
         openPlaylistPage(playlist: PlaylistSummary) {
             $falcon.navTo('neteasePlaylist', {

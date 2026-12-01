@@ -1283,6 +1283,88 @@ export async function toggleSongCommentLike(mid: string | number, commentId: str
     return !!result && result.code === 200;
 }
 
+// ------------------------------------------------------- writes (1.0.92)
+// [NetEaseMusic] Post a song comment (top-level or reply). The floor page uses
+// the same R_SO_4_ thread the reader resolves; returns true on code 200.
+export async function postSongComment(
+    songId: string | number,
+    content: string,
+    parentCommentId?: string
+): Promise<boolean> {
+    if (!String(content || '').trim()) return false;
+    const result = await requestJson('/comment/add', {
+        params: {
+            id: songId,
+            content: String(content).trim(),
+            ...(parentCommentId ? { parentCommentId } : {}),
+            timestamp: Date.now()
+        }
+    });
+    return !!result && result.code === 200;
+}
+
+// [NetEaseMusic] Playlist management. createPlaylist parses the created summary
+// out of `result.playlist` so callers can jump straight into the new playlist.
+export async function createPlaylist(name: string): Promise<PlaylistSummary | null> {
+    const result = await requestJson('/playlist/create', { params: { name: String(name || '').trim() } });
+    if (!result || result.code !== 200) return null;
+    const raw = result.playlist || result.body || null;
+    if (!raw) return null;
+    return {
+        id: String(raw.id || ''),
+        name: String(raw.name || name),
+        trackCount: Number(raw.trackCount || 0),
+        playCount: Number(raw.playCount || 0),
+        coverImgUrl: String(raw.coverImgUrl || ''),
+        creatorNickname: '',
+        subscribed: false,
+        ...(raw.userId ? { userId: Number(raw.userId) } : {})
+    } as PlaylistSummary;
+}
+
+export async function renamePlaylist(pid: string | number, name: string): Promise<boolean> {
+    const result = await requestJson('/playlist/rename', { params: { id: pid, name: String(name || '').trim() } });
+    return !!result && result.code === 200;
+}
+
+export async function deletePlaylist(pid: string | number): Promise<boolean> {
+    const result = await requestJson('/playlist/delete', { params: { id: pid } });
+    return !!result && result.code === 200;
+}
+
+// subscribe=true → collect (t=1); false → cancel (t=2).
+export async function subscribePlaylist(pid: string | number, subscribe: boolean): Promise<boolean> {
+    const result = await requestJson('/playlist/subscribe', { params: { id: pid, t: subscribe ? 1 : 2 } });
+    return !!result && result.code === 200;
+}
+
+// Returns how many tracks the server actually moved (manipulate reports per-id
+// codes in `trackIds` only on partial failure; a clean call returns code 200).
+async function manipulatePlaylistTracks(
+    op: 'add' | 'del',
+    pid: string | number,
+    songIds: Array<string | number>
+): Promise<number> {
+    const ids = (songIds || []).map((item) => String(item)).filter(Boolean);
+    if (!ids.length) return 0;
+    const result = await requestJson('/playlist/manipulate', {
+        params: { op, pid, trackIds: ids.join(','), timestamp: Date.now() }
+    });
+    if (!result) return 0;
+    if (result.body && typeof result.body.code === 'number') {
+        return result.body.code === 200 ? ids.length : 0;
+    }
+    return result.code === 200 ? ids.length : 0;
+}
+
+export function addSongsToPlaylist(pid: string | number, songIds: Array<string | number>): Promise<number> {
+    return manipulatePlaylistTracks('add', pid, songIds);
+}
+
+export function removeSongsFromPlaylist(pid: string | number, songIds: Array<string | number>): Promise<number> {
+    return manipulatePlaylistTracks('del', pid, songIds);
+}
+
 export async function getArtistDetailPage(id: string | number, limit: number = 50, offset: number = 0): Promise<ArtistDetailPage | null> {
     const safeLimit = Math.max(1, Math.min(100, Number(limit || 50)));
     const safeOffset = Math.max(0, Number(offset || 0));

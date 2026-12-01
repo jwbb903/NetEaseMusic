@@ -1,5 +1,8 @@
 <template>
     <div class="container">
+        <div class="post-bar" @click="postCommentFlow()">
+            <text class="post-bar-text">{{ isPosting ? '发表中…' : '✎ 写评论' }}</text>
+        </div>
         <scroller class="main-scroller" scroll-direction="vertical">
             <div class="status-box" v-if="isLoading || statusText">
                 <text class="status-text">{{ isLoading ? '正在加载楼层评论...' : statusText }}</text>
@@ -36,8 +39,8 @@
                                 <text :class="comment.liked ? 'comment-like comment-like-active' : 'comment-like'">赞 {{ comment.likedCount }}</text>
                             </div>
                         </div>
-                        <text class="comment-content">{{ comment.content }}</text>
-                        <text class="comment-time">{{ comment.timeText }}</text>
+                        <text class="comment-content" @click="postCommentFlow(comment.id)">{{ comment.content }}</text>
+                        <text class="comment-time">{{ comment.timeText }} · 点击内容可回复</text>
                     </div>
                 </div>
                 <text class="detail-line" v-if="!comments.length && !isLoading">暂无楼层回复</text>
