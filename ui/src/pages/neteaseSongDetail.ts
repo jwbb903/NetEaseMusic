@@ -583,6 +583,11 @@ export default defineComponent({
                     singer: this.song.singer,
                     quality,
                     cover: this.song.albumImg,
+                    // [1.0.99] Persist the album into the sidecar — 本地音乐's
+                    // album tab and album search were useless (every track
+                    // showed 未知专辑) because the download never recorded it.
+                    album: this.song.album,
+                    albumId: this.song.albumId,
                     onComplete: () => this.showStatus('下载完成: ' + this.song?.name),
                     onError: (err) => this.showStatus('下载失败: ' + err)
                 });

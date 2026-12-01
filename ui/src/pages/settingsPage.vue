@@ -49,6 +49,15 @@
                     </div>
                     <text class="setting-value">切换</text>
                 </div>
+                <!-- [1.0.99] 下载布局：每首歌一个独立文件夹（音频/歌词/封面信息
+                     在一起）或全部平铺在下载目录。本地音乐两种都能扫到。 -->
+                <div class="setting-row" @click="toggleFolderMode">
+                    <div class="setting-left">
+                        <text class="setting-label">下载布局</text>
+                        <text class="setting-hint">是否为每首歌建立独立文件夹</text>
+                    </div>
+                    <text class="setting-value">{{ folderModeLabel() }}</text>
+                </div>
                 <div class="setting-row" @click="editNeteaseCookie">
                     <div class="setting-left">
                         <text class="setting-label">账号 Cookie</text>

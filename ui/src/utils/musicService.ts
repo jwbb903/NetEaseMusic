@@ -53,6 +53,25 @@ const DEFAULT_MUSIC_DIR = '/userdisk/Music';
 const MUSIC_DIR_KEY = 'music_download_dir';
 let MUSIC_DIR = DEFAULT_MUSIC_DIR;
 
+/** [1.0.99] 下载布局开关：true = 每首歌一个独立文件夹（音频/.lrc/.json 在
+ *  一起，目录清爽）；false = 全部平铺在下载目录下。持久化，本地音乐扫描
+ *  （递归）两种布局都认。 */
+const FOLDER_MODE_KEY = 'music_download_folder_mode';
+let FOLDER_PER_SONG = true;
+
+export function getFolderPerSong(): boolean {
+    return FOLDER_PER_SONG;
+}
+
+export async function setFolderPerSong(value: boolean): Promise<void> {
+    FOLDER_PER_SONG = !!value;
+    try {
+        await storage.set(FOLDER_MODE_KEY, FOLDER_PER_SONG);
+    } catch (error) {
+        console.log('[MusicDownloader] persist folder mode failed:', error);
+    }
+}
+
 /** Folders offered in 设置 → 下载目录. All are writable by the app. */
 export const MUSIC_DIR_CHOICES = [
     '/userdisk/Music',
@@ -134,6 +153,14 @@ class MusicDownloader {
                     }
                 } catch (error) {
                     /* keep the default */
+                }
+                try {
+                    const savedMode = await storage.get(FOLDER_MODE_KEY);
+                    if (savedMode !== undefined && savedMode !== null) {
+                        FOLDER_PER_SONG = !!savedMode;
+                    }
+                } catch (error) {
+                    /* keep the default (foldered) */
                 }
                 await shellInstance.makeDirs(MUSIC_DIR);
                 console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
@@ -438,15 +465,19 @@ class MusicDownloader {
             const finalSinger = urlInfo.singerName || singer;
             const safeName = this.sanitizeFileName(finalName);
             const safeSinger = this.sanitizeFileName(finalSinger);
-            const baseFilePath = `${MUSIC_DIR}/${safeSinger} - ${safeName}/${safeSinger} - ${safeName}`;
+            // [1.0.99] Layout toggle (设置 → 下载布局)：foldered (each song gets
+            // its own folder holding the audio, .lrc and .json) or flat (all
+            // files directly in MUSIC_DIR). The local-music scan walks
+            // recursively, so both layouts are visible on the 本地音乐 page.
+            const songStem = `${safeSinger} - ${safeName}`;
+            const baseFilePath = FOLDER_PER_SONG
+                ? `${MUSIC_DIR}/${songStem}/${songStem}`
+                : `${MUSIC_DIR}/${songStem}`;
             const filePath = `${baseFilePath}.${urlInfo.format}`;
 
-            // One folder per song: the audio, its `.lrc` and its `.json` sidecar
-            // used to sit flat in `/userdisk/Music` next to everything else, which
-            // made the folder unreadable once a few dozen tracks were in it.
-            if (shellInstance) {
+            if (FOLDER_PER_SONG && shellInstance) {
                 try {
-                    await shellInstance.makeDirs(`${MUSIC_DIR}/${safeSinger} - ${safeName}`);
+                    await shellInstance.makeDirs(`${MUSIC_DIR}/${songStem}`);
                 } catch (error) {
                     console.log('[MusicDownloader] makeDirs error:', error);
                 }
@@ -640,8 +671,24 @@ class MusicDownloader {
             }
         };
         try {
-            const top = await listing(MUSIC_DIR);
+            // [1.0.99] Walk EVERY candidate download folder, not just the
+            // currently-selected one. Downloads made under an earlier 下载目录
+            // (or on another app version) used to vanish from 本地音乐 the
+            // moment the setting changed — the scan now covers all three roots
+            // plus the active dir, deduplicated.
+            const roots: string[] = MUSIC_DIR_CHOICES.slice();
+            if (roots.indexOf(MUSIC_DIR) < 0) roots.push(MUSIC_DIR);
             const result: { name: string; path: string; size: number; isDirectory: boolean }[] = [];
+            const seenRoots = new Set<string>();
+            const listing = async (dir: string): Promise<any[]> => {
+                try {
+                    const files = await shellInstance!.listDirectory(dir);
+                    return Array.isArray(files) ? files : [];
+                } catch (error) {
+                    console.log('[MusicDownloader] listDirectory error:', dir, error);
+                    return [];
+                }
+            };
             const descend = async (entries: any[]) => {
                 for (const file of entries) {
                     const isDirectory = String(file?.type || '') === 'directory';
@@ -651,15 +698,18 @@ class MusicDownloader {
                         size: Number(file?.size || 0),
                         isDirectory
                     });
-                    // Downloads now land in one folder per song, so the audio lives
-                    // one level down. Scanning only the top level made every track
-                    // downloaded after that change invisible in 本地音乐.
+                    // Foldered downloads nest the audio one level down, so keep
+                    // walking subdirectories.
                     if (isDirectory && file?.path) {
                         await descend(await listing(String(file.path)));
                     }
                 }
             };
-            await descend(top);
+            for (const root of roots) {
+                if (seenRoots.has(root)) continue;
+                seenRoots.add(root);
+                await descend(await listing(root));
+            }
             return result;
         } catch (e) {
             console.log('[MusicDownloader] getAllLocalFiles error:', e);

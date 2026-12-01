@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.98';
+export const CURRENT_VERSION = '1.0.99';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '1.0.99: 修复本地音乐：下载时正确记录专辑（此前专辑全是“未知专辑”导致专辑搜索/分组失效）；本地音乐扫描覆盖全部下载目录（更换下载目录后旧歌不再消失）；新增“下载布局”开关（每首歌一个文件夹或全部平铺）；修复歌手筛选因名字带空格而失效的问题。',
     '1.0.98: 新增首次使用引导（4 步教学）；歌曲详情页新增「存入歌单」——把歌收进自己的网易云歌单；下载列表支持整队播放（点一首按下载顺序连播）；适配更多机型（X/S/X5/A 系列各用对应工具链构建）。',
     '1.0.97: 本地音乐显示歌曲时长（后台自动测量）；歌单支持一次性下载全部歌曲并可勾选部分下载；新增开源致谢页（PenMusic/BetterPenNcm）；本地音乐批量删除入口改为明确文字。',
     '1.0.96: 全面加大按钮与可点元素——搜索框、类型切换、历史/热搜标签、播放/下载按钮、各类弹窗按钮等全部提到手指易点中的尺寸（响应反馈「很多按钮都太小了」），页面布局不变。',

@@ -154,12 +154,17 @@ export async function refresh(): Promise<LocalTrack[]> {
             const fallback = String(file.name || base).replace(/\.[^.]+$/, '');
             const parts = fallback.split(' - ');
             const ext = (file.path.match(/\.([^.]+)$/) || ['', ''])[1] || '';
+            // Trim everywhere: filename-parsed artists like "Zella Day " broke
+            // the artist drill-down's exact-match filter (the tap matched
+            // nothing, so the unfiltered list stayed on screen).
+            const parsedTitle = parts.length > 1 ? parts[0] : fallback;
+            const parsedArtist = parts.length > 1 ? parts[1] : '';
             built.push({
                 path: file.path,
                 size: file.size,
-                title: String((meta && meta.title) || (parts.length > 1 ? parts[0] : fallback)),
-                artist: String((meta && meta.artist) || (parts.length > 1 ? parts[1] : '未知歌手')),
-                album: String((meta && meta.album) || '未知专辑'),
+                title: String((meta && meta.title) || parsedTitle).trim() || fallback,
+                artist: (String((meta && meta.artist) || parsedArtist || '未知歌手')).trim() || '未知歌手',
+                album: (String((meta && meta.album) || '未知专辑')).trim() || '未知专辑',
                 cover: imageSrc(String((meta && meta.cover) || covers[base.toLowerCase()] || '')),
                 // No sidecar duration means unknown. It used to guess
                 // from the file size assuming 320 kbps, but pen downloads

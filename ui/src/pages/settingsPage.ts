@@ -72,7 +72,7 @@ import {
     loginWithNeteaseCookie,
     DEFAULT_NETEASE_API_BASE
 } from '../utils/musicApi';
-import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir } from '../utils/musicService';
+import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong } from '../utils/musicService';
 import { storage } from '../utils/musicService';
 import { loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled } from '../utils/musicPlayer';
 import {
@@ -405,6 +405,16 @@ export default defineComponent({
         },
         musicDirPath(): string {
             return getMusicDir();
+        },
+        folderModeLabel(): string {
+            return getFolderPerSong() ? '每首一个文件夹' : '平铺（不建文件夹）';
+        },
+        async toggleFolderMode() {
+            const next = !getFolderPerSong();
+            await setFolderPerSong(next);
+            this.showStatus(next
+                ? '下载布局已改为每首一个文件夹'
+                : '下载布局已改为平铺，不再建文件夹');
         },
         async cycleMusicDir() {
             const current = MUSIC_DIR_CHOICES.indexOf(getMusicDir());

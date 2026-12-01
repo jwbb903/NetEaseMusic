@@ -117,7 +117,9 @@ export default defineComponent({
                     name: song.name,
                     singer: song.singer,
                     quality,
-                    cover: song.albumImg
+                    cover: song.albumImg,
+                    album: song.album,
+                    albumId: song.albumId
                 })));
                 this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
             } catch (error) {
@@ -166,7 +168,9 @@ export default defineComponent({
                 name: song.name,
                 singer: song.singer,
                 quality,
-                cover: song.albumImg
+                cover: song.albumImg,
+                album: song.album,
+                albumId: song.albumId
             })));
             this.exitSelectMode();
             this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
