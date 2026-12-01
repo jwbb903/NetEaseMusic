@@ -170,14 +170,23 @@ export default defineComponent({
         },
         openTask(task: DownloadTask) {
             if (task.status !== 'completed' || !task.savedPath) return;
-            void musicPlayer.play({
-                path: task.savedPath,
-                name: task.name,
-                singer: task.singer,
-                album: '',
-                cover: task.coverPath || '',
-                sourceType: 'local'
-            } as any);
+            // Queue = every completed download, so 下一首 walks the whole
+            // download shelf instead of stopping after one track (same model
+            // as the local-music page). Playing the tapped track by index.
+            const queue = this.tasks
+                .filter((item: DownloadTask) => item.status === 'completed' && item.savedPath)
+                .map((item: DownloadTask) => ({
+                    name: item.name,
+                    path: item.savedPath,
+                    singer: item.singer,
+                    album: '',
+                    cover: item.coverPath || '',
+                    sourceType: 'local'
+                }));
+            const current = queue.find((item: any) => item.path === task.savedPath);
+            if (!current) return;
+            musicPlayer.setPlaylist(queue as any[], current.path);
+            void musicPlayer.play(current as any);
         },
         clearFinished() {
             const removed = musicDownloader.clearFinished();

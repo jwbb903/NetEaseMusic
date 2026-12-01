@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { SongComment, SongDetail, SongArtist, getSongComments, getSongDetail, Song, getSongUrlInfo, getLyric, getArtistAvatar, NETEASE_QUALITY_OPTIONS, formatDuration, formatFileSize, getPlaylistTrackPage, searchMusic, toggleSongLike, toggleSongCommentLike, getArtistSongPage } from '../utils/musicApi';
+import { SongComment, SongDetail, SongArtist, getSongComments, getSongDetail, Song, getSongUrlInfo, getLyric, getArtistAvatar, NETEASE_QUALITY_OPTIONS, formatDuration, formatFileSize, getPlaylistTrackPage, searchMusic, toggleSongLike, toggleSongCommentLike, getArtistSongPage, addSongsToPlaylist, getUserPlaylists, getNeteaseSession, PlaylistSummary } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { musicDownloader, storage } from '../utils/musicService';
 import { HUB_TABS, HubTab, setPendingTab } from '../utils/uiState';
@@ -48,6 +48,10 @@ export default defineComponent({
             statusText: '',
             busyCommentId: '',
             showQualitySelector: false,
+            // [1.0.98] 存入歌单：picker lists the logged-in user's own playlists.
+            showPlaylistPicker: false,
+            pickerPlaylists: [] as PlaylistSummary[],
+            pickerLoading: false,
             songRefreshHandler: null as any
         };
     },
@@ -524,6 +528,49 @@ export default defineComponent({
         },
         showQuality() {
             this.showQualitySelector = true;
+        },
+        /** [1.0.98] 存入歌单：pick one of the user's own playlists and POST
+         *  /playlist/manipulate op=add (addSongsToPlaylist). Shows why it failed
+         *  instead of silently doing nothing (not logged in / no playlists). */
+        async openPlaylistPicker() {
+            if (this.pickerLoading) return;
+            try {
+                const session = await getNeteaseSession();
+                if (!session || !session.profile) {
+                    this.showStatus('请先登录后再收藏到歌单');
+                    return;
+                }
+                this.pickerLoading = true;
+                const playlists = await getUserPlaylists(session.profile.userId);
+                if (!playlists.length) {
+                    this.showStatus('没有可用的歌单');
+                    this.pickerLoading = false;
+                    return;
+                }
+                this.pickerPlaylists = playlists;
+                this.showPlaylistPicker = true;
+            } catch (error) {
+                this.showStatus('获取歌单失败，请稍后再试');
+            } finally {
+                this.pickerLoading = false;
+            }
+        },
+        async addToPlaylist(playlist: PlaylistSummary) {
+            if (!this.song || this.pickerLoading) return;
+            this.pickerLoading = true;
+            try {
+                const moved = await addSongsToPlaylist(playlist.id, [this.song.mid]);
+                this.showPlaylistPicker = false;
+                if (moved > 0) {
+                    this.showStatus('已存入「' + playlist.name + '」');
+                } else {
+                    this.showStatus('歌曲已在歌单中');
+                }
+            } catch (error) {
+                this.showStatus('存入失败，请稍后再试');
+            } finally {
+                this.pickerLoading = false;
+            }
         },
         async confirmDownload(quality: number) {
             if (!this.song) return;

@@ -398,12 +398,76 @@
             </div>
         </div>
 
+        <!-- [1.0.98] OOBE：first-launch guided tour. Page-root overlay so it
+             sits above everything (zIndex 10002 > play bar). -->
+        <div class="oobe-mask" v-if="oobeStep >= 0" style="z-index: 10002">
+            <div class="oobe-card">
+                <text class="oobe-title">{{ oobeSteps[oobeStep].title }}</text>
+                <text class="oobe-body">{{ oobeSteps[oobeStep].body }}</text>
+                <text class="oobe-step-ind">{{ (oobeStep + 1) + ' / ' + oobeSteps.length }}</text>
+                <div class="oobe-actions">
+                    <text class="oobe-btn oobe-skip" @click="finishOobe()">跳过</text>
+                    <text class="oobe-btn oobe-next" @click="oobeNext()">{{ oobeStep === oobeSteps.length - 1 ? '开始使用' : '下一步' }}</text>
+                </div>
+            </div>
+        </div>
+
         </div>
     </div>
 </template>
 
 <style lang="less" scoped>
 @import url('onlineMusic.less');
+.oobe-mask {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.8);
+    justify-content: center;
+    align-items: center;
+}
+.oobe-card {
+    width: 560px;
+    background-color: #1c1c1e;
+    border-radius: 16px;
+    padding: 36px 32px;
+}
+.oobe-title {
+    font-size: 34px;
+    color: #1ed760;
+    font-weight: bold;
+    margin-bottom: 18px;
+}
+.oobe-body {
+    font-size: 24px;
+    color: #e8e8e8;
+    line-height: 40px;
+    margin-bottom: 16px;
+}
+.oobe-step-ind {
+    font-size: 20px;
+    color: #8a8a8a;
+    margin-bottom: 24px;
+}
+.oobe-actions {
+    display: flex-row;
+    justify-content: flex-end;
+}
+.oobe-btn {
+    font-size: 24px;
+    padding: 12px 28px;
+    border-radius: 8px;
+    margin-left: 16px;
+}
+.oobe-skip {
+    color: #8a8a8a;
+}
+.oobe-next {
+    color: #101010;
+    background-color: #1ed760;
+}
 </style>
 
 <script>

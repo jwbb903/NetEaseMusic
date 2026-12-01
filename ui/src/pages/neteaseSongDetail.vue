@@ -39,6 +39,7 @@
                         <text class="action-btn action-primary" @click="playSong()">播放</text>
                         <text class="action-btn action-secondary" @click="showQuality()">下载</text>
                         <text class="action-btn action-third" @click="toggleLike()">{{ song.liked ? '取消收藏' : '收藏' }}</text>
+                        <text class="action-btn action-third" @click="openPlaylistPicker()">存入歌单</text>
                         <text class="action-btn action-third" @click="openFullscreenPlayer">歌词</text>
                     </div>
                 </div>
@@ -82,6 +83,20 @@
                     </div>
                 </scroller>
                 <text class="modal-close" @click="showQualitySelector = false">取消</text>
+            </div>
+        </div>
+
+        <!-- [1.0.98] 存入歌单 picker：same modal pattern as the quality selector -->
+        <div class="modal-mask" v-if="showPlaylistPicker">
+            <div class="modal-card">
+                <text class="modal-title">存入哪个歌单？</text>
+                <scroller class="quality-scroll" scroll-direction="vertical">
+                    <div class="quality-item" v-for="pl in pickerPlaylists" :key="pl.id" @click="addToPlaylist(pl)">
+                        <text class="quality-label">{{ pl.name }}</text>
+                        <text class="quality-size">{{ pl.trackCount }} 首</text>
+                    </div>
+                </scroller>
+                <text class="modal-close" @click="showPlaylistPicker = false">取消</text>
             </div>
         </div>
     </div>

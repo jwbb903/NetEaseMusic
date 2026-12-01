@@ -7,7 +7,33 @@ on:
 
 jobs:
   build:
+    name: Build ${{ matrix.model }}
     runs-on: ubuntu-latest
+    # Device matrix — toolchain↔chip mapping (per the framework author):
+    #   X 系列 (RK chip)   → aarch64--glibc (rk)
+    #   S6P / X5 (CVI chip) → armv7-eabihf--glibc--stable (cvi)
+    #   A6P (CVIA chip)     → armv7-eabihf--uclibc--bleeding-edge (cvia, uclibc = A 系列)
+    # p5 is also aarch64/RK (same toolchain as x7). Per-device versionInfo
+    # tarballs (libcurl/libsqlite3 for that device) come from the same releases.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: x7
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenX7/X7versionInfo.tar.gz
+          - model: p5
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenP5/versionInfo_p5.tar.gz
+          - model: x5
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenX5/X5versionInfo.tar.gz
+          - model: s6p
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
+          - model: a6p
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--uclibc--bleeding-edge-2018.11-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenA6Pro/A6PversionInfo.tar.gz
     defaults:
       run:
         shell: bash
@@ -103,14 +129,18 @@ jobs:
           cp -R ./tmp-version-info/include ./jsapi/include
           ls ./jsapi/lib | head
         env:
-          TOOLCHAIN_URL: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
-          VERSION_URL: https://github.com/penosext/Cloudpan/releases/download/PenX7/X7versionInfo.tar.gz
+          TOOLCHAIN_URL: ${{ matrix.toolchain_url }}
+          VERSION_URL: ${{ matrix.version_url }}
 
       - name: Build native lib (libjsapi_sixi.so)
         run: |
           set -e
-          export CROSS_TOOLCHAIN_PREFIX="$PWD/jsapi/toolchains/aarch64--glibc--stable-2018.11-1/bin/aarch64-buildroot-linux-gnu-"
-          ls "$CROSS_TOOLCHAIN_PREFIX"g++ >/dev/null
+          # Auto-detect the prefix (aarch64/armv7 glibc and uclibc toolchains
+          # name their gcc differently — same logic as PulseBox tools/build.sh).
+          PREFIX=$(find "$PWD/jsapi/toolchains" -name "*buildroot*gcc" | head -n 1 | sed 's/gcc$//')
+          test -n "$PREFIX"
+          export CROSS_TOOLCHAIN_PREFIX="$PREFIX"
+          echo "Using toolchain prefix: $CROSS_TOOLCHAIN_PREFIX"
           cd jsapi
           cmake -B build_ci -DCMAKE_BUILD_TYPE=Release -DCMAKE_SHARED_LINKER_FLAGS='-static-libstdc++ -static-libgcc'
           cmake --build build_ci -j"$(nproc)"
@@ -118,6 +148,11 @@ jobs:
           cp build_ci/libjsapi_sixi.so ../ui/libs/libjsapi_sixi.so
           ls -la ../ui/libs/libjsapi_sixi.so
           file ../ui/libs/libjsapi_sixi.so || true
+
+      - name: Stamp device model
+        run: |
+          sed -i "s/export const DEVICE_MODEL = '[^']*'/export const DEVICE_MODEL = '${{ matrix.model }}'/" ./ui/src/pages/update/update.ts
+          grep -n "DEVICE_MODEL" ./ui/src/pages/update/update.ts | head -1
 
       - name: Build AMR
         working-directory: ./ui
@@ -139,6 +174,6 @@ jobs:
       - name: Upload AMR
         uses: actions/upload-artifact@v4
         with:
-          name: NetEaseMusic-amr
+          name: NetEaseMusic-${{ matrix.model }}
           path: ./ui/*.amr
           retention-days: 30

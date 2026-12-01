@@ -3,8 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.97';
+export const CURRENT_VERSION = '1.0.98';
+/** Device family this package was built for; CI rewrites it per matrix entry
+ *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
+export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '1.0.98: 新增首次使用引导（4 步教学）；歌曲详情页新增「存入歌单」——把歌收进自己的网易云歌单；下载列表支持整队播放（点一首按下载顺序连播）；适配更多机型（X/S/X5/A 系列各用对应工具链构建）。',
     '1.0.97: 本地音乐显示歌曲时长（后台自动测量）；歌单支持一次性下载全部歌曲并可勾选部分下载；新增开源致谢页（PenMusic/BetterPenNcm）；本地音乐批量删除入口改为明确文字。',
     '1.0.96: 全面加大按钮与可点元素——搜索框、类型切换、历史/热搜标签、播放/下载按钮、各类弹窗按钮等全部提到手指易点中的尺寸（响应反馈「很多按钮都太小了」），页面布局不变。',
     '1.0.95: 新增四大功能（移植自开源项目 PenMusic）：① 蓝牙耳机按键控制播放暂停；② 定时播放——设置里可选 15/30/60/90 分钟后自动暂停；③ 本地音乐多选批量删除；④ 本地音乐启动即建索引，进入页面秒开且断网可浏览。另修复歌曲详情页偶发串台（点歌手/专辑后仍显示原歌的页面）。',

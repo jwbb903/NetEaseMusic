@@ -148,6 +148,15 @@ export default defineComponent({
             /** Tappable 热门搜索 chips on the empty search page. */
             hotKeywords: [] as string[],
             userPlaylists: [] as PlaylistSummary[],
+            // [1.0.98] OOBE：first-launch guided tour (4 steps). `oobeStep < 0`
+            // means done/hidden; the flag lives in storage so it shows only once.
+            oobeStep: -1,
+            oobeSteps: [
+                { title: '欢迎使用', body: '左侧栏四个图标：首页推荐、歌单、搜索、我的。点击图标切换页面。' },
+                { title: '听歌', body: '点任意歌曲即可播放。底部小条点击展开全屏歌词页，可暂停、切歌、调进度。' },
+                { title: '下载与歌单', body: '歌曲详情页可下载（多音质）、存入自己的歌单。下载进度在侧栏“我的”里查看。' },
+                { title: '准备就绪', body: '第一次使用需要先登录网易云账号（搜索页扫码）。祝你听歌愉快！' }
+            ] as Array<{ title: string; body: string }>,
             // [1.0.92] 歌单管理弹层：null = 收藏推荐歌单的确认态，非 null = 管理自己的歌单
             managePlaylist: null as PlaylistSummary | null,
             manageModalVisible: false,
@@ -340,6 +349,28 @@ export default defineComponent({
         },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';
+        },
+        /** [1.0.98] OOBE：run once. Any error here must never block the page. */
+        async maybeStartOobe() {
+            try {
+                const done = await storage.get('oobe_done_v1');
+                if (!done) {
+                    this.oobeStep = 0;
+                }
+            } catch (error) {
+                this.oobeStep = -1;
+            }
+        },
+        oobeNext() {
+            if (this.oobeStep < this.oobeSteps.length - 1) {
+                this.oobeStep += 1;
+                return;
+            }
+            this.finishOobe();
+        },
+        finishOobe() {
+            this.oobeStep = -1;
+            void storage.set('oobe_done_v1', true);
         },
         selectTab(tab: HubTab) {
             const changed = this.activeTab !== tab;
