@@ -54,9 +54,21 @@ set(SOURCES
     src/JSAPI.cpp
     src/Audio/AudioBridge.cpp
     src/Audio/GstLib.cpp
+    src/Media/MediaKeyMonitor.cpp
     src/Shell/JSShell.cpp
     src/Shell/Shell.cpp
 )
+# [CRITICAL FIX 2026-12-02] src/Media/MediaKeyMonitor.cpp was missing from this
+# list. AudioBridge.cpp references MediaKeyMonitor::{start,stop,status,~} but the
+# implementation was never compiled in; the -Wl,-unresolved-symbols=ignore-all
+# below let the .so link anyway, with those symbols left undefined. On firmware
+# 3.5.0 the HOST /usr/bin/miniapp exported them, so dlopen resolved them from the
+# host and everything worked. The 2026-12-02 firmware update removed them, and
+# the lazy PLT binding then aborted the WHOLE runtime on first call
+# ("/usr/bin/miniapp: symbol lookup error: ... undefined symbol:
+# _ZN15MediaKeyMonitor5startE..." in syslog) = the app "instant crash" on open
+# (musicPlayerService restore -> register media keys -> boom). Always compile
+# every TU our own sources reference.
 add_library(${LIB_NAME} SHARED ${SOURCES})
 target_link_libraries(${LIB_NAME} PRIVATE
     ${MID_LIB_NAME}
