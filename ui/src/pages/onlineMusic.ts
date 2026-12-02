@@ -46,6 +46,7 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
+import { getWordClass, getWordStyle, WORD_LIFT_STEPS_FINE, pillKaraokeTime } from '../utils/lyricAnim';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -205,6 +206,12 @@ export default defineComponent({
             /** "Hypnotic · Zella Day" while a track is loaded; '' otherwise. Drives
              *  the top-bar now-playing pill (the rail play tile is gone). */
             nowPlayingLabel: '',
+        // [2.0.1] now-pill karaoke: active lyric line (word groups / plain text)
+        // + quantised karaoke clock, updated from the musicPlayer stateChanged
+        // handler. Animation maths is shared with the fullscreen page.
+        pillWords: [] as any[],
+        pillText: '',
+        pillTime: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -355,12 +362,43 @@ export default defineComponent({
                 if (label !== this.nowPlayingLabel) {
                     this.nowPlayingLabel = label;
                 }
+                // [2.0.1] now-pill karaoke: follow the ACTIVE lyric line. The
+                // clock is quantised to 100 ms buckets (pillKaraokeTime) so the
+                // pill re-renders only when the sung position visually moves —
+                // the same throttle idea as the fullscreen karaokeSignature.
+                const lines = Array.isArray(state.lyricLines) ? state.lyricLines : [];
+                const line = lines[state.currentLyricIndex || 0];
+                if (line && Array.isArray(line.wordTimings) && line.wordTimings.length) {
+                    const t = pillKaraokeTime(Number(state.position) || 0);
+                    if (t !== this.pillTime) {
+                        this.pillTime = t;
+                        this.pillWords = line.wordTimings;
+                    }
+                    this.pillText = '';
+                } else if (line && Array.isArray(line.displayLines) && line.displayLines.length) {
+                    const txt = String(line.displayLines[0] || '');
+                    if (txt !== this.pillText) {
+                        this.pillText = txt;
+                    }
+                    this.pillWords = [];
+                } else if (this.pillWords.length || this.pillText) {
+                    this.pillWords = [];
+                    this.pillText = '';
+                }
             };
             this.playerPulseHandler = handler;
             this.currentMid = String((musicPlayer.getState().currentTrack || {}).sourceId || '');
             musicPlayer.on('stateChanged', handler);
             apply(!!musicPlayer.getState().isPlaying);
             this.queueLength = musicPlayer.getState().playlist.length;
+        },
+        /** [2.0.1] now-pill karaoke helpers — delegate to the shared animation
+            (identical maths to the fullscreen page). */
+        pillWordClass(w: any) {
+            return getWordClass(w, this.pillTime);
+        },
+        pillWordStyle(w: any) {
+            return getWordStyle(w, this.pillTime, WORD_LIFT_STEPS_FINE);
         },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';

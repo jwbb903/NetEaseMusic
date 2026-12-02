@@ -30,6 +30,7 @@
 @text-3: #888890;                   // mute
 @accent: #4fe0c4;                   // teal — the accent of the whole app
 @accent-deep: #0c3a34;              // currently-playing row fill
+@accent-hi: #6ee8f3;                // karaoke current-word colour (same value as fullscreenPlayer.less — each page's less compiles in isolation)
 @accent-ink: #08080a;               // text on the accent (the styler cannot see common.less's)
 @brand: #ec4141;                    // NetEase red: play FAB + live markers only
 
@@ -209,6 +210,47 @@
     color: @text;
     lines: 1;
     text-overflow: ellipsis;
+}
+
+/* [2.0.1] now-pill karaoke word styles — same class names and maths as the
+   fullscreen page (fullscreenPlayer.less .lyric-word*), sized down for the
+   pill. getWordClass() emits `lyric-word [-complete|-current]`. */
+.pill-words {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow: hidden;
+}
+
+.pill-word-group {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    flex-shrink: 0;
+}
+
+.lyric-word {
+    margin: 0;
+    padding: 0;
+    color: #ffffff;
+    font-size: @font-sm;
+    flex-shrink: 0;
+    transition-property: opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+}
+
+.lyric-word-complete {
+    color: #ffffff;
+    opacity: 0.92;
+}
+
+.lyric-word-current {
+    color: @accent-hi;
+    opacity: 1;
 }
 
 .feed-icon {

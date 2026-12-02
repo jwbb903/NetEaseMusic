@@ -29,7 +29,17 @@
                  reached from here: shows the current song while one plays. -->
             <div class="now-pill" v-if="nowPlayingLabel" @click="openFullscreenPlayer" :style="{ opacity: fabPulse }">
                 <image class="now-pill-icon" :src="require('../images/icons/play.png')" resize="contain" />
-                <text class="now-pill-text">{{ nowPlayingLabel }}</text>
+                <!-- [2.0.1] karaoke pill: word-by-word lyric of the ACTIVE line,
+                     driven by the same shared animation as the fullscreen page
+                     (utils/lyricAnim.ts). Falls back to the song label when the
+                     track has no lyrics or nothing is parsed yet. -->
+                <div v-if="pillWords.length" class="pill-words">
+                    <view v-for="(group, gi) in pillWords" :key="'pwg' + gi" class="pill-word-group">
+                        <text v-for="(w, wi) in group.chars" :key="'pw' + gi + '-' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
+                    </view>
+                </div>
+                <text v-else-if="pillText" class="now-pill-text">{{ pillText }}</text>
+                <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
             <image v-if="activeTab === 'search'" class="feed-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />
             <image v-else class="feed-icon" :src="require('../images/icons/search.png')" resize="contain" @click="selectTab('search')" />
