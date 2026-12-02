@@ -220,6 +220,71 @@ std::string AudioBridge::discoverBluetoothMac() const {
     return mac;
 }
 
+// [FIX 2.0.2] BES2600 rescue sequence, verified on the X3S pen (Almond_V0).
+//
+// Device reality: the BT radio lives inside the bes2600 combo chip and is
+// gated through /dev/bes2600 ("cmd:BT_ON"/"BT_OFF"/"BT_WAKEUP"). After a boot
+// in which the vendor attach (runBluez -> bt_init.sh -> hciattach) fails, the
+// chip stays wedged FOREVER: hci0 vanishes, bluetoothctl says "No default
+// controller", and every app-side connect attempt is a silent no-op. It
+// recovers ONLY through the manual OFF->ON->hciattach->WAKEUP cycle we ran on
+// the device (BT_WAKEUP is required before any HCI burst — without it
+// `hciconfig hci0 up` times out because the chip went back to sleep).
+//
+// This runs the exact same sequence via shell, so a bluetooth selection in the
+// app repairs the transport instead of failing silently:
+//   1. hci0 present?  -> done (but still WAKEUP, see below)
+//   2. BT_OFF, sleep, BT_ON, sleep
+//   3. hciattach -s 1500000 /dev/ttyS1 bes 1500000 flow nosleep
+//   4. BT_SLEEP (vendor sequence tail), sleep
+//   5. BT_WAKEUP, hciconfig hci0 up
+// Sets the return value to "up" / "up-after-rescue" / "attach-failed" / "down".
+void AudioBridge::ensureBluetoothTransport(JQFunctionInfo& info) {
+    auto hciState = []() -> std::string {
+        FILE* p = popen("hciconfig 2>/dev/null | grep -E '^hci0' | head -1", "r");
+        std::string out;
+        if (p) {
+            char buf[128] = {0};
+            if (fgets(buf, sizeof(buf), p)) out = buf;
+            pclose(p);
+        }
+        while (!out.empty() && (out.back() == '\n' || out.back() == '\r' || out.back() == ' ')) out.pop_back();
+        return out;
+    };
+    bool rescued = false;
+    const bool wasUp = hciState().find("UP") != std::string::npos;
+    if (wasUp) {
+        // Chip may still be asleep between bursts; wake it so the following
+        // connection attempts do not hit a sleeping controller.
+        system("echo ifname:none cmd:BT_WAKEUP > /dev/bes2600 2>/dev/null");
+        info.GetReturnValue().Set(JS_NewString(info.GetContext(), "up"));
+        return;
+    }
+    if (hciState().empty()) {
+        rescued = true;
+        system("echo ifname:none cmd:BT_OFF > /dev/bes2600 2>/dev/null");
+        sleep(1);
+        system("echo ifname:none cmd:BT_ON > /dev/bes2600 2>/dev/null");
+        sleep(2);
+        system("hciattach -s 1500000 /dev/ttyS1 bes 1500000 flow nosleep >/tmp/ne-hciattach.log 2>&1");
+        system("echo ifname:none cmd:BT_SLEEP > /dev/bes2600 2>/dev/null");
+        sleep(1);
+        if (hciState().empty()) {
+            info.GetReturnValue().Set(JS_NewString(info.GetContext(), "attach-failed"));
+            return;
+        }
+    }
+    system("echo ifname:none cmd:BT_WAKEUP > /dev/bes2600 2>/dev/null");
+    usleep(300 * 1000);
+    system("hciconfig hci0 up 2>/dev/null");
+    sleep(1);
+    const std::string after = hciState();
+    const std::string status = after.find("UP") != std::string::npos
+        ? (rescued ? "up-after-rescue" : "up")
+        : "down";
+    info.GetReturnValue().Set(JS_NewString(info.GetContext(), status.c_str()));
+}
+
 // [SURVIVOR] v1.6.39 behaviour, preserved verbatim.
 bool AudioBridge::ensureBluealsaRunning() const {
     FILE* ps = popen("ps | grep bluealsa | grep -v grep | awk '{print $1}'", "r");
@@ -1281,6 +1346,8 @@ JSValue createAudioBridge(JQModuleEnv* env) {
     tpl->SetProtoMethod("releaseAudioDevice", &AudioBridge::releaseAudioDevice);
     tpl->SetProtoMethod("acquireAudioDevice", &AudioBridge::acquireAudioDevice);
     tpl->SetProtoMethod("getAudioDeviceState", &AudioBridge::getAudioDeviceState);
+    // [FIX 2.0.2] BES2600 transport rescue (hci0 wedged after failed boot attach).
+    tpl->SetProtoMethod("ensureBluetoothTransport", &AudioBridge::ensureBluetoothTransport);
     // [PENMUSIC-PORT 1.0.95] Headset media keys + pub/sub bus.
     tpl->SetProtoMethod("startMediaKeys", &AudioBridge::startMediaKeys);
     tpl->SetProtoMethod("stopMediaKeys", &AudioBridge::stopMediaKeys);

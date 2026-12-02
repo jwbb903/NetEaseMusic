@@ -37,6 +37,56 @@ export async function ensureBluealsaRunning(): Promise<void> {
     }
 }
 
+/** [FIX 2.0.2] ACTUALLY connect the headset.
+ *
+ *  Nothing in the app ever initiated the ACL/A2DP connection before: we only
+ *  DETECTED already-connected devices through bluealsa's GetPCMs. The rescue
+ *  (AudioBridge.ensureBluetoothTransport) brings hci0 up, but a freshly
+ *  attached controller has no connections — so detection found nothing and
+ *  bluetooth stayed unusable. This connects a paired headset:
+ *  1. `mac` given -> connect it; otherwise use the FIRST paired device
+ *     (`bluetoothctl devices Paired`, same order BlueZ keeps).
+ *  2. Poll `bluetoothctl info` up to ~8s for `Connected: yes`.
+ *  Returns the connected MAC, or '' on failure. */
+export async function connectBluetoothHeadset(mac?: string): Promise<string> {
+    if (!shellInstance) return '';
+    try {
+        await shellInstance.initialize?.();
+        let target = normalizeMac(mac || '');
+        if (!target) {
+            const paired = String(await shellInstance.exec(
+                "bluetoothctl devices Paired 2>/dev/null | head -3 | awk '{print $2}'"
+            ) || '').trim();
+            target = normalizeMac(paired.split('\n')[0]);
+        }
+        if (!target || !/([0-9A-F]{2}:){5}[0-9A-F]{2}/i.test(target)) {
+            console.log('[bluetoothAudio] no paired headset to connect');
+            return '';
+        }
+        await shellInstance.exec(`bluetoothctl connect ${target} >/dev/null 2>&1`);
+        for (let i = 0; i < 8; i++) {
+            await new Promise<void>(resolve => setTimeout(resolve, 1000));
+            const info = String(await shellInstance.exec(
+                `bluetoothctl info ${target} 2>/dev/null`
+            ) || '');
+            if (info.indexOf('Connected: yes') >= 0) {
+                console.log('[bluetoothAudio] headset connected:', target);
+                return target;
+            }
+            if (i === 2) {
+                // First connect attempt often races the hci0 UP transition;
+                // retry twice more before giving up.
+                await shellInstance.exec(`bluetoothctl connect ${target} >/dev/null 2>&1`);
+            }
+        }
+        console.log('[bluetoothAudio] headset connect timed out:', target);
+        return '';
+    } catch (e) {
+        console.log('[bluetoothAudio] connectBluetoothHeadset error:', e);
+        return '';
+    }
+}
+
 export async function detectBluetoothAudioDevice(): Promise<BluetoothAudioDevice | null> {
     if (!shellInstance) return null;
     try {

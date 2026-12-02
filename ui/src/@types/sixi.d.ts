@@ -145,6 +145,9 @@ declare module 'sixi' {
         static releaseAudioDevice(): string;
         static acquireAudioDevice(): string;
         static getAudioDeviceState(): string;
+        /** [FIX 2.0.2] BES2600 HCI-transport rescue; returns
+         * "up" / "up-after-rescue" / "attach-failed" / "down". */
+        static ensureBluetoothTransport(): string;
         static getLastError(): string;
         /** [PENMUSIC-PORT 1.0.95] Headset media keys + pub/sub bus (native). */
         static startMediaKeys(): boolean;

@@ -1,0 +1,4 @@
+/root/disk/miniapp/NetEaseMusic/jsapi/build_check/CMakeFiles/iot_sdk_lib.dir
+/root/disk/miniapp/NetEaseMusic/jsapi/build_check/CMakeFiles/jsapi_sixi.dir
+/root/disk/miniapp/NetEaseMusic/jsapi/build_check/CMakeFiles/edit_cache.dir
+/root/disk/miniapp/NetEaseMusic/jsapi/build_check/CMakeFiles/rebuild_cache.dir

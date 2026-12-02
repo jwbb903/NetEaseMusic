@@ -95,6 +95,7 @@ import { storage, saveLocalTrackDuration } from './musicService';
 import {
     AUDIO_OUTPUT_DEVICE_KEY,
     AudioRouteEvent,
+    connectBluetoothHeadset,
     getBluetoothAudioPolicy,
     isBluetoothDeviceName,
     startAudioRouteMonitor
@@ -1552,6 +1553,39 @@ class MusicPlayerService {
             return false;
         }
         const target = deviceName || 'default';
+        // [FIX 2.0.2 BES2600 rescue] The BT radio on this pen wedges after a
+        // failed boot attach (hci0 gone -> "No default controller"), and every
+        // connect then fails silently. Repair the transport BEFORE routing:
+        // native runs the verified OFF->ON->hciattach->WAKEUP->`hci0 up`
+        // sequence and returns "up"/"up-after-rescue"/"attach-failed"/"down".
+        if (target === 'bluetooth' || target.indexOf('bluealsa') === 0
+            || /([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/.test(target)) {
+            try {
+                if (typeof this.audioBridge.ensureBluetoothTransport === 'function') {
+                    const btState = String(this.audioBridge.ensureBluetoothTransport() || '');
+                    mpLog('[MP] bluetooth transport:', btState);
+                    if (btState === 'attach-failed' || btState === 'down') {
+                        this.updateState({
+                            error: '蓝牙模块未就绪，请在笔的设置里关闭再打开蓝牙后重试',
+                        });
+                        return false;
+                    }
+                }
+                // [FIX 2.0.2] Transport is up — now actually CONNECT the
+                // headset. Without this nothing ever initiated the A2DP link:
+                // we only detected already-connected devices, and a rescued
+                // hci0 starts with zero connections.
+                const macInTarget = /([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}/.exec(target);
+                const connected = await connectBluetoothHeadset(macInTarget ? macInTarget[0] : '');
+                if (!connected) {
+                    mpLog('[MP] bluetooth headset did not connect');
+                } else {
+                    mpLog('[MP] bluetooth headset connected:', connected);
+                }
+            } catch (error) {
+                mpLog('[MP] bluetooth transport check failed:', error);
+            }
+        }
         const wasPlaying = this.state.isPlaying;
         const currentTrack = this.state.currentTrack;
         const position = this.state.position;
@@ -1869,18 +1903,11 @@ class MusicPlayerService {
             return;
         }
         if (!this.state.currentTrack) return;
-        // Pause first: the prompt is a sheet over the UI, and leaving the track
-        // playing on the speaker while asking "switch to Bluetooth?" is the
-        // behaviour the user complained about.
-        if (this.state.isPlaying) {
-            this.pendingOutputResume = true;
-            this.pause();
-        }
-        try {
-            $falcon.navTo('bluetoothAudioPrompt', {});
-        } catch (error) {
-            mpLog('[MP] bluetooth prompt failed:', error);
-        }
+        // [FIX 2.0.2 #11] The bluetooth prompt page is GONE (user request):
+        // "ask" now behaves as "never" — we do nothing on route change and
+        // the user switches manually from settings. Playback continues on the
+        // current output (no more pausing to ask).
+        mpLog('[MP] bluetooth connected, policy=ask -> no prompt (removed), staying on current output');
     }
 
     async playNextModeAction(): Promise<void> {

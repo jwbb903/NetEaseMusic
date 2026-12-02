@@ -141,6 +141,11 @@ public:
     AudioBridge();
     ~AudioBridge();
 
+    /** [FIX 2.0.2] BES2600 rescue: make sure the HCI transport (hci0) is up.
+     *  Sets the return value to "up" / "up-after-rescue" / "attach-failed" /
+     *  "down" for the JS log. */
+    void ensureBluetoothTransport(JQFunctionInfo& info);
+
     void playAudio(JQFunctionInfo& info);
     void pauseAudio(JQFunctionInfo& info);
     void resumeAudio(JQFunctionInfo& info);
