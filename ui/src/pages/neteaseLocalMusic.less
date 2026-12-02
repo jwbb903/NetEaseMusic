@@ -464,8 +464,25 @@
   font-size: 26px;
   color: #ffffff;
 }
+/* [FIX 2.0.1] CSS-drawn checkbox (the pen font has no ☑/☐ glyphs). The OFF
+   state is an empty bordered square; ON fills with the accent and keeps the
+   border so the square stays visible. */
 .local-check {
-  font-size: 36px;
-  color: #2fd280;
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+  border-color: #2fd280;
+  border-radius: 8px;
+  background-color: transparent;
+  margin-left: 16px;
+}
+
+.local-check-on {
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+  border-color: #2fd280;
+  border-radius: 8px;
+  background-color: #2fd280;
   margin-left: 16px;
 }

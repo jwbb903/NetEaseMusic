@@ -34,8 +34,22 @@
         </div>
 
         <scroller class="main-scroller" scroll-direction="vertical">
+            <!-- [2.0.1] 开源致谢置顶（用户要求「把鸣谢写在最上面」）：PenMusic /
+                 BetterPenNcm，GPL。点开进入关于页的完整致谢区块。 -->
+            <div class="thanks-row" @click="openAboutPage">
+                <image class="thanks-icon" :src="require('../images/icons/thumb_up.png')" resize="contain" />
+                <div class="setting-left">
+                    <text class="thanks-name">鸣谢开源项目</text>
+                    <text class="thanks-sub">PenMusic · BetterPenNcm（GPL 授权）—— 点此查看完整致谢</text>
+                </div>
+                <text class="setting-value">查看</text>
+            </div>
+
             <div class="section-card section-toggle" @click="toggleSection('music')">
-                <text class="section-title">音乐设置</text>
+                <div class="section-head">
+                    <text class="section-title">音乐设置</text>
+                    <text class="section-sub">音质、歌词、账号、定时播放、点击歌曲</text>
+                </div>
                 <text class="setting-value">{{ isSectionExpanded('music') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('music')">
@@ -136,7 +150,10 @@
             </div>
 
             <div class="section-card section-toggle" @click="toggleSection('audio')">
-                <text class="section-title">音频输出</text>
+                <div class="section-head">
+                    <text class="section-title">音频输出</text>
+                    <text class="section-sub">扬声器/有线/蓝牙切换与蓝牙策略</text>
+                </div>
                 <text class="setting-value">{{ isSectionExpanded('audio') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('audio')">
@@ -227,7 +244,10 @@
             </div>
 
             <div class="section-card section-toggle" @click="toggleSection('info')">
-                <text class="section-title">信息与工具</text>
+                <div class="section-head">
+                    <text class="section-title">信息与工具</text>
+                    <text class="section-sub">关于、反馈、重启设备</text>
+                </div>
                 <text class="setting-value">{{ isSectionExpanded('info') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('info')">

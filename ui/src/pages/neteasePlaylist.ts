@@ -73,6 +73,39 @@ export default defineComponent({
         }
     },
     methods: {
+        /** [FIX 2.0.1] 安装队列扩展器：播到队列末尾前自动按 50 首/页拉入歌单
+         *  后续歌曲。之前队列只含已加载进页面的 ~100 首，600 首的大歌单播到
+         *  第 100 首点下一曲就回绕到第 1 首。扩展返回的条目只有 netease:<mid>
+         *  路径（无 URL），播放器在真正播放时按需解析，与点击直接播放一致。 */
+        installQueueExtender() {
+            const page = this;
+            musicPlayer.setQueueExtender(async () => {
+                if (!page.playlistId) return [];
+                if (!page.hasMore || page.nextOffset >= page.totalTracks) return [];
+                try {
+                    const res = await getPlaylistTrackPage(page.playlistId, TRACK_PAGE_SIZE, page.nextOffset);
+                    if (!res || !res.tracks.length) {
+                        page.hasMore = false;
+                        return [];
+                    }
+                    const detail: PlaylistDetailPage = {
+                        ...(page.playlist as PlaylistDetailPage),
+                        tracks: res.tracks,
+                        trackOffset: res.offset,
+                        trackLimit: res.limit,
+                        totalTracks: res.total || page.totalTracks,
+                        hasMoreTracks: res.hasMore
+                    };
+                    page.applyPlaylistPage(detail, true);
+                    if (!res.hasMore) page.hasMore = false;
+                    // Lazy entries: the player resolves netease:<mid> on play.
+                    return res.tracks.map((item: Song) => buildStreamTrack(item, '', '', undefined, undefined));
+                } catch (error) {
+                    console.warn('[neteasePlaylist] queue extend error:', String(error));
+                    return [];
+                }
+            });
+        },
         /** Play the whole playlist from the top. */
         async playAll() {
             if (!this.songs.length) return;
@@ -350,6 +383,8 @@ export default defineComponent({
                 );
                 const currentTrack = buildStreamTrack(song, resolved.info.url, lyric, info.sourceId, info.fallbackUrls);
                 musicPlayer.setPlaylist(streamTracks, currentTrack.path);
+                // [FIX 2.0.1] 大歌单（600+ 首）队列分页续灌，见 installQueueExtender。
+                this.installQueueExtender();
                 const ok = await musicPlayer.play(currentTrack);
                 if (ok) {
                     $falcon.navTo('fullscreenPlayer', { sourcePage: 'neteasePlaylist' });

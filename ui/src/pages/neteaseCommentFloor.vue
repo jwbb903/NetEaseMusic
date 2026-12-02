@@ -1,7 +1,10 @@
 <template>
     <div class="container">
         <div class="post-bar" @click="postCommentFlow()">
-            <text class="post-bar-text">{{ isPosting ? '发表中…' : '✎ 写评论' }}</text>
+            <!-- [FIX 2.0.1] ✎ (U+270E) is not in the pen font — the button read
+                 as just "写评论" (or a blank box). Use the edit.png icon. -->
+            <image class="post-bar-icon" :src="require('../images/icons/edit.png')" resize="contain" />
+            <text class="post-bar-text">{{ isPosting ? '发表中…' : '写评论' }}</text>
         </div>
         <scroller class="main-scroller" scroll-direction="vertical">
             <div class="status-box" v-if="isLoading || statusText">

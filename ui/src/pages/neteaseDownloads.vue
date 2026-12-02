@@ -49,9 +49,9 @@
             </div>
 
             <div class="task-row" v-for="task in visibleTasks()" :key="task.mid" @click="selectMode ? toggleSelect(task) : openTask(task)">
-                <div class="task-check" v-if="selectMode" :class="isSelected(task.mid) ? 'task-check-on' : ''">
-                    <text class="task-check-mark" v-if="isSelected(task.mid)">✓</text>
-                </div>
+                <!-- [FIX 2.0.1] drop the ✓ glyph (not in the pen font); the
+                     filled accent square IS the checked state. -->
+                <div class="task-check" v-if="selectMode" :class="isSelected(task.mid) ? 'task-check-on' : ''"></div>
                 <div class="task-main">
                     <text class="task-name">{{ task.name }}</text>
                     <text class="task-singer">{{ task.singer }}</text>

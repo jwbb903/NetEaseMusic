@@ -254,16 +254,30 @@
     position: relative;
 }
 
-/* [1.0.97] selection checkbox in the cell's top-right corner (select-download mode) */
+/* [1.0.97] selection checkbox in the cell's top-right corner (select-download mode).
+   [FIX 2.0.1] drawn in CSS — the pen font has no ☑/☐ glyphs. */
 .grid-check {
     position: absolute;
     right: 4px;
     top: 4px;
-    font-size: 16px;
-    color: #ffffff;
+    width: 30px;
+    height: 30px;
+    border-width: 2px;
+    border-color: #ffffff;
+    border-radius: 8px;
     background-color: rgba(0, 0, 0, 0.45);
-    border-radius: 10px;
-    padding: 2px 4px;
+}
+
+.grid-check-on {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    width: 30px;
+    height: 30px;
+    border-width: 2px;
+    border-color: #38c6e4;
+    border-radius: 8px;
+    background-color: #38c6e4;
 }
 
 .grid-cover {

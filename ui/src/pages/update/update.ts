@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.0.0';
+export const CURRENT_VERSION = '2.0.1';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.0.1: 修复蓝牙耳机连接后不自动切换；新增 Type-C 有线耳机即插即用；修复多选框和写评论按钮在笔上显示为空白（字体缺字）；侧边栏滚动不再显示滚动条；顶部播放小条现在同步显示逐字歌词动画（与全屏一致）。',
     '2.0.0: 新增「点击歌曲」两种模式（直接播放 / 打开详情页，长按始终进详情页）；修复最近播放页无法播放；界面风格与操作全面统一。本项目鸣谢 PenMusic 与 BetterPenNcm 两个开源项目（GPL 授权，见关于页）。',
     '1.0.101: 修复首次引导超出屏幕点不到按钮的问题；引导新增下载音质选择、蓝牙说明、下载目录展示和使用技巧（短按播放、长按进详情页）；修复收藏到歌单不生效（官方接口参数格式）。',
     '1.0.100: 界面全面统一为方格风格——侧边栏与页面内圆角一致、图标按钮替代文字（播放、下载、删除等）、修复多处布局比例问题；新增首次使用引导。',

@@ -182,8 +182,13 @@ export default defineComponent({
             const timer = musicPlayer.sleepTimer;
             if (!timer) return;
             const presets = [0, 15, 30, 60, 90];
-            const current = timer.remainingMs();
-            const curMin = Math.ceil(current / 60000);
+            // [FIX 2.0.1] Cycle by the CONFIGURED duration, not the remaining
+            // time: computing from remaining made a 15-minute timer re-select
+            // 15 for as long as a minute had elapsed (user saw「两个15、两个30」).
+            const state = timer.state();
+            const curMin = state.active && state.durationMs
+                ? Math.round(state.durationMs / 60000)
+                : 0;
             // Pick the next preset ABOVE the current setting (or wrap to 0/off).
             let next = presets.find((m) => m > curMin);
             if (next === undefined) next = 0;

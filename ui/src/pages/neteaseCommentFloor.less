@@ -31,8 +31,17 @@
     border-width: 1px;
     border-color: rgba(255,255,255,0.07);
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
+}
+
+/* [FIX 2.0.1] ✎ (U+270E) is not in the pen font — the button read as just
+   "写评论" (or a blank box). edit.png icon instead, drawn at text height. */
+.post-bar-icon {
+    width: 30px;
+    height: 30px;
+    margin-right: 8px;
 }
 
 .post-bar-text {

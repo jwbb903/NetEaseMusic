@@ -35,9 +35,9 @@
                 :key="item.songId"
                 @click="playSong(item, index)"
             >
-                <div class="cloud-check" v-if="deleteMode" :class="pendingDelete && pendingDelete.songId === item.songId ? 'cloud-check-on' : ''">
-                    <text class="cloud-check-mark" v-if="pendingDelete && pendingDelete.songId === item.songId">✓</text>
-                </div>
+                <!-- [FIX 2.0.1] drop the ✓ glyph (not in the pen font); the
+                     filled accent square IS the checked state. -->
+                <div class="cloud-check" v-if="deleteMode" :class="pendingDelete && pendingDelete.songId === item.songId ? 'cloud-check-on' : ''"></div>
                 <image v-if="item.albumImg" class="cloud-cover" :src="item.albumImg" resize="cover" />
                 <div v-else class="cloud-cover cloud-cover-fallback">
                     <text class="cloud-cover-badge">{{ item.unmatched ? '文件' : '云' }}</text>

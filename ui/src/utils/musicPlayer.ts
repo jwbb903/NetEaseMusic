@@ -1722,19 +1722,47 @@ class MusicPlayerService {
         const text = JSON.stringify(raw);
         // Wired detection is reported as a device type string by the runtime
         // (e.g. "wired"/"headphone"/"TYPE_WIRED") — anything but BT counts.
+        // [FIX 2.0.1] Type-C analog headsets report "typec"-shaped payloads
+        // (YHeadSetAdapter ads.is_type_c_analog_on) — explicitly matched.
         const isBluetooth = /blue|a2dp|bt\b/i.test(text);
-        const wired = /wire|headphone|earphone|hp\b|jack|3\.5/i.test(text);
+        const wired = /wire|headphone|earphone|hp\b|jack|3\.5|typec|type-c/i.test(text);
         mpLog('[MP] audioDeviceTypeChanged', text.slice(0, 120));
         if (isBluetooth) return; // handled by the Bluetooth route monitor
         if (wired && wiredOutputMode !== 'speaker') {
+            // [FIX 2.0.1 Type-C] The firmware's YHeadSetAdapter only flips the
+            // CARD-0 codec mixer (Playback Path); it cannot reroute OUR stream —
+            // our alsasink is pinned to the speaker amp through the 'default'
+            // asound.conf chain (-> plughw:1,0). That is why plugging a wired
+            // headset never moved the music. Point the sink at the codec PCM
+            // (plughw:0,0), force Playback Path=HP, and replay through
+            // switchAudioDevice (keeps track + position).
             const previous = wiredOutputMode;
-            // Temporarily pin so the route guard writes HP on its next tick.
             wiredOutputMode = 'wired';
-            await ensureSpeakerRoute();
+            await shellInstance.exec("amixer -c 0 sset 'Playback Path' HP 2>/dev/null");
+            const before = String((this.audioBridge && this.audioBridge.getAudioDevice
+                ? this.audioBridge.getAudioDevice() : '') || 'default');
+            if (this.state.currentTrack
+                && !isBluetoothDeviceName(before)
+                && before.indexOf('hw:0') < 0) {
+                await this.switchAudioDevice('plughw:0,0');
+                // switchAudioDevice persists its sink; a wired sink must NOT
+                // survive as the boot preference — keep whatever was saved.
+                await storage.set(AUDIO_OUTPUT_DEVICE_KEY,
+                    isBluetoothDeviceName(previous) ? before : 'default');
+            }
             wiredOutputMode = previous;
             this.updateState({ error: '' });
         } else if (!wired && wiredOutputMode === 'auto') {
             await ensureSpeakerRoute();
+            // [FIX 2.0.1] Unplug while our sink sits on the codec PCM -> move
+            // back to the speaker chain so the music does not go silent.
+            const dev = String((this.audioBridge && this.audioBridge.getAudioDevice
+                ? this.audioBridge.getAudioDevice() : '') || '');
+            if (this.state.currentTrack && dev.indexOf('hw:0') >= 0
+                && !isBluetoothDeviceName(dev)) {
+                await this.switchAudioDevice('default');
+                await storage.set(AUDIO_OUTPUT_DEVICE_KEY, 'default');
+            }
         }
     }
 
@@ -1790,7 +1818,14 @@ class MusicPlayerService {
         const current = String((this.audioBridge && this.audioBridge.getAudioDevice
             ? this.audioBridge.getAudioDevice()
             : '') || 'default');
-        const onBluetooth = isBluetoothDeviceName(current) || _preferAudioBridge;
+        // [FIX 2.0.1 REGRESSION] `_preferAudioBridge` is the PLAYBACK-ENGINE
+        // flag (bridge vs $falcon.soundPlayer, default true since 1.0.90). It
+        // used to be OR-ed in here, which made `onBluetooth` ALWAYS true and
+        // dropped every bt-connected event at the guard below — bluetooth
+        // headsets stopped auto-switching entirely (user report 2026-12-03).
+        // Only the actually-configured output device tells us whether we are
+        // already on bluetooth.
+        const onBluetooth = isBluetoothDeviceName(current);
 
         if (event.kind === 'bt-disconnected') {
             // No `onBluetooth` guard here: if the headset vanished we must stop
@@ -1805,7 +1840,6 @@ class MusicPlayerService {
             if (this.audioBridge && this.audioBridge.setAudioDevice) {
                 this.audioBridge.setAudioDevice('default');
             }
-            _preferAudioBridge = true;
             await storage.set(AUDIO_OUTPUT_DEVICE_KEY, 'default');
             this.updateState({ isPlaying: false });
             return;
@@ -1819,6 +1853,13 @@ class MusicPlayerService {
             mpLog('[MP] restoring saved bluetooth output');
             await this.switchAudioDevice(saved);
             return;
+        }
+        if (saved && isBluetoothDeviceName(saved)) {
+            // [FIX 2.0.1] A DIFFERENT bluetooth device is pinned in storage
+            // (e.g. a paired-but-absent pen). Never restore a sink the user is
+            // not actually connected to — its PCM open fails and audio goes
+            // silent. Treat this as a fresh choice instead.
+            mpLog('[MP] saved output', saved, 'does not match connected', event.device.name);
         }
         const policy = await getBluetoothAudioPolicy();
         if (policy === 'never') return;

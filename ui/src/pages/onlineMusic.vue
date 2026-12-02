@@ -3,7 +3,7 @@
         <!-- Side navigation rail. The bottom bar cost 44 of 233 design px (19%)
              on every screen. PenMusic's rail is icon-only (no labels, no trailing
              button) and scrolls — the 4th tile peeks out, which is the affordance. -->
-        <scroller class="rail" scroll-direction="vertical">
+        <scroller class="rail" scroll-direction="vertical" show-scrollbar="false">
             <div class="rail-item" :class="activeTab === tab.tab ? 'rail-item-active' : ''" v-for="tab in hubTabs" :key="'rail' + tab.tab" @click="selectTab(tab.tab)">
                 <image v-if="tab.tab === 'daily'" class="rail-icon" :src="require('../images/icons/music.png')" resize="contain" />
                 <image v-else-if="tab.tab === 'playlists'" class="rail-icon" :src="require('../images/icons/queue_music.png')" resize="contain" />

@@ -39,7 +39,8 @@
                         </div>
                         <text class="grid-title">{{ song.name }}</text>
                         <text class="grid-sub">{{ song.singer }}</text>
-                        <text class="grid-check" v-if="selectMode">{{ isSelected(song) ? '☑' : '☐' }}</text>
+                        <!-- [FIX 2.0.1] ☑/☐ glyphs are not in the pen font; CSS box instead. -->
+                        <div v-if="selectMode" :class="isSelected(song) ? 'grid-check-on' : 'grid-check'"></div>
                     </div>
                 </div>
                 <text class="load-more" v-if="hasMore" @click="loadMore()">加载更多</text>

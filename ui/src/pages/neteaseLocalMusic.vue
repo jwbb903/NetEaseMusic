@@ -64,7 +64,11 @@
                     <text class="local-artist">{{ track.artist }} · {{ track.album }}</text>
                 </div>
                 <text class="local-duration">{{ formatDuration(track.duration) }}</text>
-                <text class="local-check" v-if="deleteMode">{{ isChecked(track) ? '☑' : '☐' }}</text>
+                <!-- [FIX 2.0.1] ☑/☐ (U+2610/2611) are NOT in the pen's font —
+                     the multi-select checkboxes rendered as blank. Draw the box
+                     with CSS instead: an empty bordered square, filled when
+                     checked (project ternary-class convention). -->
+                <div v-if="deleteMode" :class="isChecked(track) ? 'local-check-on' : 'local-check'"></div>
             </div>
 
             <!-- Deletion is destructive and the files live outside the app
