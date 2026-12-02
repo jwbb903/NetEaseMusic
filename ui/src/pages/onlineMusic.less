@@ -721,6 +721,17 @@
 
 .search-list {
     flex: 1;
+    /* [FIX 2.0.1 黑边] Belt-and-braces: the search scroller is nested four
+       flex levels deep (container → main-col → feed-body → search-panel),
+       and Falcon has a documented collapse pattern in exactly this family
+       (see .container above: "collapsed to a content-derived 184px, leaving a
+       56px black strip"). When the flex chain stretches properly the explicit
+       height is ignored (flex-basis 0% + grow wins in the column parent); if
+       the chain collapses to content height, this height keeps the result list
+       filling the band instead of leaving a giant black strip under the last
+       row. 48vh = 100vh - feed-bar (~27.6vh) - srcbar (22.6vh + 1.6vh margin)
+       rounded down. */
+    height: 48vh;
     width: 100%;
     padding-left: 1.6vw;
     padding-right: 1.6vw;
