@@ -13,6 +13,12 @@
  */
 @import '../styles/common.less';
 
+/* [FIX 2.0.1 CI] per-page variable isolation — common.less has no @text-1/
+   @text-3; the earlier build only passed because nothing here referenced
+   them. Palette matches onlineMusic.less. */
+@text-1: #ffffff;
+@text-3: #888890;
+
 /* [UI] Settings reads as a stack of grouped cards: the page title is plain
  * white (not tinted) so the cyan rows below are the only thing that draws the
  * eye, and every row is a full-width 44px line separated by a hairline rather
