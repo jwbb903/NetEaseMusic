@@ -59,6 +59,27 @@ let MUSIC_DIR = DEFAULT_MUSIC_DIR;
 const FOLDER_MODE_KEY = 'music_download_folder_mode';
 let FOLDER_PER_SONG = true;
 
+/** [2.0.0] 点击歌曲的行为，两种操控方式（设置页可切换）：
+ *  - 'play'（默认）：点击歌曲直接播放（队列跟随当前列表）；
+ *  - 'detail'：点击歌曲打开详情页（不自动播放），由用户在详情页选播放。
+ *  长按永远打开详情页，不受此设置影响。 */
+const TAP_ACTION_KEY = 'song_tap_action';
+export type SongTapAction = 'play' | 'detail';
+let SONG_TAP_ACTION: SongTapAction = 'play';
+
+export function getSongTapAction(): SongTapAction {
+    return SONG_TAP_ACTION;
+}
+
+export async function setSongTapAction(value: SongTapAction): Promise<void> {
+    SONG_TAP_ACTION = value === 'detail' ? 'detail' : 'play';
+    try {
+        await storage.set(TAP_ACTION_KEY, SONG_TAP_ACTION);
+    } catch (error) {
+        console.warn('[MusicDownloader] tap action persist failed:', error);
+    }
+}
+
 export function getFolderPerSong(): boolean {
     return FOLDER_PER_SONG;
 }
@@ -161,6 +182,14 @@ class MusicDownloader {
                     }
                 } catch (error) {
                     /* keep the default (foldered) */
+                }
+                try {
+                    const savedTap = await storage.get(TAP_ACTION_KEY);
+                    if (savedTap === 'play' || savedTap === 'detail') {
+                        SONG_TAP_ACTION = savedTap;
+                    }
+                } catch (error) {
+                    /* keep the default (direct play) */
                 }
                 await shellInstance.makeDirs(MUSIC_DIR);
                 console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);

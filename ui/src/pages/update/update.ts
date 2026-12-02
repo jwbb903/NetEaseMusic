@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.101';
+export const CURRENT_VERSION = '2.0.0';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.0.0: 新增「点击歌曲」两种模式（直接播放 / 打开详情页，长按始终进详情页）；修复最近播放页无法播放；界面风格与操作全面统一。本项目鸣谢 PenMusic 与 BetterPenNcm 两个开源项目（GPL 授权，见关于页）。',
     '1.0.101: 修复首次引导超出屏幕点不到按钮的问题；引导新增下载音质选择、蓝牙说明、下载目录展示和使用技巧（短按播放、长按进详情页）；修复收藏到歌单不生效（官方接口参数格式）。',
     '1.0.100: 界面全面统一为方格风格——侧边栏与页面内圆角一致、图标按钮替代文字（播放、下载、删除等）、修复多处布局比例问题；新增首次使用引导。',
     '1.0.99: 修复本地音乐：下载时正确记录专辑（此前专辑全是“未知专辑”导致专辑搜索/分组失效）；本地音乐扫描覆盖全部下载目录（更换下载目录后旧歌不再消失）；新增“下载布局”开关（每首歌一个文件夹或全部平铺）；修复歌手筛选因名字带空格而失效的问题。',

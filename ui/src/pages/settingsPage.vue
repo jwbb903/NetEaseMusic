@@ -58,6 +58,14 @@
                     </div>
                     <text class="setting-value">{{ folderModeLabel() }}</text>
                 </div>
+                <!-- [2.0.0] 点击歌曲的两种操控方式（长按永远打开详情页）。 -->
+                <div class="setting-row" @click="toggleTapAction">
+                    <div class="setting-left">
+                        <text class="setting-label">点击歌曲</text>
+                        <text class="setting-hint">点击列表里的歌怎么处理（长按总是开详情页）</text>
+                    </div>
+                    <text class="setting-value">{{ tapActionLabel() }}</text>
+                </div>
                 <div class="setting-row" @click="editNeteaseCookie">
                     <div class="setting-left">
                         <text class="setting-label">账号 Cookie</text>

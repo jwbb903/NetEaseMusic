@@ -45,7 +45,7 @@ import {
     AlbumSummary,
     Song
 } from '../utils/musicApi';
-import { musicDownloader, DownloadTask, storage } from '../utils/musicService';
+import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -1146,6 +1146,12 @@ export default defineComponent({
         },
         cardTap(song: Song) {
             if (Date.now() - (this.holdAt || 0) < 3000) return;
+            // [2.0.0] 「点击歌曲」设置：detail 模式下点击打开详情页（不自动
+            // 播放），play 模式（默认）直接播。长按始终开详情页。
+            if (getSongTapAction() === 'detail') {
+                this.openSongPage(song, false);
+                return;
+            }
             this.playFromCard(song);
         },
         cardHold(song: Song) {

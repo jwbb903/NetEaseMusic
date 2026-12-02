@@ -1,7 +1,9 @@
 import { defineComponent } from 'vue';
 import { ArtistSummary, AlbumSummary, Song, getArtistDetailPage, getArtistSongPage, getArtistAlbums, formatDuration } from '../utils/musicApi';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
+import { getSongTapAction } from '../utils/musicService';
 import { setPendingSongDetail } from '../utils/songDetailNav';
+import { playSongFromList, openDetailForSong } from '../utils/songTap';
 import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the artist header; only used for the end-of-list test. */
@@ -143,8 +145,14 @@ export default defineComponent({
             }, 120);
         },
 
-        openSong(song: Song, source: 'hot' | 'all') {
+        /** [2.0.0] 点击歌曲按设置分流：直接播放（队列=热门/全部歌曲列表）或
+         *  打开详情页。详情模式保留 refresh 事件广播。 */
+        async openSong(song: Song, source: 'hot' | 'all') {
             const contextSongs = source === 'hot' ? this.hotSongs : this.songs;
+            if (getSongTapAction() === 'play') {
+                await playSongFromList(contextSongs, song);
+                return;
+            }
             const songData = {
                 id: song.mid,
                 name: song.name,
@@ -157,7 +165,7 @@ export default defineComponent({
                 contextId: this.artistId,
                 contextName: this.artistName,
                 contextSongs,
-                autoPlay: true
+                autoPlay: false
             };
             // [RECOVERED] Trigger refresh event before navigation (evidence: disasm neteaseArtist.txt openSong function)
             // [PENMUSIC-PORT] plus the pending-store deposit: the refresh event

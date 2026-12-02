@@ -8,9 +8,9 @@ import {
     NETEASE_QUALITY_OPTIONS
 } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
-import { musicDownloader, storage } from '../utils/musicService';
+import { musicDownloader, storage, getSongTapAction } from '../utils/musicService';
 import { chunkRowsFor } from '../utils/listLayout';
-import { setPendingSongDetail } from '../utils/songDetailNav';
+import { openDetailForSong } from '../utils/songTap';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality';
 
@@ -79,23 +79,21 @@ export default defineComponent({
          *  [PENMUSIC-PORT] tap now plays too (autoPlay), and the payload goes
          *  through the pending store: navTo re-entry does not refresh
          *  $page.options, which is what kept the previous song on screen. */
-        openSongDetail(song: Song) {
-            const payload = {
-                id: song.mid,
-                name: song.name,
-                singer: song.singer,
-                album: song.album,
-                cover: song.albumImg,
-                duration: song.duration,
-                fee: song.fee || 0,
+        /** [2.0.0] 点击歌曲按设置分流：直接播放（复用专辑队列）或打开详情页。 */
+        async openSongDetail(song: Song) {
+            if (getSongTapAction() === 'play') {
+                const index = this.songs.findIndex((item: Song) => item.mid === song.mid);
+                if (index >= 0) {
+                    await this.playSong(song, index);
+                    return;
+                }
+            }
+            openDetailForSong(song, {
                 contextType: 'album',
                 contextId: this.album.id,
                 contextName: this.album.name,
-                contextSongs: this.songs,
-                autoPlay: true
-            };
-            setPendingSongDetail(payload);
-            $falcon.navTo('neteaseSongDetail', payload);
+                contextSongs: this.songs
+            });
         },
         /** Transient one-line message in the page bar (no toast API on Falcon). */
         showStatus(message: string) {

@@ -495,10 +495,15 @@ export async function officialRequest(
 
         // ------------------------------------------------- listening history
         // 「最近播放」: time-ordered history, the list the official app shows under
-        // that name. (`/api/v1/play/record` is a different feature — play counts
-        // ranked, for the profile page.)
+        // that name. The live app calls `/api/record/recent/song` (payload
+        // `{limit}`), whose response is `{ code, data: { total, list: [ { playTime,
+        // resource, data: <song> } ] } }`. The previous mapping used the obsolete
+        // `/api/play-record/song/list`, which the gateway no longer serves for
+        // this shape — that is why the page always said 读取最近播放失败.
+        // (`/api/v1/play/record` is a different feature — play counts ranked, for
+        // the profile page.)
         case '/record/recent/song':
-            return call('/api/play-record/song/list', {
+            return call('/api/record/recent/song', {
                 limit: Math.max(1, Math.min(300, num(params.limit, 100)))
             }, { timeout: 20 });
     }

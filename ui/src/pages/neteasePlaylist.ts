@@ -1,9 +1,9 @@
 import { defineComponent } from 'vue';
 import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
-import { storage, musicDownloader } from '../utils/musicService';
+import { storage, musicDownloader, getSongTapAction } from '../utils/musicService';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
-import { setPendingSongDetail } from '../utils/songDetailNav';
+import { openDetailForSong } from '../utils/songTap';
 import { pageBodyHeight } from '../utils/viewport';
 
 /** 234px band minus the playlist header; only used for the end-of-list test. */
@@ -278,23 +278,18 @@ export default defineComponent({
         /** [PENMUSIC-PORT] autoPlay + pending-store deposit (see neteaseAlbum
          *  openSongDetail): navTo re-entry keeps stale $page.options, which is
          *  exactly the "进入专辑点歌还显示原来那首" bug. */
-        openSongDetail(song: Song) {
-            const payload = {
-                id: song.mid,
-                name: song.name,
-                singer: song.singer,
-                album: song.album,
-                cover: song.albumImg,
-                duration: song.duration,
-                fee: song.fee || 0,
+        /** [2.0.0] 点击歌曲按设置分流：直接播放（复用歌单播放链路）或打开详情页。 */
+        async openSongDetail(song: Song) {
+            if (getSongTapAction() === 'play') {
+                await this.playSong(song);
+                return;
+            }
+            openDetailForSong(song, {
                 contextType: 'playlist',
                 contextId: this.playlistId,
                 contextName: this.playlistName,
-                contextSongs: this.songs,
-                autoPlay: true
-            };
-            setPendingSongDetail(payload);
-            $falcon.navTo('neteaseSongDetail', payload);
+                contextSongs: this.songs
+            });
         },
         async getPlaybackQuality(): Promise<number> {
             const preferred = await storage.get(NETEASE_QUALITY_KEY);

@@ -11,6 +11,8 @@
 import { defineComponent } from 'vue';
 import { getRecentSongs, RecentSong, Song } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
+import { getSongTapAction } from '../utils/musicService';
+import { openDetailForSong } from '../utils/songTap';
 
 /** Song -> player queue entry, the same shape the hub builds so the queue panel
  *  shows identical fields wherever playback started. The URL is resolved when
@@ -96,6 +98,11 @@ export default defineComponent({
             const queue = this.entries.filter((item) => !!item.song.mid).map((item) => item.song);
             const song = queue[index];
             if (!song) return;
+            // [2.0.0] 「点击歌曲」= 打开详情页时，历史页也进详情（不自动播放）。
+            if (getSongTapAction() === 'detail') {
+                openDetailForSong(song, { contextType: 'recent', contextSongs: queue });
+                return;
+            }
             try {
                 const tracks = queue.map(toPlayableTrack);
                 musicPlayer.setPlaylist(tracks, `netease:${song.mid}`);

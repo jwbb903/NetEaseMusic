@@ -1,8 +1,8 @@
 import { defineComponent } from 'vue';
 import { AlbumSummary, ArtistSummary, searchAlbums, searchArtists, searchMusic, Song } from '../utils/musicApi';
-import { storage } from '../utils/musicService';
+import { storage, getSongTapAction } from '../utils/musicService';
 import { getGlobalModule } from '../utils/keyboard';
-import { setPendingSongDetail } from '../utils/songDetailNav';
+import { playSongFromList, openDetailForSong } from '../utils/songTap';
 
 const SEARCH_HISTORY_KEY = 'music_search_history';
 
@@ -229,24 +229,19 @@ export default defineComponent({
             }
             return rows;
         },
-        /** [PENMUSIC-PORT] autoPlay + pending-store deposit — same fix as the
-         *  album/playlist pages for the stale-song-on-reentry bug. */
-        openSongDetail(song: Song) {
-            const payload = {
-                id: song.mid,
-                name: song.name,
-                singer: song.singer,
-                album: song.album,
-                cover: song.albumImg,
-                duration: song.duration,
-                fee: song.fee || 0,
+        /** [2.0.0] 点击歌曲按设置分流：直接播放（默认）或打开详情页。
+         *  两种方式都用同一个队列（本次搜索结果），详情页不再自动播放。 */
+        async openSongDetail(song: Song) {
+            if (getSongTapAction() === 'play') {
+                const ok = await playSongFromList(this.songs, song);
+                if (!ok) console.warn('[neteaseSearch] play failed for', song.mid);
+                return;
+            }
+            openDetailForSong(song, {
                 contextType: 'search',
                 contextKeyword: this.keyword,
-                contextSongs: this.songs,
-                autoPlay: true
-            };
-            setPendingSongDetail(payload);
-            $falcon.navTo('neteaseSongDetail', payload);
+                contextSongs: this.songs
+            });
         },
         onEditFinished() {
             const gm = getGlobalModule();

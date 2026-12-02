@@ -72,7 +72,7 @@ import {
     loginWithNeteaseCookie,
     DEFAULT_NETEASE_API_BASE
 } from '../utils/musicApi';
-import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong } from '../utils/musicService';
+import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong, getSongTapAction, setSongTapAction } from '../utils/musicService';
 import { storage } from '../utils/musicService';
 import { loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled } from '../utils/musicPlayer';
 import {
@@ -415,6 +415,18 @@ export default defineComponent({
             this.showStatus(next
                 ? '下载布局已改为每首一个文件夹'
                 : '下载布局已改为平铺，不再建文件夹');
+        },
+        // [2.0.0] 点击歌曲：play=直接播放（默认） / detail=打开详情页。
+        // 长按在任何模式下都打开详情页。
+        async toggleTapAction() {
+            const next = getSongTapAction() === 'play' ? 'detail' : 'play';
+            await setSongTapAction(next);
+            this.showStatus(next === 'detail'
+                ? '点击歌曲将打开详情页（长按同）'
+                : '点击歌曲将直接播放');
+        },
+        tapActionLabel(): string {
+            return getSongTapAction() === 'detail' ? '打开详情页' : '直接播放';
         },
         async cycleMusicDir() {
             const current = MUSIC_DIR_CHOICES.indexOf(getMusicDir());

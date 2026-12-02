@@ -1656,9 +1656,15 @@ export async function getRecentSongs(limit: number = 100): Promise<RecentSong[]>
     const result = await requestJson('/record/recent/song', {
         params: { limit: safeLimit }
     });
-    if (!result || Number(result.code) !== 200 || !Array.isArray(result.data)) return [];
+    if (!result || Number(result.code) !== 200) return [];
+    // The endpoint nests the rows under `data.list` (`data` is the container
+    // `{ total, list }`); accept a bare array too, in case the gateway flips
+    // back to the old shape.
+    const rows: any[] = Array.isArray(result.data)
+        ? result.data
+        : (result.data && Array.isArray((result.data as any).list) ? (result.data as any).list : []);
     const out: RecentSong[] = [];
-    for (const entry of result.data) {
+    for (const entry of rows) {
         // The song may sit under `data` (wrapped) or be the entry itself.
         const raw = entry && entry.data && typeof entry.data === 'object' ? entry.data : entry;
         if (!raw || !(raw.id || raw.mid)) continue;
