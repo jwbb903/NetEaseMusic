@@ -443,22 +443,27 @@
     justify-content: center;
 }
 .oobe-card {
-    width: 640px;
+    /* [1.0.101] The pen screen is 960x266 phys / 840x233 design px. The first
+     * version used home-page-scale paddings/fonts and the card was TALLER
+     * than the screen (title clipped off the top, buttons at the edge).
+     * Everything below is sized so the card fits 233 design px even on the
+     * quality step (chips in one row). */
+    width: 600px;
     background-color: #1c1c1e;
     border-radius: 8px;
-    padding: 36px 32px;
+    padding: 16px 22px;
 }
 .oobe-title {
-    font-size: 34px;
+    font-size: 24px;
     color: #1ed760;
     font-weight: bold;
-    margin-bottom: 18px;
+    margin-bottom: 8px;
 }
 .oobe-body {
-    font-size: 24px;
+    font-size: 18px;
     color: #e8e8e8;
-    line-height: 40px;
-    margin-bottom: 16px;
+    line-height: 26px;
+    margin-bottom: 8px;
 }
 /* [1.0.101] quality-setting chips inside the OOBE (方格风格, same grammar as
  * .history-chip but bigger — these are the first thing a new user taps). */
@@ -470,17 +475,17 @@
     margin-bottom: 20px;
 }
 .oobe-opt {
-    width: 186px;
+    width: 130px;
     background-color: #232428;
     border-radius: 8px;
-    padding: 16px 18px;
-    margin: 0 12px 12px 0;
+    padding: 8px 10px;
+    margin-right: 8px;
 }
 .oobe-opt-on {
     background-color: #1ed760;
 }
 .oobe-opt-name {
-    font-size: 24px;
+    font-size: 18px;
     color: #e8e8e8;
 }
 .oobe-opt-on .oobe-opt-name {
@@ -488,35 +493,36 @@
     font-weight: bold;
 }
 .oobe-opt-size {
-    font-size: 19px;
+    font-size: 14px;
     color: #8a8a8a;
-    margin-top: 4px;
+    margin-top: 2px;
 }
 .oobe-opt-on .oobe-opt-size {
     color: #0a3d1c;
 }
 .oobe-dir {
-    font-size: 21px;
+    font-size: 15px;
     color: #8a8a8a;
     background-color: #232428;
     border-radius: 8px;
-    padding: 14px 18px;
-    margin-bottom: 20px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
 }
 .oobe-step-ind {
-    font-size: 20px;
+    font-size: 15px;
     color: #8a8a8a;
-    margin-bottom: 24px;
+    margin-bottom: 10px;
 }
 .oobe-actions {
-    display: flex-row;
+    display: flex;
+    flex-direction: row;
     justify-content: flex-end;
 }
 .oobe-btn {
-    font-size: 24px;
-    padding: 12px 28px;
+    font-size: 18px;
+    padding: 10px 22px;
     border-radius: 8px;
-    margin-left: 16px;
+    margin-left: 12px;
 }
 .oobe-skip {
     color: #8a8a8a;

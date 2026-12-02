@@ -156,12 +156,12 @@ export default defineComponent({
             // always wants changed anyway (download quality pick; download
             // dir shown read-only — editing lives in 设置).
             oobeSteps: [
-                { kind: 'info', title: '欢迎使用网易云音乐', body: '左侧栏四个图标：首页推荐、歌单、搜索、我的。点击图标切换页面。' },
-                { kind: 'info', title: '使用技巧：短按与长按', body: '短按歌曲立即播放（自动连歌单）。长按歌曲进入详情页——那里可下载、看歌词、存入歌单。底部迷你条点一下展开全屏播放器，可暂停、拖进度、切歌。' },
-                { kind: 'quality', title: '下载音质', body: '点选一项作为默认下载音质（歌曲越大占用空间越多）；之后随时可在「我的 → 设置」里更改。' },
-                { kind: 'info', title: '蓝牙与声音输出', body: '蓝牙耳机/音箱可在「我的 → 设置」里切换为输出设备；连接蓝牙耳机后，耳机线控按键可直接控制播放和暂停。' },
-                { kind: 'dir', title: '下载目录', body: '下载的歌保存在下面的目录；可在「我的 → 设置 → 下载目录」更改。' },
-                { kind: 'info', title: '准备就绪', body: '第一次使用需要先登录网易云账号（搜索页扫码）。祝你听歌愉快！' }
+                { kind: 'info', title: '欢迎使用网易云音乐', body: '左侧栏四个图标：推荐、歌单、搜索、我的。点击图标切换页面。' },
+                { kind: 'info', title: '使用技巧：短按与长按', body: '短按歌曲立即播放。长按歌曲进入详情页，可下载、看歌词、存入歌单。点底部迷你条展开全屏播放器。' },
+                { kind: 'quality', title: '下载音质', body: '点选一项作为默认下载音质；之后可在「我的 → 设置」更改。' },
+                { kind: 'info', title: '蓝牙与声音输出', body: '蓝牙耳机/音箱可在「我的 → 设置」切换输出；连接后耳机线控按键可控制播放暂停。' },
+                { kind: 'dir', title: '下载目录', body: '下载的歌保存在下面目录；可在「我的 → 设置」更改。' },
+                { kind: 'info', title: '准备就绪', body: '先登录网易云账号（搜索页扫码）。祝你听歌愉快！' }
             ] as Array<{ kind: string; title: string; body: string }>,
             oobeQuality: 4 as number,
             oobeQualityOptions: [
