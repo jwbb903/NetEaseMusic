@@ -4,3 +4,4 @@ build_docker/
 /lib
 /include
 build_slim/
+build_check/
