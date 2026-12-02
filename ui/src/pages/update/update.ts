@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '1.0.100';
+export const CURRENT_VERSION = '1.0.101';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '1.0.101: 修复首次引导超出屏幕点不到按钮的问题；引导新增下载音质选择、蓝牙说明、下载目录展示和使用技巧（短按播放、长按进详情页）；修复收藏到歌单不生效（官方接口参数格式）。',
     '1.0.100: 界面全面统一为方格风格——侧边栏与页面内圆角一致、图标按钮替代文字（播放、下载、删除等）、修复多处布局比例问题；新增首次使用引导。',
     '1.0.99: 修复本地音乐：下载时正确记录专辑（此前专辑全是“未知专辑”导致专辑搜索/分组失效）；本地音乐扫描覆盖全部下载目录（更换下载目录后旧歌不再消失）；新增“下载布局”开关（每首歌一个文件夹或全部平铺）；修复歌手筛选因名字带空格而失效的问题。',
     '1.0.98: 新增首次使用引导（4 步教学）；歌曲详情页新增「存入歌单」——把歌收进自己的网易云歌单；下载列表支持整队播放（点一首按下载顺序连播）；适配更多机型（X/S/X5/A 系列各用对应工具链构建）。',

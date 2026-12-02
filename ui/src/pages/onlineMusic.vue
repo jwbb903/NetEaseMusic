@@ -398,21 +398,32 @@
             </div>
         </div>
 
-        <!-- [1.0.98] OOBE：first-launch guided tour. Page-root overlay so it
-             sits above everything (zIndex 10002 > play bar). -->
-        <div class="oobe-mask" v-if="oobeStep >= 0" style="z-index: 10002">
-            <div class="oobe-card">
-                <text class="oobe-title">{{ oobeSteps[oobeStep].title }}</text>
-                <text class="oobe-body">{{ oobeSteps[oobeStep].body }}</text>
-                <text class="oobe-step-ind">{{ (oobeStep + 1) + ' / ' + oobeSteps.length }}</text>
-                <div class="oobe-actions">
-                    <text class="oobe-btn oobe-skip" @click="finishOobe()">跳过</text>
-                    <text class="oobe-btn oobe-next" @click="oobeNext()">{{ oobeStep === oobeSteps.length - 1 ? '开始使用' : '下一步' }}</text>
+        </div>
+    <!-- [1.0.98] OOBE：first-launch guided tour. Page-root overlay so it
+         sits above everything (zIndex 10002 > play bar). -->
+    <div class="oobe-mask" v-if="oobeStep >= 0" style="z-index: 10002">
+        <div class="oobe-card">
+            <text class="oobe-title">{{ oobeSteps[oobeStep].title }}</text>
+            <text class="oobe-body">{{ oobeSteps[oobeStep].body }}</text>
+            <!-- [1.0.101] OOBE carries real settings: tap-to-pick download
+                 quality, and the current download directory shown read-only. -->
+            <div class="oobe-opts" v-if="oobeSteps[oobeStep].kind === 'quality'">
+                <div class="oobe-opt" v-for="q in oobeQualityOptions" :key="q.code"
+                     :class="oobeQuality === q.code ? 'oobe-opt-on' : ''"
+                     @click="pickOobeQuality(q)">
+                    <text class="oobe-opt-name">{{ q.name }}</text>
+                    <text class="oobe-opt-size">{{ q.size }}</text>
                 </div>
             </div>
+            <text class="oobe-dir" v-if="oobeSteps[oobeStep].kind === 'dir'">{{ oobeDir }}</text>
+            <text class="oobe-step-ind">{{ (oobeStep + 1) + ' / ' + oobeSteps.length }}</text>
+            <div class="oobe-actions">
+                <text class="oobe-btn oobe-skip" @click="finishOobe()">跳过</text>
+                <text class="oobe-btn oobe-next" @click="oobeNext()">{{ oobeStep === oobeSteps.length - 1 ? '开始使用' : '下一步' }}</text>
+            </div>
         </div>
+    </div>
 
-        </div>
     </div>
 </template>
 
@@ -424,14 +435,17 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.8);
-    justify-content: center;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(4, 7, 10, 0.86);
+    display: flex;
     align-items: center;
+    justify-content: center;
 }
 .oobe-card {
-    width: 560px;
+    width: 640px;
     background-color: #1c1c1e;
-    border-radius: 16px;
+    border-radius: 8px;
     padding: 36px 32px;
 }
 .oobe-title {
@@ -445,6 +459,49 @@
     color: #e8e8e8;
     line-height: 40px;
     margin-bottom: 16px;
+}
+/* [1.0.101] quality-setting chips inside the OOBE (方格风格, same grammar as
+ * .history-chip but bigger — these are the first thing a new user taps). */
+.oobe-opts {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    margin-bottom: 20px;
+}
+.oobe-opt {
+    width: 186px;
+    background-color: #232428;
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin: 0 12px 12px 0;
+}
+.oobe-opt-on {
+    background-color: #1ed760;
+}
+.oobe-opt-name {
+    font-size: 24px;
+    color: #e8e8e8;
+}
+.oobe-opt-on .oobe-opt-name {
+    color: #101010;
+    font-weight: bold;
+}
+.oobe-opt-size {
+    font-size: 19px;
+    color: #8a8a8a;
+    margin-top: 4px;
+}
+.oobe-opt-on .oobe-opt-size {
+    color: #0a3d1c;
+}
+.oobe-dir {
+    font-size: 21px;
+    color: #8a8a8a;
+    background-color: #232428;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
 }
 .oobe-step-ind {
     font-size: 20px;

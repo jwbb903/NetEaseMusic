@@ -151,12 +151,26 @@ export default defineComponent({
             // [1.0.98] OOBE：first-launch guided tour (4 steps). `oobeStep < 0`
             // means done/hidden; the flag lives in storage so it shows only once.
             oobeStep: -1,
+            // [1.0.101] OOBE now carries real onboarding value: gesture tips
+            // (short-press vs long-press) AND two settings the new user almost
+            // always wants changed anyway (download quality pick; download
+            // dir shown read-only — editing lives in 设置).
             oobeSteps: [
-                { title: '欢迎使用', body: '左侧栏四个图标：首页推荐、歌单、搜索、我的。点击图标切换页面。' },
-                { title: '听歌', body: '点任意歌曲即可播放。底部小条点击展开全屏歌词页，可暂停、切歌、调进度。' },
-                { title: '下载与歌单', body: '歌曲详情页可下载（多音质）、存入自己的歌单。下载进度在侧栏“我的”里查看。' },
-                { title: '准备就绪', body: '第一次使用需要先登录网易云账号（搜索页扫码）。祝你听歌愉快！' }
-            ] as Array<{ title: string; body: string }>,
+                { kind: 'info', title: '欢迎使用网易云音乐', body: '左侧栏四个图标：首页推荐、歌单、搜索、我的。点击图标切换页面。' },
+                { kind: 'info', title: '使用技巧：短按与长按', body: '短按歌曲立即播放（自动连歌单）。长按歌曲进入详情页——那里可下载、看歌词、存入歌单。底部迷你条点一下展开全屏播放器，可暂停、拖进度、切歌。' },
+                { kind: 'quality', title: '下载音质', body: '点选一项作为默认下载音质（歌曲越大占用空间越多）；之后随时可在「我的 → 设置」里更改。' },
+                { kind: 'info', title: '蓝牙与声音输出', body: '蓝牙耳机/音箱可在「我的 → 设置」里切换为输出设备；连接蓝牙耳机后，耳机线控按键可直接控制播放和暂停。' },
+                { kind: 'dir', title: '下载目录', body: '下载的歌保存在下面的目录；可在「我的 → 设置 → 下载目录」更改。' },
+                { kind: 'info', title: '准备就绪', body: '第一次使用需要先登录网易云账号（搜索页扫码）。祝你听歌愉快！' }
+            ] as Array<{ kind: string; title: string; body: string }>,
+            oobeQuality: 4 as number,
+            oobeQualityOptions: [
+                { code: 2, name: '标准', size: '~5MB' },
+                { code: 4, name: '极高', size: '~10MB' },
+                { code: 5, name: '无损', size: '~30MB' },
+                { code: 6, name: 'Hi-Res', size: '~50MB' }
+            ] as Array<{ code: number; name: string; size: string }>,
+            oobeDir: '' as string,
             // [1.0.92] 歌单管理弹层：null = 收藏推荐歌单的确认态，非 null = 管理自己的歌单
             managePlaylist: null as PlaylistSummary | null,
             manageModalVisible: false,
@@ -351,15 +365,32 @@ export default defineComponent({
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';
         },
-        /** [1.0.98] OOBE：run once. Any error here must never block the page. */
+        /** [1.0.98] OOBE：run once. Any error here must never block the page.
+         *  [1.0.101] Also loads the current quality/dir so the settings steps
+         *  show live values instead of guesses. */
         async maybeStartOobe() {
             try {
                 const done = await storage.get('oobe_done_v1');
                 if (!done) {
+                    const q = await storage.get('netease_download_quality');
+                    this.oobeQuality = (typeof q === 'number' && q > 0) ? q : 4;
+                    const dir = await storage.get('music_download_dir');
+                    this.oobeDir = String(dir || '') || '/userdisk/Music';
                     this.oobeStep = 0;
                 }
             } catch (error) {
                 this.oobeStep = -1;
+            }
+        },
+
+        /** [1.0.101] OOBE quality chip tap: persist immediately so walking
+         *  through the wizard IS the setting; nothing else to confirm. */
+        async pickOobeQuality(q: { code: number; name: string; size: string }) {
+            this.oobeQuality = q.code;
+            try {
+                await storage.set('netease_download_quality', q.code);
+            } catch (error) {
+                console.warn('[OOBE] quality persist failed:', error);
             }
         },
         oobeNext() {

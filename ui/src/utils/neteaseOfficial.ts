@@ -396,11 +396,22 @@ export async function officialRequest(
                 ? (params.trackIds as Array<string | number>).map((t) => String(t))
                 : String(params.trackIds || '').split(',').filter(Boolean);
             if (!trackIds.length) return { code: 400, message: 'no tracks' };
-            return call('/api/playlist/manipulate/tracks', {
+            // [FIXED 1.0.101] The official client sends trackIds as a
+            // bracketed string ("[123,456]") — api-enhanced builds it as
+            // `[${query.trackIds}]` for the same endpoint. A bare
+            // comma-joined string ("123,456") gets a fast 502/400 back from
+            // the gateway and the track never lands in the playlist (the
+            // 13:52:51 device log showed 142 ms round trips with no error
+            // surfaced — silent failure). Log the response code too: the
+            // write path had zero observable evidence before.
+            const result = await call('/api/playlist/manipulate/tracks', {
                 op: params.op === 'del' ? 'del' : 'add',
                 pid: Number(params.pid) || params.pid,
-                trackIds: trackIds.join(',')
+                trackIds: `[${trackIds.join(',')}]`
             });
+            console.warn('[neteaseOfficial] manipulate:', params.op, params.pid,
+                trackIds.join(','), '->', JSON.stringify(result || {}).slice(0, 200));
+            return result;
         }
 
         // ------------------------------------------------------------ qr login
