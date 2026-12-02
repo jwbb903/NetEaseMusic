@@ -219,6 +219,7 @@ export default defineComponent({
             this.downloadTasks = musicDownloader.getAllTasks();
         });
         this.onSearchEditFinished();
+        void this.maybeStartOobe();
         await this.refreshOverview();
         if (this.activeTab === 'search') {
             // Deliberately no openSearchKeyboard() here — see selectTab().
