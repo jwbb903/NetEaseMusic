@@ -472,17 +472,52 @@ void AudioBridge::cleanupAudioInternal() {
     auto& gst = GstLib::get();
     if (gst.gst_element_set_state) {
         gst.gst_element_set_state(state->pipeline, GST_STATE_NULL);
+        // [FIX 2.0.8 #19] This used to wait up to 2 s for the state to reach NULL
+        // — ON THE JS THREAD (stopAudio / releaseAudioDevice hold the mutex
+        // here). After closing the fullscreen player the page unload path stops
+        // playback, and the aw883xx amp driver can take over a second to let
+        // go of the PCM, so the JS thread froze ~1 s and the runtime watchdog
+        // killed the app ("侧滑退出约 1 秒后屏幕卡死"). The kernel closes the
+        // device asynchronously the moment the sink reaches NULL; nothing in
+        // the JS path needs to observe that. Bound the wait to 300 ms — enough
+        // for a healthy pipeline to settle, never enough to trip the watchdog.
         if (gst.gst_element_get_state) {
             GstState pending = GST_STATE_VOID_PENDING;
             GstState current = GST_STATE_NULL;
-            // GST_CLOCK_TIME_NONE == (guint64)-1 means "wait indefinitely"; the
-            // transition to NULL is one that every element must honour, so a
-            // bounded 2 s wait is strictly a safety net, never the normal path.
-            gst.gst_element_get_state(state->pipeline, &current, &pending, 2000000000ULL /* ns */);
+            gst.gst_element_get_state(state->pipeline, &current, &pending, 300000000ULL /* ns */);
         }
     }
-    if (gst.gst_object_unref) {
-        gst.gst_object_unref(state->pipeline);
+    // [FIX 2.0.8 #19] If the 300 ms budget ran out, the sink may still be
+    // tearing down. Keep the pipeline handle alive on a detached thread until
+    // it really reaches NULL, then unref it there. Doing the unref here would
+    // free a pipeline that is still mid-transition (GStreamer warns and can
+    // leave the PCM open = "没把 card 交回 miniapp").
+    bool settled = true;
+    if (gst.gst_element_get_state) {
+        GstState cur = GST_STATE_NULL;
+        GstState pend = GST_STATE_VOID_PENDING;
+        const GstStateChangeReturn sr =
+            gst.gst_element_get_state(state->pipeline, &cur, &pend, 0ULL /* no wait */);
+        settled = (sr != GST_STATE_CHANGE_ASYNC) && (cur == GST_STATE_NULL);
+    }
+    if (settled) {
+        if (gst.gst_object_unref) {
+            gst.gst_object_unref(state->pipeline);
+        }
+    } else {
+        std::fprintf(stderr, "[Audio] pipeline still settling after 300 ms; unref deferred\n");
+        GstElement* pipe = state->pipeline;
+        std::thread([pipe]() {
+            auto& g = GstLib::get();
+            GstState cur = GST_STATE_NULL;
+            GstState pend = GST_STATE_VOID_PENDING;
+            if (g.gst_element_get_state) {
+                g.gst_element_get_state(pipe, &cur, &pend, 5000000000ULL /* ns */);
+            }
+            if (g.gst_object_unref) {
+                g.gst_object_unref(pipe);
+            }
+        }).detach();
     }
     state->pipeline = nullptr;
 }
@@ -547,6 +582,21 @@ bool AudioBridge::startPipelineInternal(const std::string& src, std::string& err
         cleanupAudioInternal();
         const std::string& desc = attempts[i];
 
+        // [FIX 2.0.8 #18] Re-wait before EVERY attempt, not just before the first.
+        // Root cause of "切回扬声器也没有声音": cleanupAudioInternal() tears the
+        // previous pipeline (bluealsa / wired) down asynchronously, so when the
+        // user switches back to the speaker our new alsasink opens hw:1,0 while
+        // the OLD one is still mid-release -> EBUSY -> all three attempts fail
+        // in a row within a few ms. Waiting again here (bounded) lets the old
+        // sink finish going to NULL; if the holder is a different process we
+        // still degrade to the old behaviour instead of hanging.
+        if (i > 0) {
+            const std::string st = waitSpeakerPcmFree(400);
+            if (speakerPcmHeld(st)) {
+                std::fprintf(stderr, "[Audio] speaker pcm %s before retry %zu\n", st.c_str(), i);
+            }
+        }
+
         GError* err = nullptr;
         state->pipeline = gst.gst_parse_launch
                               ? gst.gst_parse_launch(desc.c_str(), &err)
@@ -576,6 +626,10 @@ bool AudioBridge::startPipelineInternal(const std::string& src, std::string& err
 
     cleanupAudioInternal();
     errOut = lastError->empty() ? std::string("playback failed") : *lastError;
+    // [FIX 2.0.8 #18] Always surface WHY on the device log — the JS side logs
+    // getLastError() after a failed switch, and without this line the user only
+    // ever saw "no sound" with nothing in the log to explain it.
+    std::fprintf(stderr, "[Audio] startPipeline failed: %s\n", errOut.c_str());
     return false;
 }
 

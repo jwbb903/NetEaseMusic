@@ -41,6 +41,13 @@ jobs:
       run:
         shell: bash
     steps:
+      # [2.0.8] version first: Verify (artifact naming) and Release both use it.
+      - name: Version
+        id: ver
+        run: |
+          V=$(grep -o '"version": "[^"]*"' ./ui/package.json | head -1 | cut -d'"' -f4)
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
 
       - name: Setup Node.js 18
@@ -151,6 +158,15 @@ jobs:
           cp build_ci/libjsapi_sixi.so ../ui/libs/libjsapi_sixi.so
           ls -la ../ui/libs/libjsapi_sixi.so
           file ../ui/libs/libjsapi_sixi.so || true
+          # [2.0.8] Guard against the 2.0.7 regression: a 32-bit .so in the x7
+          # package made the whole app fail to load ("wrong ELF class:
+          # ELFCLASS32", module 'sixi' unloadable, launchApp TypeError).
+          # Assert the architecture the matrix promised.
+          case "${{ matrix.model }}" in
+            x7|p5) WANT="ELF 64-bit" ;;
+            *)      WANT="ELF 32-bit" ;;
+          esac
+          file ../ui/libs/libjsapi_sixi.so | grep -q "$WANT" || { echo "FATAL: ${{ matrix.model }} built $(file ../ui/libs/libjsapi_sixi.so)"; exit 1; }
 
       - name: Stamp device model
         run: |
@@ -173,12 +189,18 @@ jobs:
           test "$PLAIN" -le 1
           echo "native lib in AMR:"
           unzip -l "$AMR" | grep -i '\.so' || true
+          # [2.0.8] Name the artifact per model so the Release assets do not
+          # overwrite each other (v2.0.7 had ONE asset: the last-uploaded 32-bit
+          # a6p build had replaced the x7 one).
+          MODEL_AMR="NetEaseMusic-${{ matrix.model }}-${{ steps.ver.outputs.v }}.amr"
+          mv "$AMR" "$MODEL_AMR"
+          echo "MODEL_AMR=$MODEL_AMR" >> "$GITHUB_ENV"
 
       - name: Upload AMR
         uses: actions/upload-artifact@v4
         with:
           name: NetEaseMusic-${{ matrix.model }}
-          path: ./ui/*.amr
+          path: ./ui/NetEaseMusic-*.amr
           retention-days: 30
 
       # [2.0.7] Publish to a GitHub Release so the pen can be flashed without
@@ -186,17 +208,13 @@ jobs:
       # release assets download from github.com/.../releases/download/ which the
       # gh.chjina.com URL-prefix mirror proxies fine. Release per version tag;
       # re-running the same version overwrites its assets.
-      - name: Version
-        id: ver
-        run: echo "v=$(node -p "require('./ui/package.json').version")" >> "$GITHUB_OUTPUT"
-
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: NetEaseMusic v${{ steps.ver.outputs.v }}
           body: 自动构建 ${{ github.sha }} · 机型 ${{ matrix.model }}
-          files: ./ui/*.amr
+          files: ./ui/NetEaseMusic-*.amr
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

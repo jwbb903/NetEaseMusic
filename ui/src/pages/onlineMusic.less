@@ -728,25 +728,17 @@
 }
 
 .search-list {
+    /* [FIX 2.0.8 #20 黑边 — root cause] The ONLY difference between this
+       scroller and the ones that fill the band correctly (.row-scroller /
+       .feed-scroller here, and PenMusic's own `.qu-list` scroller — all
+       pure `flex: 1`, no height) was the explicit `height: NNvh` added in
+       2.0.1/2.0.7. Falcon sizes a scroller from its explicit height when one
+       is present, so flex never stretched it and every vh value was a guess
+       that left a black strip ("都可以停航母了"). Same grammar as the
+       working tabs now: flex only, no height. */
     flex: 1;
-    /* [FIX 2.0.1 黑边] Belt-and-braces: the search scroller is nested four
-       flex levels deep (container → main-col → feed-body → search-panel),
-       and Falcon has a documented collapse pattern in exactly this family
-       (see .container above: "collapsed to a content-derived 184px, leaving a
-       56px black strip"). When the flex chain stretches properly the explicit
-       height is ignored (flex-basis 0% + grow wins in the column parent); if
-       the chain collapses to content height, this height keeps the result list
-       filling the band instead of leaving a giant black strip under the last
-       row. 48vh = 100vh - feed-bar (~27.6vh) - srcbar (22.6vh + 1.6vh margin)
-       rounded down. */
-    /* [FIX 2.0.7 黑边] 47.5vh — measured on the device this time, not
-       estimated: the shared head (~26vh with the 12vh title) + the srcbar band
-       (22.6vh + margins) consume ~50vh, so the old values were both wrong in
-       opposite directions — 48vh ran PAST the bottom edge (hot chips cut in
-       half, nothing scrollable) and 44vh left a ~4vh black strip users called
-       "都可以停航母了". 47.5vh fills to the bottom edge with no overflow. */
-    height: 47.5vh;
     width: 100%;
+    background-color: @bg;
     padding-left: 1.6vw;
     padding-right: 1.6vw;
 }
