@@ -214,6 +214,7 @@ export default defineComponent({
         pillTime: 0,
         pillLineKey: -1,
         pillWordIndex: -1,
+        pillTick: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -333,6 +334,7 @@ export default defineComponent({
         bindPlayerPulse() {
             const apply = (playing: boolean) => {
                 if (playing && !this.fabPulseCancel) {
+                    this.startPillTick();
                     this.fabPulseCancel = pulse((value: number) => {
                         // The button is not rendered on the search tab; writing a
                         // value there would rebuild the tree 60 times a second for
@@ -345,6 +347,7 @@ export default defineComponent({
                     this.fabPulseCancel();
                     this.fabPulseCancel = null;
                     this.fabPulse = 1;
+                    this.stopPillTick();
                 }
             };
             const handler = (state: any) => {
@@ -364,51 +367,14 @@ export default defineComponent({
                 if (label !== this.nowPlayingLabel) {
                     this.nowPlayingLabel = label;
                 }
-                // [2.0.1] now-pill karaoke: follow the ACTIVE lyric line. The
-                // clock is quantised to 100 ms buckets (pillKaraokeTime) so the
-                // pill re-renders only when the sung position visually moves —
-                // the same throttle idea as the fullscreen karaokeSignature.
-                const lines = Array.isArray(state.lyricLines) ? state.lyricLines : [];
-                const line = lines[state.currentLyricIndex || 0];
-                if (line && Array.isArray(line.wordTimings) && line.wordTimings.length) {
-                    const t = pillKaraokeTime(Number(state.position) || 0);
-                    if (t !== this.pillTime) {
-                        this.pillTime = t;
-                        this.pillWords = line.wordTimings;
-                    }
-                    // [FIX 2.0.6] Follow-scroll: the pill has a FIXED width, so
-                    // the row inside must move to keep the sung word on screen —
-                    // the old static row clipped everything past the first few
-                    // words ("滚过去的都看不到"). Key by line.time so a new line
-                    // scrolls back to its start.
-                    const pos = Number(state.position) || 0;
-                    const idx = currentWordIndex(line.wordTimings, pos);
-                    if (line.time !== this.pillLineKey) {
-                        this.pillLineKey = line.time;
-                        this.pillWordIndex = idx;
-                        this.followPillWord(0);
-                    } else if (idx !== this.pillWordIndex) {
-                        this.pillWordIndex = idx;
-                        if (idx > 0) {
-                            this.followPillWord(idx);
-                        }
-                    }
+                    // [FIX 2.0.7] The pill karaoke NO LONGER lives here: this
+                    // handler fires ~1 Hz (one emit per second of audio), which
+                    // made the word colours a slideshow ("刷新率好低"). The
+                    // fullscreen page is smooth because it runs its OWN 120 ms
+                    // lyric tick; the pill now runs the same kind of tick (see
+                    // startPillTick/tickPill, started/stopped by apply()).
+                    // Only the cheap things stay here: label, mid, queue length.
                     this.pillText = '';
-                } else if (line && String(line.text || '')) {
-                    // [FIX 2.0.4] ParsedLyricLine has NO `displayLines` — that is
-                    // a fullscreen-only construct built by buildDisplayLyrics().
-                    // The old check was always undefined, so the pill fell
-                    // straight through to the label branch and lyrics never
-                    // showed even though lyricLines were loaded.
-                    const txt = String(line.text || '');
-                    if (txt !== this.pillText) {
-                        this.pillText = txt;
-                    }
-                    this.pillWords = [];
-                } else if (this.pillWords.length || this.pillText) {
-                    this.pillWords = [];
-                    this.pillText = '';
-                }
             };
             this.playerPulseHandler = handler;
             this.currentMid = String((musicPlayer.getState().currentTrack || {}).sourceId || '');
@@ -420,6 +386,69 @@ export default defineComponent({
             (identical maths to the fullscreen page). */
         pillWordClass(w: any) {
             return getWordClass(w, this.pillTime);
+        },
+        /** [FIX 2.0.7] Pill karaoke clock — 120 ms, reads the player state
+            directly instead of waiting for the ~1 Hz stateChanged. Same design
+            as the fullscreen page's startLyricTick. Only touches what the pill
+            renders (pillTime / pillWords / follow-scroll); a whole-line swap
+            resets the scroll to the line start. */
+        startPillTick() {
+            if (this.pillTick) return;
+            this.tickPill();
+            this.pillTick = setInterval(() => this.tickPill(), 120) as unknown as number;
+        },
+        stopPillTick() {
+            if (!this.pillTick) return;
+            clearInterval(this.pillTick);
+            this.pillTick = 0;
+            this.pillWords = [];
+            this.pillText = '';
+            this.pillLineKey = -1;
+            this.pillWordIndex = -1;
+        },
+        tickPill() {
+            const state = musicPlayer.getState();
+            if (!state || !state.isPlaying) {
+                this.stopPillTick();
+                return;
+            }
+            const lines = Array.isArray(state.lyricLines) ? state.lyricLines : [];
+            const line = lines[state.currentLyricIndex || 0];
+            if (!line) {
+                if (this.pillWords.length || this.pillText) {
+                    this.pillWords = [];
+                    this.pillText = '';
+                }
+                return;
+            }
+            const pos = Number(state.position) || 0;
+            const t = pillKaraokeTime(pos);
+            if (t !== this.pillTime) {
+                this.pillTime = t;
+            }
+            if (Array.isArray(line.wordTimings) && line.wordTimings.length) {
+                if (line.time !== this.pillLineKey) {
+                    this.pillLineKey = line.time;
+                    this.pillWords = line.wordTimings;
+                    this.pillText = '';
+                    this.pillWordIndex = -1;
+                    this.followPillWord(0);
+                }
+                const idx = currentWordIndex(line.wordTimings, pos);
+                if (idx !== this.pillWordIndex) {
+                    this.pillWordIndex = idx;
+                    if (idx > 0) {
+                        this.followPillWord(idx);
+                    }
+                }
+            } else {
+                // Line-level lyric (no word timings): show the line text.
+                const txt = String(line.text || '');
+                if (txt !== this.pillText) {
+                    this.pillText = txt;
+                    this.pillWords = [];
+                }
+            }
         },
         /** [FIX 2.0.6] Keep the sung word visible inside the fixed-width pill:
          * scroll the horizontal word scroller to the word's node. Negative

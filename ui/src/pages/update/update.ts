@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.0.6';
+export const CURRENT_VERSION = '2.0.7';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.0.7: 小岛歌词刷新率对齐全屏页（120ms 独立时钟，不再依赖每秒一次的状态广播）；搜索页底部黑边按真机实测修复（结果区直接贴到屏幕底边）。',
     '2.0.6: 顶部小岛歌词重做——固定宽度内跟随当前字自动横向滚动（之前唱过去的字看不到）；去掉上跳动画（之前会把字顶出屏幕）；只保留颜色逐字，不再卡顿。',
     '2.0.5: 修复逐字歌词时顶部小岛空白的问题；小岛改为固定宽度，不再随歌词长度变化。',
     '2.0.4: 修复顶部播放条歌词（之前一直只显示歌名）；搜索页热门词条不再被屏幕底边截断；顶部播放条播放时不再被挤成一个图标。',
