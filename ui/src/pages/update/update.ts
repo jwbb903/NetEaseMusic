@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.0.4';
+export const CURRENT_VERSION = '2.0.5';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.0.5: 修复逐字歌词时顶部小岛空白的问题；小岛改为固定宽度，不再随歌词长度变化。',
     '2.0.4: 修复顶部播放条歌词（之前一直只显示歌名）；搜索页热门词条不再被屏幕底边截断；顶部播放条播放时不再被挤成一个图标。',
     '2.0.3: 修复顶栏小岛不显示歌词（流媒体歌曲现在会自动加载歌词，不用先开全屏页）；蓝牙改用系统蓝牙管理器救援（不再和系统抢芯片）；最近播放接入云端完整数据，拉取失败时明确提示原因。',
     '2.0.2: 深度修复蓝牙——首次选择蓝牙时自动检测并修复蓝牙模块（含唤醒与重连），主动连接已配对的耳机后才切歌；去掉「检测到蓝牙耳机」弹窗，不再打断播放；修复原生库缺失符号导致的闪退隐患。',

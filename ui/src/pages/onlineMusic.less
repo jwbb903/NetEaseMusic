@@ -201,7 +201,11 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    max-width: 32vw;
+    /* [FIX 2.0.5] FIXED width — the user wants the pill to keep one constant
+     * size instead of breathing with the lyric line length. 32vw is wide
+     * enough for the icon + ~14 chars of @font-sm text; longer lines clip
+     * inside (.pill-words has overflow: hidden, .now-pill-text ellipses). */
+    width: 32vw;
 }
 .now-pill-icon {
     width: 4.5vh;

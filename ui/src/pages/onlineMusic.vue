@@ -34,9 +34,13 @@
                      (utils/lyricAnim.ts). Falls back to the song label when the
                      track has no lyrics or nothing is parsed yet. -->
                 <div v-if="pillWords.length" class="pill-words">
-                    <view v-for="(group, gi) in pillWords" :key="'pwg' + gi" class="pill-word-group">
-                        <text v-for="(w, wi) in group.chars" :key="'pw' + gi + '-' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
-                    </view>
+                    <!-- [FIX 2.0.5] wordTimings is a FLAT ParsedWordTiming[]
+                         ({ text, startTime, endTime }); the old v-for assumed the
+                         fullscreen page's grouped shape (group.chars), which made
+                         group.chars undefined and rendered NOTHING in word mode —
+                         the pill went blank exactly on karaoke lyrics. Iterate the
+                         words directly (same classes/styles as fullscreen). -->
+                    <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                 </div>
                 <text v-else-if="pillText" class="now-pill-text">{{ pillText }}</text>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
