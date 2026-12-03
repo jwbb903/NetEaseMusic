@@ -42,13 +42,13 @@ jobs:
         shell: bash
     steps:
       # [2.0.8] version first: Verify (artifact naming) and Release both use it.
+      - uses: actions/checkout@v4
+
       - name: Version
         id: ver
         run: |
           V=$(grep -o '"version": "[^"]*"' ./ui/package.json | head -1 | cut -d'"' -f4)
           echo "v=$V" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
 
       - name: Setup Node.js 18
         uses: actions/setup-node@v4
