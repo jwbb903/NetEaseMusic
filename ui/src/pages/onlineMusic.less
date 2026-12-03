@@ -220,11 +220,15 @@
     text-overflow: ellipsis;
 }
 
-/* [2.0.1] now-pill karaoke word styles — same class names and maths as the
-   fullscreen page (fullscreenPlayer.less .lyric-word*), sized down for the
-   pill. getWordClass() emits `lyric-word [-complete|-current]`. */
+/* [2.0.1] now-pill karaoke word styles — same class names as the fullscreen
+   page (fullscreenPlayer.less .lyric-word*). [FIX 2.0.6] .pill-words is now a
+   HORIZONTAL <scroller> (follow-scroll keeps the sung word visible inside the
+   fixed-width pill) and the per-word transition is gone: Falcon re-rendered
+   every word node 10x/s with the old transition set (jank), and the lift
+   transform pushed glyphs out of the top of the pill. Colour-only karaoke. */
 .pill-words {
     flex: 1;
+    height: 20.6vh;
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -232,12 +236,11 @@
     overflow: hidden;
 }
 
-.pill-word-group {
+.pill-words-row {
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
-    align-items: baseline;
-    flex-shrink: 0;
+    align-items: center;
 }
 
 .lyric-word {
@@ -246,9 +249,6 @@
     color: #ffffff;
     font-size: @font-sm;
     flex-shrink: 0;
-    transition-property: opacity, transform;
-    transition-duration: 150ms;
-    transition-timing-function: ease-out;
 }
 
 .lyric-word-complete {

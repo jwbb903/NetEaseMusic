@@ -23,6 +23,24 @@ export const WORD_LIFT_STEPS_FINE = 12;
 
 const wordStyleCache: Record<string, { opacity: string; transform?: string }> = {};
 
+/**
+ * [FIX 2.0.6] Index of the word being sung at `currentTime` (-1 = before the
+ * first word). Linear scan is fine: a lyric line has at most a few dozen
+ * words and this runs on the 100 ms pill bucket, not every frame.
+ */
+export function currentWordIndex(words: AnimWord[], currentTime: number): number {
+    const threshold = currentTime + LYRIC_TIME_OFFSET;
+    let idx = -1;
+    for (let i = 0; i < words.length; ++i) {
+        if (threshold >= words[i].startTime) {
+            idx = i;
+        } else {
+            break;
+        }
+    }
+    return idx;
+}
+
 /** [RECOVERED] fullscreenPlayer `getWordClass(word, currentTime)`. */
 export function getWordClass(word: AnimWord, currentTime: number): string {
     const threshold = currentTime + LYRIC_TIME_OFFSET;

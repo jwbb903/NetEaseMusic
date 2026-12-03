@@ -46,7 +46,7 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, getWordStyle, WORD_LIFT_STEPS_FINE, pillKaraokeTime } from '../utils/lyricAnim';
+import { getWordClass, currentWordIndex, pillKaraokeTime } from '../utils/lyricAnim';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -212,6 +212,8 @@ export default defineComponent({
         pillWords: [] as any[],
         pillText: '',
         pillTime: 0,
+        pillLineKey: -1,
+        pillWordIndex: -1,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -374,6 +376,23 @@ export default defineComponent({
                         this.pillTime = t;
                         this.pillWords = line.wordTimings;
                     }
+                    // [FIX 2.0.6] Follow-scroll: the pill has a FIXED width, so
+                    // the row inside must move to keep the sung word on screen —
+                    // the old static row clipped everything past the first few
+                    // words ("滚过去的都看不到"). Key by line.time so a new line
+                    // scrolls back to its start.
+                    const pos = Number(state.position) || 0;
+                    const idx = currentWordIndex(line.wordTimings, pos);
+                    if (line.time !== this.pillLineKey) {
+                        this.pillLineKey = line.time;
+                        this.pillWordIndex = idx;
+                        this.followPillWord(0);
+                    } else if (idx !== this.pillWordIndex) {
+                        this.pillWordIndex = idx;
+                        if (idx > 0) {
+                            this.followPillWord(idx);
+                        }
+                    }
                     this.pillText = '';
                 } else if (line && String(line.text || '')) {
                     // [FIX 2.0.4] ParsedLyricLine has NO `displayLines` — that is
@@ -402,8 +421,32 @@ export default defineComponent({
         pillWordClass(w: any) {
             return getWordClass(w, this.pillTime);
         },
-        pillWordStyle(w: any) {
-            return getWordStyle(w, this.pillTime, WORD_LIFT_STEPS_FINE);
+        /** [FIX 2.0.6] Keep the sung word visible inside the fixed-width pill:
+         * scroll the horizontal word scroller to the word's node. Negative
+         * offset shows a little of the preceding context instead of pinning the
+         * active word against the left edge. Cosmetic — failures are swallowed.
+         */
+        followPillWord(idx: number) {
+            try {
+                const go = () => {
+                    const node = (this.$refs && this.$refs['pw' + idx]) || null;
+                    const el = Array.isArray(node) ? node[0] : node;
+                    if (!el) return;
+                    const page: any = (this as any).$page || ((this as any).$root && (this as any).$root.$page);
+                    const dom = page && page.$dom;
+                    if (dom && typeof dom.scrollToElement === 'function') {
+                        dom.scrollToElement(el, { offset: -50 });
+                    }
+                };
+                // The refs for a freshly swapped line only exist after the
+                // re-render lands.
+                const anyThis = this as any;
+                if (anyThis.$nextTick) {
+                    anyThis.$nextTick(go);
+                } else {
+                    setTimeout(go, 80);
+                }
+            } catch (_) { /* cosmetic */ }
         },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';

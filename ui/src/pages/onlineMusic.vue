@@ -33,15 +33,20 @@
                      driven by the same shared animation as the fullscreen page
                      (utils/lyricAnim.ts). Falls back to the song label when the
                      track has no lyrics or nothing is parsed yet. -->
-                <div v-if="pillWords.length" class="pill-words">
-                    <!-- [FIX 2.0.5] wordTimings is a FLAT ParsedWordTiming[]
-                         ({ text, startTime, endTime }); the old v-for assumed the
-                         fullscreen page's grouped shape (group.chars), which made
-                         group.chars undefined and rendered NOTHING in word mode —
-                         the pill went blank exactly on karaoke lyrics. Iterate the
-                         words directly (same classes/styles as fullscreen). -->
-                    <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
-                </div>
+                <scroller v-if="pillWords.length" class="pill-words" scroll-direction="horizontal" :show-scrollbar="false">
+                    <div class="pill-words-row">
+                        <!-- [FIX 2.0.6] 横向跟随滚动: each word is a ref'd node
+                             inside a horizontal scroller; when the sung word
+                             advances, followPillWord() scroll-jumps so the active
+                             word stays on screen (the old static row just clipped
+                             everything past the first few words). The lift/inline
+                             style is GONE: it pushed glyphs out of the pill (the
+                             pill sits at the top edge, anything moving up leaves
+                             the screen) and forced a full re-render 10x/s (jank).
+                             Only the class changes now — colour-only karaoke. -->
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)">{{ w.text }}</text>
+                    </div>
+                </scroller>
                 <text v-else-if="pillText" class="now-pill-text">{{ pillText }}</text>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
