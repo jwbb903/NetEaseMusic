@@ -177,3 +177,23 @@ jobs:
           name: NetEaseMusic-${{ matrix.model }}
           path: ./ui/*.amr
           retention-days: 30
+
+      # [2.0.7] Publish to a GitHub Release so the pen can be flashed without
+      # hitting api.github.com: artifact downloads need the API (slow from here),
+      # release assets download from github.com/.../releases/download/ which the
+      # gh.chjina.com URL-prefix mirror proxies fine. Release per version tag;
+      # re-running the same version overwrites its assets.
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: NetEaseMusic v${{ steps.ver.outputs.v }}
+          body: 自动构建 ${{ github.sha }} · 机型 ${{ matrix.model }}
+          files: ./ui/*.amr
+          make_latest: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Version
+        id: ver
+        if: always()
+        run: echo "v=$(node -p "require('./ui/package.json').version")" >> "$GITHUB_OUTPUT"
