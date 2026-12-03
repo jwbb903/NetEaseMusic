@@ -1653,28 +1653,74 @@ export async function getRecentSongs(limit: number = 100): Promise<RecentSong[]>
     const session = await getNeteaseSession();
     if (!session?.cookie || session.isAnonymous) return [];
     const safeLimit = Math.max(1, Math.min(300, Number(limit || 100)));
-    const result = await requestJson('/record/recent/song', {
-        params: { limit: safeLimit }
-    });
-    if (!result || Number(result.code) !== 200) return [];
-    // The endpoint nests the rows under `data.list` (`data` is the container
-    // `{ total, list }`); accept a bare array too, in case the gateway flips
-    // back to the old shape.
-    const rows: any[] = Array.isArray(result.data)
-        ? result.data
-        : (result.data && Array.isArray((result.data as any).list) ? (result.data as any).list : []);
-    const out: RecentSong[] = [];
-    for (const entry of rows) {
-        // The song may sit under `data` (wrapped) or be the entry itself.
-        const raw = entry && entry.data && typeof entry.data === 'object' ? entry.data : entry;
-        if (!raw || !(raw.id || raw.mid)) continue;
-        out.push({
-            song: normalizeSong(raw),
-            playedAt: Number(entry.playTime || entry.playTimeMs || 0),
-            playCount: Number(entry.score || entry.playCount || 0)
-        });
+
+    // [FIX 2.0.3] The endpoint nests rows under `data.list`, each row
+    // `{ playTime, resource: 'song', data: <song> }`. Unwrap BOTH wrappers:
+    // some gateway shapes put the song under `resource` when it is not the
+    // literal string 'song' (or drop `data` and inline the song). A parse that
+    // assumed only `entry.data` silently dropped every row — the page then
+    // showed an empty list even though the cloud history had entries, which is
+    // exactly the "云端拉不下来" report.
+    const unwrapRows = (result: any): any[] => {
+        if (!result || Number(result.code) !== 200) return [];
+        const container: any = result.data;
+        const rows: any[] = Array.isArray(result.data)
+            ? result.data
+            : (container && Array.isArray(container.list) ? container.list : []);
+        const out: any[] = [];
+        for (const entry of rows || []) {
+            if (!entry || typeof entry !== 'object') continue;
+            const raw = (entry.data && typeof entry.data === 'object')
+                ? entry.data
+                : (entry.resource && typeof entry.resource === 'object' ? entry.resource : entry);
+            if (!raw || !(raw.id || raw.mid)) continue;
+            out.push({
+                song: normalizeSong(raw),
+                playedAt: Number(entry.playTime || entry.playTimeMs || 0),
+                playCount: Number(entry.score || entry.playCount || (entry.resourceInfo && entry.resourceInfo.playCount) || 0)
+            });
+        }
+        return out;
+    };
+
+    // Endpoint 1: the one the live app calls (eapi, payload {limit}).
+    try {
+        const result = await requestJson('/record/recent/song', { params: { limit: safeLimit } });
+        const rows = unwrapRows(result);
+        if (rows.length) return rows.slice(0, safeLimit);
+        console.log('[musicApi] recent/record empty or rejected:', result && result.code);
+    } catch (error) {
+        console.log('[musicApi] /record/recent/song failed:', String(error));
     }
-    return out;
+
+    // Endpoint 2: the ranked all-time record (`type: 0` = 所有时间). No
+    // per-play timestamps — rows are `{ song, playCount }`. Better than an
+    // empty page: the songs the account actually listened to, ordered by
+    // plays. playedAt stays 0 so the "when" column renders empty.
+    try {
+        const uid = String((session.profile && session.profile.userId) || '');
+        if (uid) {
+            const result = await requestJson('/play/record', {
+                params: { uid, type: 0, limit: safeLimit }
+            });
+            if (result && Number(result.code) === 200) {
+                const weekData = (result.allData || result.allList || []) as any[];
+                const rows = (Array.isArray(weekData) ? weekData : []).map((row: any) => ({
+                    song: normalizeSong(row.song || row),
+                    playedAt: 0,
+                    playCount: Number(row.playCount || 0)
+                })).filter((row: any) => row.song && row.song.mid);
+                if (rows.length) {
+                    console.log('[musicApi] recent via play/record fallback:', rows.length);
+                    return rows.slice(0, safeLimit);
+                }
+            }
+            console.log('[musicApi] play/record fallback rejected:', result && result.code);
+        }
+    } catch (error) {
+        console.log('[musicApi] play/record fallback failed:', String(error));
+    }
+    return [];
 }
 
 // [RECOVERED] `/scrobble/v1` then `/scrobble` fallback and `sourceid` payload.

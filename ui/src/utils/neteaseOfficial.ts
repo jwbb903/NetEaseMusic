@@ -506,6 +506,15 @@ export async function officialRequest(
             return call('/api/record/recent/song', {
                 limit: Math.max(1, Math.min(300, num(params.limit, 100)))
             }, { timeout: 20 });
+
+        // [FIX 2.0.3] Ranked all-time play record — getRecentSongs' fallback
+        // when /api/record/recent/song comes back empty. `type: 0` = 所有时间
+        // (`1` = 周榜); rows are `{ playCount, score, song }`, no timestamps.
+        case '/play/record':
+            return call('/api/v1/play/record', {
+                uid: String(params.uid || ''),
+                type: num(params.type, 0)
+            }, { timeout: 20 });
     }
 
     console.log('[neteaseOfficial] unmapped path:', path);

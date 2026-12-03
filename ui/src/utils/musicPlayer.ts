@@ -2813,6 +2813,16 @@ class MusicPlayerService {
                 error: ''
             });
             this.startProgressTimer();
+            // [FIX 2.0.3 pill] `lyricLines` here comes from the on-disk .lrc only
+            // (readLyricFile above). For stream tracks there IS no sidecar, so
+            // the pill showed only "歌名 · 歌手" forever — the network lyric
+            // fetch (ensureLyricsForCurrentTrack) used to run solely on restore
+            // and on fullscreen open, which is why lyrics "appeared" only after
+            // visiting the fullscreen page. Fire-and-forget when empty: it
+            // fetches by mid and emits stateChanged, which repaints the pill.
+            if (!lyricLines.length && normalizedTrack.sourceType === 'stream') {
+                void this.ensureLyricsForCurrentTrack();
+            }
             if (this.pendingSeekAfterPlay > 0) {
                 const seekPosition = this.pendingSeekAfterPlay;
                 this.pendingSeekAfterPlay = 0;

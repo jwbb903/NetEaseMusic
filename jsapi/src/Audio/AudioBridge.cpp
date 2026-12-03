@@ -262,13 +262,40 @@ void AudioBridge::ensureBluetoothTransport(JQFunctionInfo& info) {
     }
     if (hciState().empty()) {
         rescued = true;
-        system("echo ifname:none cmd:BT_OFF > /dev/bes2600 2>/dev/null");
-        sleep(1);
-        system("echo ifname:none cmd:BT_ON > /dev/bes2600 2>/dev/null");
-        sleep(2);
-        system("hciattach -s 1500000 /dev/ttyS1 bes 1500000 flow nosleep >/tmp/ne-hciattach.log 2>&1");
-        system("echo ifname:none cmd:BT_SLEEP > /dev/bes2600 2>/dev/null");
-        sleep(1);
+        // [FIX 2.0.3] Rescue through the VENDOR MANAGER, not raw hciattach.
+        // bt-manager (/usr/bin/bt-manager, spawned by runBtMgr from S50launcher)
+        // is the chip's ONE owner: it drives /dev/bes2600 (BT_ON/BT_OFF/
+        // BT_WAKEUP/BT_SLEEP), spawns hciattach ("-s 1500000 /dev/ttyS1 bes
+        // 1500000 flow nosleep") and bluetoothd. Writing our own OFF/ON/attach
+        // sequence behind its back left TWO masters on the same UART; the
+        // 2.0.2 device logs show the outcome — our attach churned while
+        // bt-manager's state machine wedged (bluetoothd "NotReady"/"No default
+        // controller" forever) and no connection ever completed.
+        // Restart bt-manager instead: it re-runs the full vendor bring-up
+        // (chip ON, attach, bluetoothd, controller up) in the exact order the
+        // firmware expects. "-9" because it ignores SIGTERM while mid-attach.
+        // A missing binary means an old firmware — fall back to the manual
+        // sequence rather than giving up.
+        if (access("/usr/bin/bt-manager", X_OK) == 0
+            && access("/usr/bin/runBtMgr", X_OK) == 0) {
+            system("killall -9 bt-manager 2>/dev/null; killall -9 hciattach 2>/dev/null; killall -9 bluetoothd 2>/dev/null");
+            sleep(1);
+            system("(runBtMgr >/tmp/ne-btmgr-respawn.log 2>&1 &)");
+            // bt-manager bring-up (UART + chip + attach + bluetoothd) takes a
+            // few seconds; poll instead of one blind sleep so a fast boot does
+            // not sit here longer than needed.
+            for (int i = 0; i < 12 && hciState().empty(); ++i) {
+                sleep(1);
+            }
+        } else {
+            system("echo ifname:none cmd:BT_OFF > /dev/bes2600 2>/dev/null");
+            sleep(1);
+            system("echo ifname:none cmd:BT_ON > /dev/bes2600 2>/dev/null");
+            sleep(2);
+            system("hciattach -s 1500000 /dev/ttyS1 bes 1500000 flow nosleep >/tmp/ne-hciattach.log 2>&1");
+            system("echo ifname:none cmd:BT_SLEEP > /dev/bes2600 2>/dev/null");
+            sleep(1);
+        }
         if (hciState().empty()) {
             info.GetReturnValue().Set(JS_NewString(info.GetContext(), "attach-failed"));
             return;

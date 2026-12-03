@@ -9,7 +9,7 @@
  * the hub shows the track number: a history is about time.
  */
 import { defineComponent } from 'vue';
-import { getRecentSongs, RecentSong, Song } from '../utils/musicApi';
+import { getNeteaseSession, getRecentSongs, RecentSong, Song } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getSongTapAction } from '../utils/musicService';
 import { openDetailForSong } from '../utils/songTap';
@@ -72,6 +72,20 @@ export default defineComponent({
                 this.entries = [];
             } finally {
                 this.isLoading = false;
+            }
+            // [FIX 2.0.3] Distinguish the three "no rows" outcomes — the old
+            // wording ("还没有播放记录") also showed when the account WAS logged
+            // in but both cloud endpoints failed/returned empty, which read as
+            // "the app never uploads". Say which case it actually is.
+            if (!this.entries.length && !this.errorText) {
+                try {
+                    const session = await getNeteaseSession();
+                    if (!session?.cookie || session.isAnonymous) {
+                        this.errorText = '未登录网易云，请先在「我的」页登录';
+                    } else {
+                        this.statusText = '云端暂无播放记录；刚听过的歌曲需要几分钟同步，可下拉刷新';
+                    }
+                } catch (_) { /* keep the generic empty wording */ }
             }
         },
         isCurrent(entry: RecentSong): boolean {

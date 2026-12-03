@@ -79,7 +79,7 @@ def multipart(fields, files):
 
 def main():
     path, version, changelog = sys.argv[1], sys.argv[2], sys.argv[3]
-    sdesc, icon = SDESC, None
+    sdesc, icon, models = SDESC, None, None
     args = sys.argv[4:]
     while args:
         flag = args.pop(0)
@@ -87,6 +87,8 @@ def main():
             sdesc = args.pop(0)
         elif flag == '--icon':
             icon = args.pop(0)
+        elif flag == '--models':
+            models = json.loads(args.pop(0))
 
     fields = {
         'appid': APPID,
@@ -97,7 +99,7 @@ def main():
         'software_description': sdesc,
         'has_iap': 'false',
         'requested_abis': json.dumps(ABIS),
-        'requested_models': json.dumps([]),
+        'requested_models': json.dumps(models or []),
     }
     files = {'file': path}
     if icon:
