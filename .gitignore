@@ -11,3 +11,4 @@ jsapi/build_ci/
 jsapi/toolchains/
 jsapi/lib/
 jsapi/include/
+tools/__pycache__/

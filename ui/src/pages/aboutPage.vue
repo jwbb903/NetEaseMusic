@@ -37,6 +37,7 @@
                 <text class="license-text">作者 yuzechen45 · github.com/yuzechen45/PenMusic。本应用的侧边导航、歌曲列表与多选批量操作等交互移植自该项目。</text>
                 <text class="license-name">BetterPenNcm（GNU GPL-3.0）</text>
                 <text class="license-text">作者 hxabcd · github.com/hxabcd/BetterPenNcm。本应用的歌单/评论/下载等功能的实现参考了该项目。依据 GPL-3.0 协议，本应用的完整源代码已随安装包发布，你可向作者索取或在本项目仓库获取；本应用整体以 GPL-3.0 授权分发。</text>
+                <text class="license-text">本应用源代码仓库：github.com/jwbb903/NetEaseMusic，以 GNU GPL-3.0 协议开源。</text>
             </div>
 
             <div class="section-card brand-card">
