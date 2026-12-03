@@ -9,6 +9,9 @@ jobs:
   build:
     name: Build ${{ matrix.model }}
     runs-on: ubuntu-latest
+    # Release step needs write to create the v<version> tag + upload assets.
+    permissions:
+      contents: write
     # Device matrix — toolchain↔chip mapping (per the framework author):
     #   X 系列 (RK chip)   → aarch64--glibc (rk)
     #   S6P / X5 (CVI chip) → armv7-eabihf--glibc--stable (cvi)
