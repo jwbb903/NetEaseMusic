@@ -186,6 +186,10 @@ jobs:
       # release assets download from github.com/.../releases/download/ which the
       # gh.chjina.com URL-prefix mirror proxies fine. Release per version tag;
       # re-running the same version overwrites its assets.
+      - name: Version
+        id: ver
+        run: echo "v=$(node -p "require('./ui/package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
@@ -196,7 +200,3 @@ jobs:
           make_latest: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Version
-        id: ver
-        if: always()
-        run: echo "v=$(node -p "require('./ui/package.json').version")" >> "$GITHUB_OUTPUT"
