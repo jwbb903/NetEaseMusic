@@ -375,8 +375,13 @@ export default defineComponent({
                         this.pillWords = line.wordTimings;
                     }
                     this.pillText = '';
-                } else if (line && Array.isArray(line.displayLines) && line.displayLines.length) {
-                    const txt = String(line.displayLines[0] || '');
+                } else if (line && String(line.text || '')) {
+                    // [FIX 2.0.4] ParsedLyricLine has NO `displayLines` — that is
+                    // a fullscreen-only construct built by buildDisplayLyrics().
+                    // The old check was always undefined, so the pill fell
+                    // straight through to the label branch and lyrics never
+                    // showed even though lyricLines were loaded.
+                    const txt = String(line.text || '');
                     if (txt !== this.pillText) {
                         this.pillText = txt;
                     }

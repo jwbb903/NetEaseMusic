@@ -191,6 +191,10 @@
     height: 20.6vh;
     padding: 0 3vh;
     margin-left: 3vh;
+    /* [FIX 2.0.4] Keep the pill at its own width while playing: without
+     * flex-shrink: 0 the flex head squeezed it down to the play icon only,
+     * which read as a mystery "▷" button floating next to the title. */
+    flex-shrink: 0;
     border-radius: @r-chip;
     background-color: @surface;
     display: flex;
@@ -731,7 +735,13 @@
        filling the band instead of leaving a giant black strip under the last
        row. 48vh = 100vh - feed-bar (~27.6vh) - srcbar (22.6vh + 1.6vh margin)
        rounded down. */
-    height: 48vh;
+    /* 44vh — was 48vh, which OVERFLOWED the screen on X3S: the shared head
+       (~26vh with the 12vh title) + srcbar band (22.6vh + margins) really
+       consume ~50vh on this wide-short panel, so a 48vh band ran past the
+       bottom edge and the hot-keyword chips were visually cut in half with
+       no way to scroll into the lost part. 44vh leaves the band inside the
+       viewport on every shipped model. */
+    height: 44vh;
     width: 100%;
     padding-left: 1.6vw;
     padding-right: 1.6vw;
