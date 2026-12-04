@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.4';
+export const CURRENT_VERSION = '2.1.5';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.5: 修复搜索页列表上方出现大块空白、内容起始位置错位的问题（列表容器改为与其它页签相同的布局方式）。',
     '2.1.4: 搜索页布局重排：搜索框与类型切换并入顶栏一行（与 BetterPenNcm 搜索页一致），列表可视高度增加约 50%；修复搜索页无法滑动的问题。',
     '2.1.3: 修复首页搜索页热门搜索与结果列表重叠、无法滑动的问题；顶栏歌词高亮比实际演唱提前 0.2 秒的问题。',
     '2.1.2: 修复启动后直接进入搜索页时「热门搜索」不显示（页面空白、无内容）；顶栏歌词逐字动画改用实时进度，刷新不再滞后一秒。',

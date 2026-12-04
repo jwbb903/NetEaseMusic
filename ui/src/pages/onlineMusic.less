@@ -658,29 +658,18 @@
 }
 
 /* ---------------------------------------------------------------- search */
-/* [FIX 2.1.1 黑边 — PenMusic grammar, device-independent]
-   The sibling `.row-scroller` / `.mine-scroll` fill the band because they are
-   scroller components DIRECTLY under `.main-col`. `.search-list` is a scroller
-   under a plain `div` (`.search-panel`), and on this runtime a div's DERIVED
-   flex height does not propagate into a nested scroller — so every variant of
-   "flex: 1 / min-height: 0" on the wrapper left the scroller at content
-   height (chips, then black). BetterPenNcm never nests that way: its result
-   page root `.lst-wrap` is `height: 100vh` — a DEFINITE height. The definite
-   equivalent here is absolute positioning: `.search-panel` is pinned to the
-   `.main-col` box (`position: relative`) from the feed-bar's bottom edge
-   (`@feed-bar-h`, the same variable the bar is sized by) to the screen
-   bottom. No measurement of the band, no per-model constant; both edges are
-   relative units. The srcbar then takes its natural height inside and the
-   scroller's `flex: 1` resolves against a real parent height. */
+/* [FIX 2.1.5] The search panel is a plain flex child of `.main-col` again
+   (a column flex with a definite height, exactly like `.row-scroller` and
+   `.mine-scroll` which fill correctly). The 2.1.1 `position: absolute` box
+   gave the inner scroller a LARGER-than-visible frame on this runtime — it
+   scrolled ~70px of its own background past the top of the content (the
+   "big black block under the head" report). With `flex: 1` + `min-height: 0`
+   the wrapper's height is DERIVED from the band and the scroller's own
+   `flex: 1` resolves against it. */
 .search-panel {
-    position: absolute;
-    left: 0;
-    /* `right: 5vh`: `.main-col` has `padding-right: 5vh` but an absolutely
-       positioned child is laid out against the PADDING box, so the inset has
-       to be repeated here by hand to line up with `.row-scroller`. */
-    right: 5vh;
-    top: @feed-bar-h;
-    bottom: 0;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
     display: flex;
     flex-direction: column;
 }
