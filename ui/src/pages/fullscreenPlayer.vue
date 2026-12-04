@@ -109,6 +109,9 @@
                             <div class="mode-inline" @click="toggleViewMode">
                                 <image class="control-icon control-icon-small" :src="viewMode === 'playlist' ? require('../images/icons/queue_music.png') : require('../images/icons/menu.png')" resize="contain" />
                             </div>
+                            <div class="mode-inline" v-if="getCurrentNeteaseSongId()" @click="openCurrentSongDetail">
+                                <image class="control-icon control-icon-small" :src="require('../images/icons/info.png')" resize="contain" />
+                            </div>
                             <div class="mode-inline" @click="cyclePlayMode">
                                 <image v-if="playerState.playMode === 'single'" class="control-icon control-icon-small" :src="require('../images/icons/repeat_one.png')" resize="contain" />
                                 <image v-else-if="playerState.playMode === 'shuffle'" class="control-icon control-icon-small" :src="require('../images/icons/shuffle.png')" resize="contain" />
@@ -144,10 +147,6 @@
                              was playing at all (e.g. right after a cold start). -->
                         <text class="lyric-empty" v-if="!playerState.currentTrackName">还没有在播的歌曲</text>
                         <text class="lyric-empty" v-else-if="!playerState.lyricLines.length">暂无歌词</text>
-                        <!-- [2.1.10] Quiet entry to the current song's detail page:
-                             a 0.4-alpha 「词」 chip in the corner, so the lyric
-                             panel stays immersive. NetEase tracks only. -->
-                        <text v-if="getCurrentNeteaseSongId()" class="lyric-detail-chip" @click="openCurrentSongDetail">词</text>
                         <div class="lyrics-wrapper" :style="{ transform: 'translateY(' + lyricTranslate() + 'px)' }">
                             <div
                                 v-for="line in playerState.lyricLines"

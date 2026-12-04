@@ -574,8 +574,13 @@ export default defineComponent({
                     if (!el) return false;
                     const frameW = (frame && (frame.offsetWidth || frame.clientWidth)) || this.pillFrameW || 0;
                     if (frameW) this.pillFrameW = frameW;
+                    // offsetLeft of a word is relative to the row's border box
+                    // (its offsetParent), i.e. it does NOT include the row's
+                    // own negative margin-left, so this is the stable in-row
+                    // position and there is no feedback through pillShift.
                     const left = Number((el as any).offsetLeft);
                     const width = Number((el as any).offsetWidth);
+                    console.warn('[pill] word=' + i + ' left=' + left + ' w=' + width + ' frame=' + frameW + ' shift=' + this.pillShift);
                     if (left >= 0 && width > 0 && frameW > 0) {
                         apply(left + width / 2, frameW);
                         return true;
