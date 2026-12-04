@@ -461,7 +461,7 @@ export default defineComponent({
             this.pillLiftSteps = motion === 'lite' ? 3 : 12;
             this.pillSyncPosition = -1;
             this.tickPill();
-            this.pillTick = setInterval(() => this.tickPill(), motion === 'lite' ? 200 : 120) as unknown as number;
+            this.pillTick = setInterval(() => this.tickPill(), 200) as unknown as number;
         },
         stopPillTick() {
             if (!this.pillTick) return;
@@ -524,12 +524,15 @@ export default defineComponent({
                 const idx = currentWordIndex(line.wordTimings, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
+                    // [2.1.13] Follow ONLY when the sung word changes. Doing it
+                    // every tick scheduled a $nextTick + an offsetLeft read
+                    // (a forced synchronous layout on this runtime) 8×/s, which
+                    // was the stutter: the karaoke itself is cheap, the
+                    // measurement was not. The word's centre does not move
+                    // while it is being sung, so there is nothing to follow
+                    // between word changes anyway.
+                    this.followPillWord(idx);
                 }
-                // [2.1.9] Follow on every tick. Measurement-free (see
-                // followPillWord): the scroller API never ran on device
-                // (`$dom`/refs were empty — no [pill] log was ever emitted),
-                // so the pill was a static clipped row.
-                this.followPillWord(idx);
             } else {
                 // Line-level lyric (no word timings): show the line text.
                 if (this.pillMode !== 'text') {

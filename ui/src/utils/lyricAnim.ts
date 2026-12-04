@@ -104,5 +104,9 @@ export function getWordStyle(
  * 0.2 s ahead of the line switch and of the fullscreen page.
  */
 export function pillKaraokeTime(position: number): number {
-    return Math.floor(position * 10) / 10;
+    // [2.1.13] 200 ms buckets, aligned with the pill's lite tick (200 ms).
+    // Every tick used to land in a fresh 100 ms bucket, which re-evaluated
+    // every word binding 8×/s for no visible gain — opacity moves 1% per
+    // 1/47 of a word, far below what a 12px glyph can show.
+    return Math.floor(position * 5) / 5;
 }

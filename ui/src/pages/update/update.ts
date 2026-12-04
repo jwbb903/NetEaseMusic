@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.12';
+export const CURRENT_VERSION = '2.1.13';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.13: 修复顶栏逐字歌词动画卡顿：改为只在唱到下一个词时才重新定位；修复歌词字被削顶的问题。',
     '2.1.12: 全屏播放页的「歌曲详情」入口改为底部操作栏的 ⓘ 图标（之前歌词区的小「词」按钮点不到）；继续修正顶栏逐字歌词的居中跟随。',
     '2.1.11: 修复顶栏逐字歌词长句跟不及时、当前词跑到右边被截断的问题：改为按每个词的真实渲染位置居中跟随。',
     '2.1.10: 「最近播放」改为本机记录（不再请求云端、无需登录，本地歌曲也会记录）；全屏播放页歌词区右下角新增低调的「词」按钮，可直接打开当前歌曲详情页。',

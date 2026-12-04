@@ -269,11 +269,13 @@
     font-size: @font-sm;
     flex-shrink: 0;
     margin-right: 0.6vh;
-    /* [2.1.7] Headroom for the 6px lift, same recipe as the fullscreen page
-       (17px glyph in a 23px line box there): 12px glyph needs an 18px line box
-       so translateY(-6px) keeps the glyph inside its own box and the
-       scroller's `overflow: hidden` never clips the top. */
-    line-height: 7.8vh;
+    /* [2.1.12] NO line-height here: on this runtime a vh line-height on a
+       `<text lines="1">` came out as an ~8px line box and the 12px glyph
+       was clipped at the top (device shots r1/r2: every word decapitated).
+       Headroom for the 6px lift is given as padding instead, which the text
+       node never clips. */
+    padding-top: 0.8vh;
+    padding-bottom: 0.8vh;
     lines: 1;
     white-space: nowrap;
     transition-property: opacity, transform;
