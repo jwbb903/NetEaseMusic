@@ -518,10 +518,14 @@ export default defineComponent({
                 const idx = currentWordIndex(line.wordTimings, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
-                    if (idx > 0) {
-                        this.followPillWord(idx);
-                    }
                 }
+                // [2.1.8] Follow on EVERY tick, not only when the word index
+                // changes: the ref'd node of the new word only exists after the
+                // re-render, so the once-per-word call (via $nextTick) often
+                // ran against the previous line's nodes or not at all —
+                // "the pill shows the old line / does not follow". The call is
+                // idempotent and cheap (same target → no-op inside).
+                this.followPillWord(idx);
             } else {
                 // Line-level lyric (no word timings): show the line text.
                 if (this.pillMode !== 'text') {
@@ -535,39 +539,46 @@ export default defineComponent({
                 }
             }
         },
-        /** [2.1.6] Keep the sung word visible inside the fixed-width pill.
-         *  Scrolls at most ONCE per word (the old code re-scrolled on every
-         *  tick while a word was active — the "scrolls again and again / janky"
-         *  report), targets 1/3 of the pill width so there is lookahead on the
-         *  right, and returns to the line start when a new line begins.
-         *  Cosmetic — failures are swallowed. */
+        /** [2.1.8] Keep the sung word CENTRED in the pill. Runs every tick;
+         *  no-ops when the target has not moved (same word, or the node is
+         *  already within a few px of centre). Uses `scrollTo` with an offset
+         *  computed from the word node's own left edge, so a long line keeps
+         *  the active word in the middle and earlier words scroll off the
+         *  left. Cosmetic — failures are swallowed. */
         followPillWord(idx: number) {
             try {
-                const go = () => {
-                    const node = (this.$refs && this.$refs['pw' + idx]) || null;
-                    const el = Array.isArray(node) ? node[0] : node;
-                    if (!el) return;
-                    const page: any = (this as any).$page || ((this as any).$root && (this as any).$root.$page);
-                    const dom = page && page.$dom;
-                    if (!dom || typeof dom.scrollToElement !== 'function') return;
-                    if (idx === 0) {
-                        (this as any)._pillLastScrollWord = 0;
-                        dom.scrollToElement(el, { offset: 0 });
-                        return;
-                    }
-                    if ((this as any)._pillLastScrollWord === idx) return;
-                    (this as any)._pillLastScrollWord = idx;
-                    // ~1/3 of the 960px design width, as a negative offset so the
-                    // word lands a third of the way in, not against the left edge.
-                    dom.scrollToElement(el, { offset: -320 });
-                };
-                // The refs for a freshly swapped line only exist after the
-                // re-render lands.
                 const anyThis = this as any;
-                if (anyThis.$nextTick) {
-                    anyThis.$nextTick(go);
-                } else {
-                    setTimeout(go, 80);
+                const node = (this.$refs && this.$refs['pw' + idx]) || null;
+                const el = Array.isArray(node) ? node[0] : node;
+                if (!el) return;
+                const page: any = anyThis.$page || (anyThis.$root && anyThis.$root.$page);
+                const dom = page && page.$dom;
+                if (!dom) return;
+                const scRef: any = (this.$refs as any).pillScroller;
+                const scroller = scRef && (Array.isArray(scRef) ? scRef[0] : scRef);
+                // Visible width of the pill row: prefer the scroller's measured
+                // rect, else the design width minus the rail/pill chrome.
+                let frameW = 0;
+                try {
+                    if (scroller && dom.getBoundingClientRect) {
+                        const r = dom.getBoundingClientRect(scroller);
+                        if (r && r.width) frameW = r.width;
+                    }
+                } catch (_) { /* cosmetic */ }
+                if (!frameW) frameW = 520;
+                const left = Number((el as any).offsetLeft || 0);
+                const w = Number((el as any).offsetWidth || 0);
+                const target = Math.max(0, left + w / 2 - frameW / 2);
+                const last = Number(anyThis._pillScrollTarget);
+                if (Math.abs(target - last) < 4) return;
+                anyThis._pillScrollTarget = target;
+                console.warn('[pill] follow idx=' + idx + ' left=' + left + ' w=' + w + ' frameW=' + frameW + ' target=' + target + ' api=' + (dom.scrollToElement ? 'scrollToElement' : (scroller && scroller.scrollTo ? 'scroller.scrollTo' : 'none')));
+                if (dom.scrollToElement) {
+                    // `scrollToElement` offset is relative to the element's
+                    // LEFT edge; shift so the word centre lands at the frame centre.
+                    dom.scrollToElement(el, { offset: -(frameW / 2 - w / 2) });
+                } else if (scroller && typeof scroller.scrollTo === 'function') {
+                    scroller.scrollTo({ x: target, y: 0 });
                 }
             } catch (_) { /* cosmetic */ }
         },
