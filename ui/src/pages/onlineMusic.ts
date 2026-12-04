@@ -232,6 +232,9 @@ export default defineComponent({
          *  "the lyrics got faster". */
         pillSyncPosition: -1,
         pillSyncStamp: 0,
+        /** [2.1.9] Horizontal shift (px) of the pill word row: keeps the sung
+         *  word centred. Applied as `margin-left` so nothing clips it. */
+        pillShift: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -466,6 +469,7 @@ export default defineComponent({
             this.pillText = '';
             this.pillLineKey = -1;
             this.pillWordIndex = -1;
+            this.pillShift = 0;
             this.pillMode = 'label';
         },
         tickPill() {
@@ -513,18 +517,16 @@ export default defineComponent({
                     this.pillWords = line.wordTimings;
                     this.pillText = '';
                     this.pillWordIndex = -1;
-                    this.followPillWord(0);
+                    this.pillShift = 0;
                 }
                 const idx = currentWordIndex(line.wordTimings, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
                 }
-                // [2.1.8] Follow on EVERY tick, not only when the word index
-                // changes: the ref'd node of the new word only exists after the
-                // re-render, so the once-per-word call (via $nextTick) often
-                // ran against the previous line's nodes or not at all —
-                // "the pill shows the old line / does not follow". The call is
-                // idempotent and cheap (same target → no-op inside).
+                // [2.1.9] Follow on every tick. Measurement-free (see
+                // followPillWord): the scroller API never ran on device
+                // (`$dom`/refs were empty — no [pill] log was ever emitted),
+                // so the pill was a static clipped row.
                 this.followPillWord(idx);
             } else {
                 // Line-level lyric (no word timings): show the line text.
@@ -539,48 +541,36 @@ export default defineComponent({
                 }
             }
         },
-        /** [2.1.8] Keep the sung word CENTRED in the pill. Runs every tick;
-         *  no-ops when the target has not moved (same word, or the node is
-         *  already within a few px of centre). Uses `scrollTo` with an offset
-         *  computed from the word node's own left edge, so a long line keeps
-         *  the active word in the middle and earlier words scroll off the
-         *  left. Cosmetic — failures are swallowed. */
+        /** [2.1.9] Keep the sung word centred — WITHOUT any DOM measurement.
+         *  The `<scroller>` + `$dom.scrollToElement` route never ran on the
+         *  device (refs/`$dom` were empty, no [pill] log ever appeared) and the
+         *  scroller's own clip frame cut the lifted glyphs. Now the row is a
+         *  plain div shifted by `margin-left` (a pure layout property on
+         *  Falcon, never clipped) and the shift is computed from ESTIMATED
+         *  glyph widths: CJK/full-width = 1 em, everything else ≈ 0.55 em
+         *  (plus the per-word margin). Estimation is good to a character or
+         *  two, which is invisible for a centred follow. */
         followPillWord(idx: number) {
-            try {
-                const anyThis = this as any;
-                const node = (this.$refs && this.$refs['pw' + idx]) || null;
-                const el = Array.isArray(node) ? node[0] : node;
-                if (!el) return;
-                const page: any = anyThis.$page || (anyThis.$root && anyThis.$root.$page);
-                const dom = page && page.$dom;
-                if (!dom) return;
-                const scRef: any = (this.$refs as any).pillScroller;
-                const scroller = scRef && (Array.isArray(scRef) ? scRef[0] : scRef);
-                // Visible width of the pill row: prefer the scroller's measured
-                // rect, else the design width minus the rail/pill chrome.
-                let frameW = 0;
-                try {
-                    if (scroller && dom.getBoundingClientRect) {
-                        const r = dom.getBoundingClientRect(scroller);
-                        if (r && r.width) frameW = r.width;
-                    }
-                } catch (_) { /* cosmetic */ }
-                if (!frameW) frameW = 520;
-                const left = Number((el as any).offsetLeft || 0);
-                const w = Number((el as any).offsetWidth || 0);
-                const target = Math.max(0, left + w / 2 - frameW / 2);
-                const last = Number(anyThis._pillScrollTarget);
-                if (Math.abs(target - last) < 4) return;
-                anyThis._pillScrollTarget = target;
-                console.warn('[pill] follow idx=' + idx + ' left=' + left + ' w=' + w + ' frameW=' + frameW + ' target=' + target + ' api=' + (dom.scrollToElement ? 'scrollToElement' : (scroller && scroller.scrollTo ? 'scroller.scrollTo' : 'none')));
-                if (dom.scrollToElement) {
-                    // `scrollToElement` offset is relative to the element's
-                    // LEFT edge; shift so the word centre lands at the frame centre.
-                    dom.scrollToElement(el, { offset: -(frameW / 2 - w / 2) });
-                } else if (scroller && typeof scroller.scrollTo === 'function') {
-                    scroller.scrollTo({ x: target, y: 0 });
+            const words = this.pillWords;
+            if (!words || !words.length) return;
+            const i = Math.max(0, Math.min(idx, words.length - 1));
+            const em = 12;            // ≈ @font-sm (5.2vh of 840 → ~12px at 960 wide)
+            const gap = 1.4;          // ≈ .lyric-word margin-right 0.6vh
+            let x = 0;
+            let centre = 0;
+            for (let k = 0; k <= i; k++) {
+                const txt = String((words[k] as any).text || '');
+                let w = 0;
+                for (const ch of txt) {
+                    w += ch.charCodeAt(0) > 0x2e7f ? em : em * 0.55;
                 }
-            } catch (_) { /* cosmetic */ }
+                if (k === i) { centre = x + w / 2; break; }
+                x += w + gap;
+            }
+            const frameW = 520;       // pill inner width (design px) minus icon
+            const shift = Math.round(centre - frameW / 2);
+            if (shift === this.pillShift) return;
+            this.pillShift = shift;
         },
         tabClass(tab: HubTab) {
             return this.activeTab === tab ? 'tab-label tab-label-active' : 'tab-label';

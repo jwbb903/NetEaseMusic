@@ -226,12 +226,13 @@
     text-overflow: ellipsis;
 }
 
-/* [2.0.1] now-pill karaoke word styles — same class names as the fullscreen
-   page (fullscreenPlayer.less .lyric-word*). [FIX 2.0.6] .pill-words is now a
-   HORIZONTAL <scroller> (follow-scroll keeps the sung word visible inside the
-   fixed-width pill) and the per-word transition is gone: Falcon re-rendered
-   every word node 10x/s with the old transition set (jank), and the lift
-   transform pushed glyphs out of the top of the pill. Colour-only karaoke. */
+/* [2.1.9] now-pill karaoke word row — a PLAIN div pair. [2.0.6]–[2.1.8]
+   used a horizontal <scroller> here; its own clip frame cut the lifted glyph
+   tops ("blocked by some frame") and `$dom.scrollToElement` never executed
+   on device (refs/$dom were empty). Now: outer = clip box (left/right only,
+   the 48px height leaves 15px above the 18px line box, so a 6px lift is
+   never cut); inner = flex row shifted by margin-left (pure layout on
+   Falcon) so the sung word is centred. */
 .pill-words {
     flex: 1;
     height: 20.6vh;
@@ -240,6 +241,8 @@
     flex-wrap: nowrap;
     align-items: center;
     overflow: hidden;
+    padding-left: 0;
+    padding-right: 0;
 }
 
 .pill-words-row {
@@ -247,6 +250,13 @@
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
+    /* Never shrink: the row must keep its natural width so margin-left
+       shifts it as one piece; a shrink-to-fit row would just re-wrap. */
+    flex-shrink: 0;
+    /* Keep the row wider than the clip box: width is set to max-content by
+       the flex layout; the explicit `white-space` guards against Falcon
+       wrapping a long line. */
+    white-space: nowrap;
 }
 
 /* [2.1.6] Same rules as fullscreenPlayer.less `.lyric-word*`: colour only,
@@ -264,6 +274,8 @@
        so translateY(-6px) keeps the glyph inside its own box and the
        scroller's `overflow: hidden` never clips the top. */
     line-height: 7.8vh;
+    lines: 1;
+    white-space: nowrap;
     transition-property: opacity, transform;
     transition-duration: 150ms;
     transition-timing-function: ease-out;

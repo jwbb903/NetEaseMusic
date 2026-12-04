@@ -54,11 +54,11 @@
                      the same class (grey → white sweep) and the same per-word
                      opacity/lift style as fullscreenPlayer.vue, via the shared
                      utils/lyricAnim.ts maths and the lyric-motion setting. -->
-                <scroller v-if="pillMode === 'words'" ref="pillScroller" class="pill-words" scroll-direction="horizontal" :show-scrollbar="false">
-                    <div class="pill-words-row">
-                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
+                <div v-if="pillMode === 'words'" class="pill-words">
+                    <div class="pill-words-row" :style="{ marginLeft: (-pillShift) + 'px' }">
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
-                </scroller>
+                </div>
                 <text v-else-if="pillMode === 'text'" class="now-pill-text">{{ pillText }}</text>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
