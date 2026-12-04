@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.6';
+export const CURRENT_VERSION = '2.1.7';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.7: 修复顶栏歌词岛逐字上浮时字顶部被裁切的问题（行高留出上浮余量，与全屏页一致）。',
     '2.1.6: 顶栏歌词岛完全对标全屏播放页：灰→白逐字渐变 + 当前词高亮，跟随设置里的歌词动画档位（精简/流畅/精细）；修复歌词岛在歌词与歌名之间闪烁、点歌词无法进入播放页、横向滚动重复卡顿的问题；长按打开详情页不再自动播放、不打乱播放队列；「点击歌曲直接播放」设置现在在私人 FM 和云盘页同样生效。',
     '2.1.5: 修复搜索页列表上方出现大块空白、内容起始位置错位的问题（列表容器改为与其它页签相同的布局方式）。',
     '2.1.4: 搜索页布局重排：搜索框与类型切换并入顶栏一行（与 BetterPenNcm 搜索页一致），列表可视高度增加约 50%；修复搜索页无法滑动的问题。',

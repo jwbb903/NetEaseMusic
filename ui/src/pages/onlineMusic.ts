@@ -220,8 +220,9 @@ export default defineComponent({
          *  so it never flickers between the song name and the lyric: the label
          *  branch is only entered when the track has no usable lyric at all. */
         pillMode: 'label' as 'words' | 'text' | 'label',
-        /** [2.1.6] Word-lift steps from the lyric-motion setting, same as the
-         *  fullscreen page (0 = colour-only, 3 = lite, 12 = fine). */
+        /** Word-lift steps from the lyric-motion setting, same as the fullscreen
+         *  page (3 = lite, 12 = fine/smooth). The line box carries 6px of
+         *  headroom (`.lyric-word` line-height) so the lift never clips. */
         pillLiftSteps: 12,
         pillTick: 0,
         /** Wall-clock anchor for the pill clock — identical to the fullscreen

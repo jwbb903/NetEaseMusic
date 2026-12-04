@@ -259,6 +259,11 @@
     font-size: @font-sm;
     flex-shrink: 0;
     margin-right: 0.6vh;
+    /* [2.1.7] Headroom for the 6px lift, same recipe as the fullscreen page
+       (17px glyph in a 23px line box there): 12px glyph needs an 18px line box
+       so translateY(-6px) keeps the glyph inside its own box and the
+       scroller's `overflow: hidden` never clips the top. */
+    line-height: 7.8vh;
     transition-property: opacity, transform;
     transition-duration: 150ms;
     transition-timing-function: ease-out;
