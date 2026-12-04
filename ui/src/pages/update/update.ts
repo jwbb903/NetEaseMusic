@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.0.8';
+export const CURRENT_VERSION = '2.0.9';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.0.9: 搜索页改为与首页列表相同的布局结构，结果区域填满到底部；回退 2.0.8 的播放切换与退出改动，播放行为回到 2.0.7。',
     '2.0.8: 修复切换音频输出（有线/蓝牙/扬声器）后无声——切换失败时会明确提示原因并自动等待设备释放；修复关闭全屏播放页后偶发卡死；修复部分机型安装包原生库错误导致无法启动；搜索页布局改为自适应填满。',
     '2.0.7: 顶部播放小岛歌词重做——与全屏页同源的独立时钟驱动，逐字点亮和滚动跟手不卡顿；搜索页底部黑边修复（按真机实测重新计算面板高度）。',
     '2.0.7: 小岛歌词刷新率对齐全屏页（120ms 独立时钟，不再依赖每秒一次的状态广播）；搜索页底部黑边按真机实测修复（结果区直接贴到屏幕底边）。',

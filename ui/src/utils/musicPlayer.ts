@@ -1592,24 +1592,6 @@ class MusicPlayerService {
         if (this.audioBridge.setAudioDevice(target) === false) {
             return false;
         }
-        // [FIX 2.0.8 #18] Never leave the user with a silent "no sound" after a
-        // switch. Each failed step below logs native's real reason
-        // (getLastError: EBUSY / sink not found / state change failed ...) and
-        // surfaces a short message in the player.
-        const failSwitch = (step: string): boolean => {
-            let detail = '';
-            try {
-                if (typeof this.audioBridge.getLastError === 'function') {
-                    detail = String(this.audioBridge.getLastError() || '');
-                }
-            } catch (_) { /* ignore */ }
-            mpLog('[MP] switchAudioDevice ' + step + ' failed:', detail);
-            const short = /busy|EBUSY/.test(detail) ? '音频设备被占用，请稍后重试'
-                : /bluealsa|bluetooth/i.test(detail) ? '蓝牙音频通道未就绪'
-                    : '切换输出失败，请重试';
-            this.updateState({ error: short });
-            return false;
-        };
         // 非 default 设备时优先使用 AudioBridge；default 也用 bridge（1.0.90 起
         // bridge 是默认引擎，路由由 setAudioDevice 在 native 侧处理）
         _preferAudioBridge = true;
@@ -1634,20 +1616,11 @@ class MusicPlayerService {
                     this.saveAudioOutputDevice();
                     return true;
                 }
-                // [FIX 2.0.8 #18] playAudio returned false: log the native reason
-                // BEFORE the full play() fallback wipes it.
-                if (typeof this.audioBridge.getLastError === 'function') {
-                    mpLog('[MP] switchAudioDevice playAudio failed:',
-                        String(this.audioBridge.getLastError() || ''));
-                }
             } catch (error) {
                 mpLog('[MP] switchAudioDevice fast path failed:', error);
             }
         }
         const ok = await this.play(currentTrack);
-        if (!ok) {
-            return failSwitch('play');
-        }
         if (ok && position > 0) {
             this.seek(position);
         }
