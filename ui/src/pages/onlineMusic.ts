@@ -235,6 +235,8 @@ export default defineComponent({
         /** [2.1.9] Horizontal shift (px) of the pill word row: keeps the sung
          *  word centred. Applied as `margin-left` so nothing clips it. */
         pillShift: 0,
+        /** Measured `.pill-words` width (design px); 0 until laid out. */
+        pillFrameW: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -541,21 +543,65 @@ export default defineComponent({
                 }
             }
         },
-        /** [2.1.9] Keep the sung word centred — WITHOUT any DOM measurement.
-         *  The `<scroller>` + `$dom.scrollToElement` route never ran on the
-         *  device (refs/`$dom` were empty, no [pill] log ever appeared) and the
-         *  scroller's own clip frame cut the lifted glyphs. Now the row is a
-         *  plain div shifted by `margin-left` (a pure layout property on
-         *  Falcon, never clipped) and the shift is computed from ESTIMATED
-         *  glyph widths: CJK/full-width = 1 em, everything else ≈ 0.55 em
-         *  (plus the per-word margin). Estimation is good to a character or
-         *  two, which is invisible for a centred follow. */
+        /** [2.1.11] Keep the sung word centred using REAL node geometry.
+         *  The 2.1.9 estimate (CJK = 1 em, Latin ≈ 0.55 em, frame = 520px)
+         *  drifted by a character or two PER WORD — cumulative, so by word
+         *  15 the sung word sat ~40px right of centre and by the end of a long
+         *  line it was clipped at the pill's right edge (device shots
+         *  p1/p2: `on the flashbacks won't leav|`). The real pill is ~300px,
+         *  not 520, so the estimate was wrong from the first word. Now every
+         *  word `<text>` is ref'd and the shift comes from its actual
+         *  offsetLeft/offsetWidth, measured after the render lands; the
+         *  frame width is measured from the pill itself. Falls back to the
+         *  estimate only if a node has not been laid out yet. */
         followPillWord(idx: number) {
             const words = this.pillWords;
             if (!words || !words.length) return;
             const i = Math.max(0, Math.min(idx, words.length - 1));
-            const em = 12;            // ≈ @font-sm (5.2vh of 840 → ~12px at 960 wide)
-            const gap = 1.4;          // ≈ .lyric-word margin-right 0.6vh
+            const apply = (centre: number, frameW: number) => {
+                if (!(frameW > 0) || !(centre >= 0)) return;
+                const shift = Math.round(centre - frameW / 2);
+                if (shift === this.pillShift) return;
+                this.pillShift = shift;
+            };
+            const measure = () => {
+                try {
+                    const refs = (this as any).$refs || {};
+                    const node = refs['pw' + i];
+                    const el = Array.isArray(node) ? node[0] : node;
+                    const frameNode = refs.pillFrame;
+                    const frame = Array.isArray(frameNode) ? frameNode[0] : frameNode;
+                    if (!el) return false;
+                    const frameW = (frame && (frame.offsetWidth || frame.clientWidth)) || this.pillFrameW || 0;
+                    if (frameW) this.pillFrameW = frameW;
+                    const left = Number((el as any).offsetLeft);
+                    const width = Number((el as any).offsetWidth);
+                    if (left >= 0 && width > 0 && frameW > 0) {
+                        apply(left + width / 2, frameW);
+                        return true;
+                    }
+                    return false;
+                } catch (_) {
+                    return false;
+                }
+            };
+            if (!measure()) {
+                // Not laid out yet (line just swapped): retry once after the
+                // render, then fall back to the estimate.
+                const again = () => {
+                    if (!measure()) this.followPillWordEstimated(i);
+                };
+                const anyThis = this as any;
+                if (anyThis.$nextTick) anyThis.$nextTick(again);
+                else setTimeout(again, 60);
+            }
+        },
+        /** Estimation fallback (no node geometry available): CJK = 1 em,
+         *  Latin ≈ 0.55 em, frame = the last measured width or 300px. */
+        followPillWordEstimated(i: number) {
+            const words = this.pillWords;
+            const em = 12;
+            const gap = 1.4;
             let x = 0;
             let centre = 0;
             for (let k = 0; k <= i; k++) {
@@ -567,7 +613,7 @@ export default defineComponent({
                 if (k === i) { centre = x + w / 2; break; }
                 x += w + gap;
             }
-            const frameW = 520;       // pill inner width (design px) minus icon
+            const frameW = this.pillFrameW || 300;
             const shift = Math.round(centre - frameW / 2);
             if (shift === this.pillShift) return;
             this.pillShift = shift;
