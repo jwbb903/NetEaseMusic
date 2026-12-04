@@ -248,6 +248,12 @@ export default defineComponent({
         if (this.activeTab === 'search') {
             // Deliberately no openSearchKeyboard() here — see selectTab().
             void this.loadSearchHistory();
+            // [FIX 2.1.2] mounted() used to skip the hot keywords, so a launch
+            // that restored straight onto the search tab (params.tab / pending
+            // tab) rendered the empty page with the 热门搜索 title and no chips
+            // — the "search page has no content" report. Same two loaders as
+            // selectTab('search').
+            void this.loadHotKeywords();
         }
         this.bindPlayerPulse();
     },
@@ -421,7 +427,7 @@ export default defineComponent({
                 }
                 return;
             }
-            const pos = Number(state.position) || 0;
+            const pos = musicPlayer.getPosition();
             const t = pillKaraokeTime(pos);
             if (t !== this.pillTime) {
                 this.pillTime = t;

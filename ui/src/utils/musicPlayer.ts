@@ -680,6 +680,16 @@ class MusicPlayerService {
 
 
 
+    /** [FIX 2.1.2] Real-time playback position in seconds, for consumers that
+     *  need finer than the 1 Hz `state.position` (the now-pill karaoke tick
+     *  polls this every 100 ms). `state.position` is throttled to whole
+     *  seconds because it fans out to every subscriber; this is the live
+     *  engine number with the seek's optimistic override applied. Falls back
+     *  to `state.position` when the engine has not reported yet. */
+    getPosition(): number {
+        return this.enginePositionMs > 0 ? this.enginePositionMs / 1000 : Number(this.state.position) || 0;
+    }
+
     getState(): PlayerState {
         return {
             ...this.state,

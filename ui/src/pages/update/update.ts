@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.1';
+export const CURRENT_VERSION = '2.1.2';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.2: 修复启动后直接进入搜索页时「热门搜索」不显示（页面空白、无内容）；顶栏歌词逐字动画改用实时进度，刷新不再滞后一秒。',
     '2.1.1: 修复 2.1.0 「找不到播放器」的问题（播放引擎改为与 BetterPenNcm 相同的原生模块加载方式）；搜索页底部黑边改用 PenMusic 的定位方式修复，不再依赖具体机型尺寸。',
     '2.1.0: 播放引擎整体重做——移植 PenMusic/BetterPenNcm 的播放机制，只使用系统播放器，不再自建音频通道。彻底解决：暂停后系统播放器被占用、切换设备无声、播放状态与实际不一致、卡顿/假播放等顽疾。输出设备（扬声器/有线/蓝牙）改为由系统自动路由，设置页里相关选项随之移除；搜索页黑边根因修复（嵌套滚动区高度派生，不再写死数值，各机型自适应）。',
     '2.0.11: 搜索页高度按真机截屏实测值固定（之前 scroller 塌成 0）。',
