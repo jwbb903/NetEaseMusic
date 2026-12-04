@@ -171,12 +171,8 @@
             <!-- 搜索：same tab as the others. PenMusic online mode layout:
                  head (title) → .srcbar (input pill + type pills, the
                  `mf-srcbar` row) → results in the content band. -->
-            <!-- [FIX 2.0.9 黑边] no .search-panel wrapper: srcbar + search-list are direct
-                     children of .main-col, same shape as the .row-scroller tabs that
-                     fill the band correctly. Nesting the scroller one flex level
-                     deeper left Yoga without a definite height for it (content-
-                     height fallback = the black strip). -->
-                <div class="srcbar" v-else-if="activeTab === 'search'">
+            <div class="search-panel" v-else-if="activeTab === 'search'">
+                <div class="srcbar">
                     <!-- PenMusic `mf-srcbtn` shape: a flex pill <div> wrapping a
                          <text>, because a <text> cannot be a flex container and
                          the pill's label must be centred both ways. -->
@@ -191,7 +187,7 @@
                      PenMusic shows the same thing for an empty filter — a single
                      column, nothing else. Each chip is tappable, so a search
                      needs no keyboard. -->
-                <scroller class="search-list" scroll-direction="vertical" v-if="activeTab === 'search' && !searchKeyword">
+                <scroller class="search-list" scroll-direction="vertical" v-if="!searchKeyword">
                     <div class="hot-block" v-if="searchHistory.length">
                         <text class="hot-label">最近搜索</text>
                         <div class="hot-chips">
@@ -212,7 +208,7 @@
                     </div>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search' && searchMode === 'song'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
                     <!-- [UI] Hint and history come FIRST. They used to sit after the
                          result rows, i.e. past the fold on an empty search, so the
                          page opened on a blank sheet with no visible way forward. -->
@@ -236,7 +232,7 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search' && searchMode === 'artist'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else-if="searchMode === 'artist'">
                     <div class="search-hint" v-if="searchKeyword && searchArtists.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌手' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
@@ -256,7 +252,7 @@
                 </scroller>
                 <!-- 专辑: same 6-card grid as the other lists, so a searched
                      album opens the album page straight from the hub tab. -->
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else>
                     <div class="search-hint" v-if="searchKeyword && searchAlbumList.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到专辑' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
@@ -274,11 +270,12 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
+            </div>
 
             <!-- 我的 — a scrollable page. It used to be a fixed, non-scrolling
                  panel holding one identity card and one row, so it was cramped
                  by construction and could not grow. -->
-            <scroller class="mine-scroll" v-if="activeTab === 'mine'" scroll-direction="vertical">
+            <scroller class="mine-scroll" v-else scroll-direction="vertical">
                 <div class="mine-inner">
                     <div class="mine-hero">
                         <image class="mine-avatar" :src="avatarUrl || require('../images/icons/account_circle.png')" resize="cover" />
