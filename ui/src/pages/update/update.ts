@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.16';
+export const CURRENT_VERSION = '2.1.17';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.17: 顶栏歌词岛遵循歌词设置：逐行高亮/逐字升高、居中/左对齐、动画细腻度；新增歌词翻译显示；私人 FM 点击遵循「直接播放」设置。',
     '2.1.16: 顶栏歌词岛完全遵循歌词设置（逐行/逐字、动画模式、居中/左对齐）；私人 FM 点击遵循「直接播放」设置不再打开详情页；歌词文字位置下移。',
     '2.1.15: 顶栏逐字歌词动画与全屏播放页同速（每 80ms 刷新），跟随滚动改为系统过渡，不再卡顿。',
     '2.1.14: 顶栏歌词居中改为由系统平滑过渡（不再卡顿）；歌词整体下移，逐字抬起时不再被遮挡。',

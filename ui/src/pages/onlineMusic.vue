@@ -58,6 +58,9 @@
                     <div class="pill-words-row" :style="{ transform: 'translateX(' + (-pillShift) + 'px)' }">
                         <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
+                    <!-- [2.1.17] Translation under the words (settings → 歌词翻译),
+                         same rule as the fullscreen page: one line, clipped. -->
+                    <text v-if="pillTranslation" class="pill-translation" lines="2">{{ pillTranslation }}</text>
                 </div>
                 <text v-else-if="pillMode === 'text'" class="now-pill-text">{{ pillText }}</text>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>

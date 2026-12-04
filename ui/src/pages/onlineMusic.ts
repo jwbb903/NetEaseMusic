@@ -46,8 +46,8 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
-import { getLyricMotion, getLyricMode, getAlignLeft } from '../utils/lyricConfig';
+import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, WORD_LIFT_STEPS, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
+import { getLyricMotion, getLyricMode, getAlignLeft, getShowTranslation } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -224,9 +224,11 @@ export default defineComponent({
          *  page (3 = lite, 12 = fine/smooth). The line box carries 6px of
          *  headroom (`.lyric-word` line-height) so the lift never clips. */
         pillLiftSteps: 12,
-        pillSettingMode: 'word' as string,
+        pillSettingMode: 'line' as string,
         pillAlignLeft: false,
         pillMotion: 'smooth' as string,
+        pillShowTranslation: true,
+        pillTranslation: '',
         pillTick: 0,
         /** Wall-clock anchor for the pill clock — identical to the fullscreen
          *  page's lyricSyncPosition/lyricSyncStamp, so both pages show the same
@@ -479,22 +481,26 @@ export default defineComponent({
          *  `lyricConfig` module every tick (four getter calls — the settings
          *  page writes through `saveXxx`, which updates the module variables,
          *  so no event is needed). Mirrors fullscreenPlayer.refreshLyricSettings. */
-        syncPillSettings(): { mode: string; alignLeft: boolean; motion: string } {
+        syncPillSettings(): { mode: string; alignLeft: boolean; motion: string; showTranslation: boolean } {
             const mode = getLyricMode();
             const alignLeft = getAlignLeft();
             const motion = getLyricMotion();
-            const liftSteps = motion === 'lite' ? 3 : (motion === 'fine' ? WORD_LIFT_STEPS_FINE : 6);
+            const showTranslation = getShowTranslation();
+            // 逐行高亮 (line) = colour-only sweep, no lift; 逐字升高 (word)
+            // = lift, step count from the motion setting like the fullscreen page.
+            const liftSteps = mode === 'line' ? 0 : (motion === 'lite' ? WORD_LIFT_STEPS : WORD_LIFT_STEPS_FINE);
             if (liftSteps !== this.pillLiftSteps) this.pillLiftSteps = liftSteps;
-            if (mode !== this.pillSettingMode || alignLeft !== this.pillAlignLeft || motion !== this.pillMotion) {
+            if (mode !== this.pillSettingMode || alignLeft !== this.pillAlignLeft || motion !== this.pillMotion || showTranslation !== this.pillShowTranslation) {
                 // Mode or alignment change needs the row re-laid out: force a
                 // rebuild of the current line.
                 this.pillSettingMode = mode;
                 this.pillAlignLeft = alignLeft;
                 this.pillMotion = motion;
+                this.pillShowTranslation = showTranslation;
                 this.pillLineKey = -1;
                 this.pillWordIndex = -1;
             }
-            return { mode, alignLeft, motion };
+            return { mode, alignLeft, motion, showTranslation };
         },
         pillTickPeriod(): number {
             const motion = getLyricMotion();
@@ -557,22 +563,28 @@ export default defineComponent({
             // [2.1.16] 逐行 mode: the pill shows the whole line as text, exactly
             // like the fullscreen page's 'line' branch — no word split, no
             // follow-scroll.
-            const wordMode = settings.mode === 'word';
-            if (wordMode && Array.isArray(line.wordTimings) && line.wordTimings.length) {
+            // [2.1.17] BOTH lyric modes render word-by-word (the settings page:
+            // 逐行高亮 = whole line lights up at once, 逐字升高 = the sung
+            // word lifts). The only difference for the pill is the lift, which
+            // syncPillSettings maps onto pillLiftSteps (0 in line mode).
+            if (Array.isArray(line.wordTimings) && line.wordTimings.length) {
                 if (this.pillMode !== 'words' || line.time !== this.pillLineKey) {
                     this.pillMode = 'words';
                     this.pillLineKey = line.time;
                     this.pillWords = line.wordTimings;
                     this.pillText = '';
+                    // [2.1.17] Translation under the words, like the fullscreen
+                    // page (settings → 歌词翻译). Follows the same line key.
+                    this.pillTranslation = settings.showTranslation ? String(line.translation || '') : '';
                     this.pillWordIndex = -1;
                     this.pillShift = 0;
                 }
                 const idx = currentWordIndex(line.wordTimings, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
-                    // [2.1.16] Centre-follow only in centred mode. The fullscreen
-                    // page offers 居中/左对齐; with 左对齐 the line starts at the
-                    // left edge and stays put, so the pill does the same.
+                    // [2.1.17] Centre-follow in BOTH modes when 歌词左对齐 is
+                    // off (the default = centred). The 2.1.16 build gated it on
+                    // `mode === 'word'` by mistake, so 逐行高亮 lost centring.
                     if (!settings.alignLeft) this.followPillWord(idx);
                     else if (this.pillShift !== 0) this.pillShift = 0;
                 }
