@@ -97,7 +97,12 @@ export function getWordStyle(
  * Quantised karaoke clock for the now-pill: 100 ms buckets. The pill only
  * re-renders when the sung position visually moves — the same idea as the
  * fullscreen page's karaokeSignature throttle.
+ *
+ * [FIX 2.1.3] Returns the RAW position quantised. It used to add
+ * LYRIC_TIME_OFFSET here, but every consumer (`getWordClass`,
+ * `currentWordIndex`) adds that offset itself, so the pill's highlight ran
+ * 0.2 s ahead of the line switch and of the fullscreen page.
  */
 export function pillKaraokeTime(position: number): number {
-    return Math.floor((position + LYRIC_TIME_OFFSET) * 10) / 10;
+    return Math.floor(position * 10) / 10;
 }

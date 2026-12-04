@@ -675,6 +675,9 @@
 .search-panel {
     position: absolute;
     left: 0;
+    /* `right: 5vh`: `.main-col` has `padding-right: 5vh` but an absolutely
+       positioned child is laid out against the PADDING box, so the inset has
+       to be repeated here by hand to line up with `.row-scroller`. */
     right: 5vh;
     top: @feed-bar-h;
     bottom: 0;

@@ -428,6 +428,8 @@ export default defineComponent({
                 return;
             }
             const pos = musicPlayer.getPosition();
+            // `pillKaraokeTime` returns the raw position quantised; the offset
+            // is applied once inside `getWordClass` / `currentWordIndex`.
             const t = pillKaraokeTime(pos);
             if (t !== this.pillTime) {
                 this.pillTime = t;

@@ -208,7 +208,7 @@
                     </div>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-else-if="searchMode === 'song'">
                     <!-- [UI] Hint and history come FIRST. They used to sit after the
                          result rows, i.e. past the fold on an empty search, so the
                          page opened on a blank sheet with no visible way forward. -->
