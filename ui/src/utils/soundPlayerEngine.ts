@@ -83,18 +83,41 @@ function lastNum(args: any[]): number {
 }
 
 let inst: any = null;
+let instPromise: Promise<any> | null = null;
 let wired = false;
 
-function getInstance(): any {
+/**
+ * Resolve the platform SoundPlayer exactly the way BetterPenNcm does
+ * (`sound.js`): `await import('soundPlayer')` → `new SoundPlayer()`. We used
+ * to read `$falcon.soundPlayer` instead, which is undefined during the early
+ * app start and must never be cached — that is exactly what produced
+ * "找不到播放器" in 2.1.0 (init() ran before the runtime had attached the
+ * global and the null stuck forever). The native module import is the
+ * documented path and has no such window. `null` means truly unavailable.
+ */
+async function getInstance(): Promise<any> {
     if (inst) return inst;
-    const raw: any = typeof $falcon !== 'undefined' ? ($falcon as any)?.soundPlayer : null;
-    inst = raw || null;
-    return inst;
+    if (!instPromise) {
+        instPromise = (async () => {
+            try {
+                const m: any = await import('soundPlayer');
+                const M = (m && m.default) || m;
+                const K = M.SoundPlayer || M;
+                const created = typeof K === 'function' ? new K() : K;
+                inst = created || null;
+            } catch (error) {
+                console.warn('[soundPlayerEngine] import soundPlayer failed:', String(error));
+                inst = null;
+            }
+            return inst;
+        })();
+    }
+    return instPromise;
 }
 
 /** Subscribe our handler to every media signal on the instance (idempotent). */
-function wire(onEvent: (name: string, args: any[]) => void): void {
-    const sp = getInstance();
+async function wire(onEvent: (name: string, args: any[]) => void): Promise<void> {
+    const sp = await getInstance();
     if (!sp || wired) return;
     let ok = 0;
     for (const name of EVENTS) {
@@ -112,7 +135,7 @@ function wire(onEvent: (name: string, args: any[]) => void): void {
             wired = true;
             ok += 1;
         } catch (_) {
-            // the next getInstance() will retry the unwired ones
+            // the next wire() will retry the unwired ones
         }
     }
     if (ok) {
@@ -121,62 +144,32 @@ function wire(onEvent: (name: string, args: any[]) => void): void {
 }
 
 function playFile(url: string, positionMs: number, rate: number): Promise<string> {
-    return new Promise((resolve, reject) => {
-        let sp: any;
-        try {
-            sp = getInstance();
-        } catch (error) {
-            reject(error);
-            return;
-        }
+    return (async () => {
+        const sp = await getInstance();
         if (!sp || typeof sp.playFile !== 'function') {
-            reject(new Error('soundPlayer unavailable'));
-            return;
+            throw new Error('soundPlayer unavailable');
         }
-        try {
-            const result = sp.playFile(url, positionMs, rate, true, true);
-            if (result && typeof result.then === 'function') {
-                (result as Promise<any>).then(
-                    (uuid: any) => resolve(String(uuid || '')),
-                    (error: any) => reject(error instanceof Error ? error : new Error(String(error)))
-                );
-            } else {
-                resolve(String(result || ''));
-            }
-        } catch (error) {
-            reject(error instanceof Error ? error : new Error(String(error)));
-        }
-    });
+        const result: any = sp.playFile(url, positionMs, rate, true, true);
+        const uuid = result && typeof result.then === 'function' ? await result : result;
+        return String(uuid || '');
+    })();
 }
 
 function stopPlayer(): Promise<void> {
-    return new Promise((resolve) => {
-        let sp: any;
+    return (async () => {
         try {
-            sp = getInstance();
+            const sp = await getInstance();
+            if (!sp || typeof sp.stop !== 'function') return;
+            const result: any = sp.stop();
+            if (result && typeof result.then === 'function') await result;
         } catch (_) {
-            resolve();
-            return;
+            // stopping must never throw
         }
-        if (!sp || typeof sp.stop !== 'function') {
-            resolve();
-            return;
-        }
-        try {
-            const result = sp.stop();
-            if (result && typeof result.then === 'function') {
-                (result as Promise<any>).then(() => resolve(), () => resolve());
-            } else {
-                resolve();
-            }
-        } catch (_) {
-            resolve();
-        }
-    });
+    })();
 }
 
-export function engineAvailable(): boolean {
-    const sp = getInstance();
+export async function engineAvailable(): Promise<boolean> {
+    const sp = await getInstance();
     return !!sp && typeof sp.playFile === 'function';
 }
 
@@ -270,7 +263,7 @@ export function createSoundPlayerEngine(): {
         }
     }
 
-    wire(onPlatformEvent);
+    void wire(onPlatformEvent);
 
     return {
         on(listener: Listener): () => void {
@@ -283,8 +276,14 @@ export function createSoundPlayerEngine(): {
 
         /** Start playing. The old task is stopped first; `stop()`'s echo is
          *  swallowed inside the stop window so it cannot trigger auto-advance.
-         *  Returns the session token (0 = superseded/closed). */
+         *  Returns the session token (0 = superseded/closed). Resolves 0 when the
+         *  platform player is unavailable. */
         async open(req: OpenRequest): Promise<number> {
+            const sp = await getInstance();
+            if (!sp) {
+                console.warn('[soundPlayerEngine] open refused: soundPlayer unavailable');
+                return 0;
+            }
             const id = ++session;
             expectingStopAt = Date.now();
             uuid = '';

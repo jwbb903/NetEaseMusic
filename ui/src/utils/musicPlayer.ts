@@ -668,9 +668,9 @@ class MusicPlayerService {
     };
 
     private get soundPlayer(): any | null {
-        // [2.1.0 REWRITE] The platform player is the only engine. The old
-        // `_preferAudioBridge` gate (which returned NULL while the bridge was
-        // "preferred") is gone together with the bridge playback path.
+        // [2.1.0 REWRITE] Legacy accessor, kept only for the settings-page
+        // `releaseAudioDevice()` helper (module scope, line ~505) which still
+        // talks to `$falcon.soundPlayer` directly. Playback never uses this.
         return $falcon.soundPlayer || null;
     }
 
@@ -1666,7 +1666,9 @@ class MusicPlayerService {
             engine: this.engine ? this.engine.describe().id : 'none',
             at: Date.now() % 100000
         }));
-        if (!this.soundPlayer) {
+        if (!this.engine) {
+            // Not a timing window any more (the engine imports the native module
+            // lazily and never caches a miss), so this really is "unavailable".
             this.updateState({ error: '播放器不可用' });
             return false;
         }

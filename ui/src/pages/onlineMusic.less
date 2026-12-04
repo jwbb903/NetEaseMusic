@@ -48,6 +48,10 @@
 @row-h: 24vh;                        // PenMusic SongRow height (~56px)
 @row-cover: 17vh;                   // PenMusic cover in a song row (~40px)
 @head-title: 12vh;                   // PenMusic page title (~28px) — the biggest text on screen
+/* [2.1.1] ONE number for the feed-bar's height, referenced by the bar itself
+   AND by the search panel that sits under it (measured on the 960x266 frame:
+   bar bottom at pixel y=76 = 28.6vh). Relative units, so every model scales. */
+@feed-bar-h: 28.6vh;
 @float-h: 21vh;                      // PenMusic floating now-playing bar (~49px)
 
 /* Root must have an explicit height: `position:absolute; inset:0` does NOT
@@ -128,9 +132,11 @@
      * `align-items:center`, padding 5vh 2vh 2vh. The `display:flex` is the
      * load-bearing line — without it the runtime stacks the children and
      * ignores `align-items`, which is why the title / chips / icons sat on
-     * different baselines. */
+     * different baselines. Fixed to `@feed-bar-h` (2.1.1) so the search panel
+     * below can anchor to the same number instead of guessing. */
     box-sizing: border-box;
     width: 100%;
+    height: @feed-bar-h;
     padding: 5vh 2vh 2vh 2vh;
     display: flex;
     flex-direction: row;
@@ -652,23 +658,26 @@
 }
 
 /* ---------------------------------------------------------------- search */
-/* [FIX 2.1.0 黑边 — root cause, device-independent] Why every vh guess so
-   far failed: `.row-scroller` and `.mine-scroll` fill the band because they
-   are DIRECT children of `.main-col` (a flex column with a definite height),
-   so their `flex: 1` resolves. `.search-list` sits one level deeper, inside
-   `.search-panel`, and that wrapper had NO definite height of its own — so
-   Yoga could not resolve the scroller's `flex: 1` and fell back to content
-   height (a few chips, then black). Two lines fix it without knowing how tall
-   the feed-bar is: the wrapper itself becomes `flex: 1` (its height is then
-   DERIVED as the remaining band, same as the sibling scrollers) and
-   `min-height: 0` lets the flex item shrink below its content so the nested
-   `flex: 1` has a definite parent height to resolve against. No vh, no
-   absolute positioning, no per-model values: the layout is relative on every
-   screen. */
+/* [FIX 2.1.1 黑边 — PenMusic grammar, device-independent]
+   The sibling `.row-scroller` / `.mine-scroll` fill the band because they are
+   scroller components DIRECTLY under `.main-col`. `.search-list` is a scroller
+   under a plain `div` (`.search-panel`), and on this runtime a div's DERIVED
+   flex height does not propagate into a nested scroller — so every variant of
+   "flex: 1 / min-height: 0" on the wrapper left the scroller at content
+   height (chips, then black). BetterPenNcm never nests that way: its result
+   page root `.lst-wrap` is `height: 100vh` — a DEFINITE height. The definite
+   equivalent here is absolute positioning: `.search-panel` is pinned to the
+   `.main-col` box (`position: relative`) from the feed-bar's bottom edge
+   (`@feed-bar-h`, the same variable the bar is sized by) to the screen
+   bottom. No measurement of the band, no per-model constant; both edges are
+   relative units. The srcbar then takes its natural height inside and the
+   scroller's `flex: 1` resolves against a real parent height. */
 .search-panel {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
+    position: absolute;
+    left: 0;
+    right: 5vh;
+    top: @feed-bar-h;
+    bottom: 0;
     display: flex;
     flex-direction: column;
 }
@@ -739,9 +748,8 @@
 }
 
 .search-list {
-    /* Fills the band under the srcbar: the wrapper's height is derived
-       (see `.search-panel`), so plain `flex: 1` is enough — same grammar as
-       `.row-scroller` / `.mine-scroll`. */
+    /* Fills the band under the srcbar inside the absolutely-positioned
+       `.search-panel` (a definite box), so plain `flex: 1` resolves. */
     flex: 1;
     min-height: 0;
     width: 100%;
