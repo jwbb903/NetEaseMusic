@@ -236,7 +236,7 @@
                     <text class="feed-empty" v-if="searchLoadingMore">加载中...</text>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === \'search\' && searchMode === 'artist'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search' && searchMode === 'artist'">
                     <div class="search-hint" v-if="searchKeyword && searchArtists.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到歌手' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
@@ -256,7 +256,7 @@
                 </scroller>
                 <!-- 专辑: same 6-card grid as the other lists, so a searched
                      album opens the album page straight from the hub tab. -->
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === \'search\'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search'">
                     <div class="search-hint" v-if="searchKeyword && searchAlbumList.length === 0">
                         <text class="search-hint-title">{{ searchLoading ? '搜索中…' : '没有找到专辑' }}</text>
                         <text class="search-hint-sub" v-if="!searchLoading">换个关键词试试</text>
