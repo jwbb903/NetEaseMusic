@@ -613,55 +613,13 @@ export default defineComponent({
          *  frame width is measured from the pill itself. Falls back to the
          *  estimate only if a node has not been laid out yet. */
         followPillWord(idx: number) {
-            const words = this.pillWords;
-            if (!words || !words.length) return;
-            const i = Math.max(0, Math.min(idx, words.length - 1));
-            const apply = (centre: number, frameW: number) => {
-                if (!(frameW > 0) || !(centre >= 0)) return;
-                const shift = Math.round(centre - frameW / 2);
-                if (shift === this.pillShift) return;
-                // One write per word: the row's CSS `transition: margin-left`
-                // interpolates on the C++ side. (The 2.1.9–2.1.12 attempts
-                // drove the shift from a JS rAF loop, which on QuickJS is a
-                // full relayout per frame — the "smooth centring stutters"
-                // report. CSS transitions cost no JS time at all.)
-                this.pillShift = shift;
-            };
-            const measure = () => {
-                try {
-                    const refs = (this as any).$refs || {};
-                    const node = refs['pw' + i];
-                    const el = Array.isArray(node) ? node[0] : node;
-                    const frameNode = refs.pillFrame;
-                    const frame = Array.isArray(frameNode) ? frameNode[0] : frameNode;
-                    if (!el) return false;
-                    const frameW = (frame && (frame.offsetWidth || frame.clientWidth)) || this.pillFrameW || 0;
-                    if (frameW) this.pillFrameW = frameW;
-                    // offsetLeft of a word is relative to the row's border box
-                    // (its offsetParent), i.e. it does NOT include the row's
-                    // own negative margin-left, so this is the stable in-row
-                    // position and there is no feedback through pillShift.
-                    const left = Number((el as any).offsetLeft);
-                    const width = Number((el as any).offsetWidth);
-                    if (left >= 0 && width > 0 && frameW > 0) {
-                        apply(left + width / 2, frameW);
-                        return true;
-                    }
-                    return false;
-                } catch (_) {
-                    return false;
-                }
-            };
-            if (!measure()) {
-                // Not laid out yet (line just swapped): retry once after the
-                // render, then fall back to the estimate.
-                const again = () => {
-                    if (!measure()) this.followPillWordEstimated(i);
-                };
-                const anyThis = this as any;
-                if (anyThis.$nextTick) anyThis.$nextTick(again);
-                else setTimeout(again, 60);
-            }
+            // [2.1.18] Device logs (2.1.13–2.1.17) showed every DOM read as NaN:
+            // `<text>` nodes on this runtime expose no offsetLeft/offsetWidth,
+            // and `.pill-words` reports no width either, so the measurement
+            // path NEVER succeeded and each word change paid a $nextTick +
+            // two failed probes. The char-width estimate below is the only
+            // model that has ever run; it is now the whole implementation.
+            this.followPillWordEstimated(Math.max(0, Math.min(idx, (this.pillWords || []).length - 1)));
         },
         /** Estimation fallback (no node geometry available): CJK = 1 em,
          *  Latin ≈ 0.55 em, frame = the last measured width or 300px. */
@@ -680,7 +638,13 @@ export default defineComponent({
                 if (k === i) { centre = x + w / 2; break; }
                 x += w + gap;
             }
-            const frameW = this.pillFrameW || 300;
+            // [2.1.18] Frame width in LAYOUT px. This runtime lays out at the
+            // 840px design viewport (app.js setViewPort(840)); the 960px device
+            // screenshot is 1.14x that. The old 300 was measured off the 960px
+            // screenshot while `em` below is in layout px, so every shift was
+            // ~14% too small and the sung word sat right of centre — the
+            // "never centres" report. 262 ≈ 300 / 1.14.
+            const frameW = 262;
             const shift = Math.round(centre - frameW / 2);
             if (shift === this.pillShift) return;
             this.pillShift = shift;
