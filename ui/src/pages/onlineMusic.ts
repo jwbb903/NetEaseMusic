@@ -565,6 +565,11 @@ export default defineComponent({
                 if (!(frameW > 0) || !(centre >= 0)) return;
                 const shift = Math.round(centre - frameW / 2);
                 if (shift === this.pillShift) return;
+                // One write per word: the row's CSS `transition: margin-left`
+                // interpolates on the C++ side. (The 2.1.9–2.1.12 attempts
+                // drove the shift from a JS rAF loop, which on QuickJS is a
+                // full relayout per frame — the "smooth centring stutters"
+                // report. CSS transitions cost no JS time at all.)
                 this.pillShift = shift;
             };
             const measure = () => {
@@ -583,7 +588,6 @@ export default defineComponent({
                     // position and there is no feedback through pillShift.
                     const left = Number((el as any).offsetLeft);
                     const width = Number((el as any).offsetWidth);
-                    console.warn('[pill] word=' + i + ' left=' + left + ' w=' + width + ' frame=' + frameW + ' shift=' + this.pillShift);
                     if (left >= 0 && width > 0 && frameW > 0) {
                         apply(left + width / 2, frameW);
                         return true;

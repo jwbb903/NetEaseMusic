@@ -239,7 +239,9 @@
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
-    align-items: center;
+    /* Row is positioned by its own padding-top (see `.pill-words-row`), so
+       the frame must NOT centre it — centring would undo the offset. */
+    align-items: flex-start;
     overflow: hidden;
     padding-left: 0;
     padding-right: 0;
@@ -257,6 +259,18 @@
        the flex layout; the explicit `white-space` guards against Falcon
        wrapping a long line. */
     white-space: nowrap;
+    /* [2.1.14] The whole row sits LOWER than centre so the 6px lift has
+       headroom: the clip box (`.pill-words`) is 20.6vh tall, the glyph is
+       ~5vh, so 2.6vh of top padding puts the resting glyph 2.6vh below the
+       top edge and a lifted one still 2.6vh inside it. User request: "move
+       the whole grid down a bit so the lift isn't hidden". */
+    padding-top: 3vh;
+    /* [2.1.14] Smooth centring: one `pillShift` write per word, the C++
+       layout engine interpolates margin-left over 280ms. Previously the
+       shift was either a hard jump or driven from a JS rAF loop. */
+    transition-property: margin-left;
+    transition-duration: 280ms;
+    transition-timing-function: ease-out;
 }
 
 /* [2.1.6] Same rules as fullscreenPlayer.less `.lyric-word*`: colour only,
