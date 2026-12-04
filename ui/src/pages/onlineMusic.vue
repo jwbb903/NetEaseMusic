@@ -19,15 +19,31 @@
             <!-- Search tab keeps the same head as the others (PenMusic's online
                  mode: head-title + filler + count), so search is a tab beside
                  the rail rather than a full-screen takeover. -->
+            <!-- [FIX 2.1.4] Search tab: the search box and the three type
+                 pills live IN the head row, exactly like BetterPenNcm's
+                 `page-topbar` on its search page (title on the left, the
+                 query affordance in the bar). The old separate `.srcbar` row
+                 under a 28.6vh head cost another 24vh of a 266px-tall
+                 screen, leaving ~126px for the list — one row of chips and
+                 then the fold, which is what "can't scroll / proportions
+                 are wrong" described. -->
             <div class="feed-switch" v-if="activeTab === 'daily'">
                 <text v-for="opt in feedModes" :key="opt.mode" :class="feedModeClass(opt.mode)" @click="setFeedMode(opt.mode)">{{ opt.label }}</text>
             </div>
+            <!-- Search tab: title on the left, then the inline search bar. -->
             <text class="feed-title" v-else>{{ tabTitle }}</text>
-            <text class="feed-badge" v-if="activeDownloadCount > 0">{{ activeDownloadCount }} 项下载</text>
+            <div class="srcbar-inline" v-if="activeTab === 'search'">
+                <div class="src-input" @click="openSearchKeyboard">
+                    <text class="src-input-text">{{ searchKeyword || '搜索歌曲、歌手、专辑' }}</text>
+                </div>
+                <div :class="searchModeClass('song')" @click="setSearchMode('song')"><text class="search-mode-text">歌曲</text></div>
+                <div :class="searchModeClass('artist')" @click="setSearchMode('artist')"><text class="search-mode-text">歌手</text></div>
+                <div :class="searchModeClass('album')" @click="setSearchMode('album')"><text class="search-mode-text">专辑</text></div>
+            </div>
             <!-- Now-playing entry. The rail's play tile is gone (PenMusic's rail
                  is icon-only and has no trailing button), so the player is
                  reached from here: shows the current song while one plays. -->
-            <div class="now-pill" v-if="nowPlayingLabel" @click="openFullscreenPlayer" :style="{ opacity: fabPulse }">
+            <div class="now-pill" v-if="nowPlayingLabel && activeTab !== 'search'" @click="openFullscreenPlayer" :style="{ opacity: fabPulse }">
                 <image class="now-pill-icon" :src="require('../images/icons/play.png')" resize="contain" />
                 <!-- [2.0.1] karaoke pill: word-by-word lyric of the ACTIVE line,
                      driven by the same shared animation as the fullscreen page
@@ -172,17 +188,8 @@
                  head (title) → .srcbar (input pill + type pills, the
                  `mf-srcbar` row) → results in the content band. -->
             <div class="search-panel" v-else-if="activeTab === 'search'">
-                <div class="srcbar">
-                    <!-- PenMusic `mf-srcbtn` shape: a flex pill <div> wrapping a
-                         <text>, because a <text> cannot be a flex container and
-                         the pill's label must be centred both ways. -->
-                    <div class="src-input" @click="openSearchKeyboard">
-                        <text class="src-input-text">{{ searchKeyword || '搜索歌曲、歌手、专辑' }}</text>
-                    </div>
-                    <div :class="searchModeClass('song')" @click="setSearchMode('song')"><text class="search-mode-text">歌曲</text></div>
-                    <div :class="searchModeClass('artist')" @click="setSearchMode('artist')"><text class="search-mode-text">歌手</text></div>
-                    <div :class="searchModeClass('album')" @click="setSearchMode('album')"><text class="search-mode-text">专辑</text></div>
-                </div>
+                <!-- [FIX 2.1.4] The srcbar moved into the head row (see
+                     `.srcbar-inline` above); the panel is now just the list. -->
                 <!-- Idle (no keyword yet): one list of recent + hot keywords.
                      PenMusic shows the same thing for an empty filter — a single
                      column, nothing else. Each chip is tappable, so a search

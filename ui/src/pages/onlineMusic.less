@@ -685,18 +685,18 @@
     flex-direction: column;
 }
 
-/* PenMusic `.mf-srcbar` (online mode), verbatim: a 10vh strip under the head
- * holding one row of pill buttons. Our row is: the search input (a wide pill)
- * + the three type pills. */
-.srcbar {
-    box-sizing: border-box;
-    /* 20.6vh pills + the 1vh top/bottom padding below. */
-    height: 22.6vh;
-    margin: 0 1.6vw 1.6vh 1.6vw;
+/* [FIX 2.1.4] Search bar IN the head row (BetterPenNcm's search-page
+   topbar grammar): fills the head row beside the title, the pills keep their
+   20.6vh height, the input pill takes the rest. The old `.srcbar` block strip
+   is gone — on a 266px screen it cost 24vh the list could not spare. */
+.srcbar-inline {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    margin-left: 3vw;
     display: flex;
     flex-direction: row;
     align-items: center;
-    padding: 1vh 0 1vh 0;
 }
 
 /* The input pill: `.mf-srcbtn` geometry, `flex:1` so it takes the spare
@@ -751,8 +751,9 @@
 }
 
 .search-list {
-    /* Fills the band under the srcbar inside the absolutely-positioned
-       `.search-panel` (a definite box), so plain `flex: 1` resolves. */
+    /* [FIX 2.1.4] Now the ONLY child of `.search-panel` (the srcbar lives in
+       the head row), so it fills the whole band under the head: 266 - 76 =
+       190px instead of 126px. */
     flex: 1;
     min-height: 0;
     width: 100%;
