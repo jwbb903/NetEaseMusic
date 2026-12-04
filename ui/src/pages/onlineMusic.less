@@ -265,11 +265,13 @@
        top edge and a lifted one still 2.6vh inside it. User request: "move
        the whole grid down a bit so the lift isn't hidden". */
     padding-top: 3vh;
-    /* [2.1.14] Smooth centring: one `pillShift` write per word, the C++
-       layout engine interpolates margin-left over 280ms. Previously the
-       shift was either a hard jump or driven from a JS rAF loop. */
-    transition-property: margin-left;
-    transition-duration: 280ms;
+    /* [2.1.15] Centring is a `transform: translateX` — the same property
+       the fullscreen page animates for the word lift and the one this runtime
+       interpolates on the compositor. `margin-left` transitions relayout the
+       whole row every frame in JS (the 2.1.14 stutter). Fast and linear so the
+       eye reads it as a follow, not a bounce. */
+    transition-property: transform;
+    transition-duration: 220ms;
     transition-timing-function: ease-out;
 }
 

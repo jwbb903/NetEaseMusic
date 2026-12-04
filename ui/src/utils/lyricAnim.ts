@@ -104,9 +104,9 @@ export function getWordStyle(
  * 0.2 s ahead of the line switch and of the fullscreen page.
  */
 export function pillKaraokeTime(position: number): number {
-    // [2.1.13] 200 ms buckets, aligned with the pill's lite tick (200 ms).
-    // Every tick used to land in a fresh 100 ms bucket, which re-evaluated
-    // every word binding 8×/s for no visible gain — opacity moves 1% per
-    // 1/47 of a word, far below what a 12px glyph can show.
-    return Math.floor(position * 5) / 5;
+    // [2.1.15] No quantisation at all: user asked for the fullscreen page's
+    // smoothness and to skip checks. getWordStyle already quantises opacity
+    // to 1% and the lift to whole steps internally and caches per step, so
+    // the raw position costs nothing extra.
+    return position;
 }

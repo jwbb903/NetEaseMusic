@@ -46,7 +46,7 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime } from '../utils/lyricAnim';
+import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
 import { getLyricMotion } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
@@ -458,10 +458,13 @@ export default defineComponent({
             // Follow the lyric-motion setting every time the tick starts (the
             // user may have changed it on the settings page since last play).
             const motion = getLyricMotion();
-            this.pillLiftSteps = motion === 'lite' ? 3 : 12;
+            this.pillLiftSteps = motion === 'lite' ? 3 : WORD_LIFT_STEPS_FINE;
             this.pillSyncPosition = -1;
             this.tickPill();
-            this.pillTick = setInterval(() => this.tickPill(), 200) as unknown as number;
+            // [2.1.15] Same cadence as the fullscreen page (LYRIC_TICK_MS): the
+            // user asked for its smoothness and to skip the checks. The old
+            // 200 ms tick made the opacity sweep visibly steppy.
+            this.pillTick = setInterval(() => this.tickPill(), 80) as unknown as number;
         },
         stopPillTick() {
             if (!this.pillTick) return;

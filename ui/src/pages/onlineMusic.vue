@@ -55,7 +55,7 @@
                      opacity/lift style as fullscreenPlayer.vue, via the shared
                      utils/lyricAnim.ts maths and the lyric-motion setting. -->
                 <div v-if="pillMode === 'words'" class="pill-words" ref="pillFrame">
-                    <div class="pill-words-row" :style="{ marginLeft: (-pillShift) + 'px' }">
+                    <div class="pill-words-row" :style="{ transform: 'translateX(' + (-pillShift) + 'px)' }">
                         <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
                 </div>
