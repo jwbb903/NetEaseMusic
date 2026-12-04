@@ -65,6 +65,7 @@ import {
     PlayMode
 } from '../utils/musicPlayer';
 import { getAlignLeft, isWordMode, getShowTranslation, getLyricMotion, LyricMode } from '../utils/lyricConfig';
+import { openDetailForSong } from '../utils/songTap';
 // `./db-3026c2f4.js`, `./paths-1027f638.js` and `./musicService-7035904c.js` are
 // listed as imports with no bindings in the bytecode: side-effect-only imports.
 import '../utils/db';
@@ -678,6 +679,23 @@ export default defineComponent({
             if (track) {
                 musicPlayer.play(track);
             }
+        },
+        /** [2.1.10] 「歌词详情」 — the small, low-contrast 「词」 chip at the
+         *  lyric panel's bottom-right opens the CURRENT song's detail page
+         *  (same page a long-press opens from the hub; no auto-play). Only
+         *  NetEase tracks have a detail page. */
+        openCurrentSongDetail() {
+            const mid = this.getCurrentNeteaseSongId();
+            if (!mid) return;
+            const t: any = (musicPlayer.getState().currentTrack || {}) as any;
+            openDetailForSong({
+                mid,
+                name: String(t.name || this.playerState.currentTrackName || ''),
+                singer: String(t.artist || this.playerState.currentTrackArtist || ''),
+                album: String(t.album || ''),
+                albumImg: String(t.cover || this.playerState.currentTrackCover || ''),
+                duration: Number(t.duration || this.playerState.duration || 0)
+            } as any, { contextType: 'player', contextSongs: [] });
         },
         getCurrentNeteaseSongId(): string {
             const path = this.playerState.currentTrackPath || '';

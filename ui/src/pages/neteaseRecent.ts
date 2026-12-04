@@ -1,15 +1,15 @@
 /**
- * neteaseRecent — 「最近播放」, the account's time-ordered listening history.
+ * neteaseRecent — 「最近播放」, the device's own time-ordered listening history.
  *
- * Reads the official `play-record/song/list`, so it shows the same history the
- * phone app does. The list only fills when plays are scrobbled — the scrobble
- * route writes the `startplay` log that feeds this list.
+ * [2.1.10] Reads the LOCAL listening history (utils/localHistory.ts) instead of
+ * the cloud play-record list: no login, no lag, includes local files.
  *
  * Rows are PenMusic's SongRow shape (same as the hub), with "when" shown where
  * the hub shows the track number: a history is about time.
  */
 import { defineComponent } from 'vue';
-import { getNeteaseSession, getRecentSongs, RecentSong, Song } from '../utils/musicApi';
+import { RecentSong, Song } from '../utils/musicApi';
+import { getLocalRecentSongs, LocalRecentEntry } from '../utils/localHistory';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getSongTapAction } from '../utils/musicService';
 import { openDetailForSong } from '../utils/songTap';
@@ -65,27 +65,31 @@ export default defineComponent({
             this.statusText = '';
             this.isLoading = true;
             try {
-                this.entries = await getRecentSongs(100);
+                // [2.1.10] Local history only — no cloud request, no login needed.
+                // Streams resolve their URL when played (`netease:<mid>`); local
+                // files keep their path so the player opens them directly.
+                const list = await getLocalRecentSongs();
+                this.entries = list.map((entry) => ({
+                    song: {
+                        mid: entry.sourceId || entry.path,
+                        name: entry.name,
+                        singer: entry.artist,
+                        albumImg: entry.cover,
+                        album: entry.album || '',
+                        path: entry.sourceType === 'local' ? entry.path : ''
+                    } as unknown as Song,
+                    playedAt: entry.playedAt,
+                    playCount: entry.playCount
+                } as RecentSong));
             } catch (error) {
                 console.warn('[neteaseRecent] load failed:', String(error));
-                this.errorText = '读取最近播放失败，请检查登录状态后重试';
+                this.errorText = '读取最近播放失败';
                 this.entries = [];
             } finally {
                 this.isLoading = false;
             }
-            // [FIX 2.0.3] Distinguish the three "no rows" outcomes — the old
-            // wording ("还没有播放记录") also showed when the account WAS logged
-            // in but both cloud endpoints failed/returned empty, which read as
-            // "the app never uploads". Say which case it actually is.
             if (!this.entries.length && !this.errorText) {
-                try {
-                    const session = await getNeteaseSession();
-                    if (!session?.cookie || session.isAnonymous) {
-                        this.errorText = '未登录网易云，请先在「我的」页登录';
-                    } else {
-                        this.statusText = '云端暂无播放记录；刚听过的歌曲需要几分钟同步，可下拉刷新';
-                    }
-                } catch (_) { /* keep the generic empty wording */ }
+                this.statusText = '还没有播放记录，听过的歌曲会自动出现在这里';
             }
         },
         isCurrent(entry: RecentSong): boolean {
@@ -109,18 +113,28 @@ export default defineComponent({
             return entry.playCount > 1 ? entry.playCount + ' 次' : '';
         },
         async playEntry(entry: RecentSong, index: number) {
-            const queue = this.entries.filter((item) => !!item.song.mid).map((item) => item.song);
-            const song = queue[index];
+            const song = this.entries[index] ? (this.entries[index] as any).song : null;
+            const raw = this.entries[index] ? (this.entries[index] as any) : null;
             if (!song) return;
             // [2.0.0] 「点击歌曲」= 打开详情页时，历史页也进详情（不自动播放）。
-            if (getSongTapAction() === 'detail') {
-                openDetailForSong(song, { contextType: 'recent', contextSongs: queue });
+            if (getSongTapAction() === 'detail' && song.mid && String(song.mid).indexOf('/') < 0) {
+                openDetailForSong(song, { contextType: 'recent', contextSongs: this.entries.map((e) => e.song) });
                 return;
             }
             try {
-                const tracks = queue.map(toPlayableTrack);
-                musicPlayer.setPlaylist(tracks, `netease:${song.mid}`);
-                await musicPlayer.play(tracks[index] as any, { playlistIndex: index });
+                const tracks = this.entries.map((item) => toPlayableTrack(item.song));
+                const isLocal = !!(raw && raw.song && raw.song.path);
+                if (isLocal) {
+                    // Local file: play by path, queue is the whole history.
+                    musicPlayer.setPlaylist(this.entries.map((item) => ({
+                        name: item.song.name, artist: item.song.singer, path: (item as any).song.path || `netease:${item.song.mid}`,
+                        size: 0, cover: item.song.albumImg, sourceType: ((item as any).song.path ? 'local' : 'stream') as any
+                    })) as any[], (song as any).path);
+                    await musicPlayer.play({ name: song.name, artist: song.singer, path: (song as any).path, size: 0, cover: song.albumImg, sourceType: 'local' } as any);
+                } else {
+                    musicPlayer.setPlaylist(tracks, `netease:${song.mid}`);
+                    await musicPlayer.play(tracks[index] as any, { playlistIndex: index });
+                }
             } catch (error) {
                 console.warn('[neteaseRecent] play failed:', String(error));
                 this.statusText = '播放失败，请重试';

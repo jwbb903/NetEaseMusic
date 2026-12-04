@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.9';
+export const CURRENT_VERSION = '2.1.10';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.10: 「最近播放」改为本机记录（不再请求云端、无需登录，本地歌曲也会记录）；全屏播放页歌词区右下角新增低调的「词」按钮，可直接打开当前歌曲详情页。',
     '2.1.9: 顶栏歌词岛重做：不再使用会被裁切的滚动组件，改为整行平移让当前词居中，逐字上浮不再被遮挡。',
     '2.1.8: 顶栏歌词岛超长歌词跟随修复：当前播放词始终居中显示，每次刷新都校正位置，不再停留在旧句。',
     '2.1.7: 修复顶栏歌词岛逐字上浮时字顶部被裁切的问题（行高留出上浮余量，与全屏页一致）。',

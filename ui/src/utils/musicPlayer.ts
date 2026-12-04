@@ -103,6 +103,7 @@ import {
 import { musicConfig } from './musicConfig';
 import { createMediaKeyController } from './mediaKeys';
 import { createSleepTimer } from './sleepTimer';
+import { recordLocalPlay } from './localHistory';
 import { createSoundPlayerEngine, EngineEvent } from './soundPlayerEngine';
 
 const PLAYER_STATE_KEY = 'player_last_state';
@@ -1814,6 +1815,9 @@ class MusicPlayerService {
                 }
             }
             this.resetPlaybackReport(normalizedTrack);
+            // [2.1.10] Local 「最近播放」: every track the player actually starts is
+            // recorded locally (no cloud, no login).
+            recordLocalPlay(normalizedTrack);
             this.playbackPrepared = true;
             this.needsStreamRefresh = false;
             this.updateState({
