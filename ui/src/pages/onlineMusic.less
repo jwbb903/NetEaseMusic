@@ -263,8 +263,10 @@
        headroom: the clip box (`.pill-words`) is 20.6vh tall, the glyph is
        ~5vh, so 2.6vh of top padding puts the resting glyph 2.6vh below the
        top edge and a lifted one still 2.6vh inside it. User request: "move
-       the whole grid down a bit so the lift isn't hidden". */
-    padding-top: 3vh;
+       the whole grid down a bit so the lift isn't hidden". [2.1.16] User:
+       "the TEXT can still go lower" — 5.5vh rests the glyph ~15px from
+       the top of the 48px pill, leaving 9px of headroom for the 6px lift. */
+    padding-top: 5.5vh;
     /* [2.1.15] Centring is a `transform: translateX` — the same property
        the fullscreen page animates for the word lift and the one this runtime
        interpolates on the compositor. `margin-left` transitions relayout the

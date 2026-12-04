@@ -47,7 +47,7 @@ import {
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
 import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
-import { getLyricMotion } from '../utils/lyricConfig';
+import { getLyricMotion, getLyricMode, getAlignLeft } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -224,6 +224,9 @@ export default defineComponent({
          *  page (3 = lite, 12 = fine/smooth). The line box carries 6px of
          *  headroom (`.lyric-word` line-height) so the lift never clips. */
         pillLiftSteps: 12,
+        pillSettingMode: 'word' as string,
+        pillAlignLeft: false,
+        pillMotion: 'smooth' as string,
         pillTick: 0,
         /** Wall-clock anchor for the pill clock — identical to the fullscreen
          *  page's lyricSyncPosition/lyricSyncStamp, so both pages show the same
@@ -455,20 +458,53 @@ export default defineComponent({
             resets the scroll to the line start. */
         startPillTick() {
             if (this.pillTick) return;
-            // Follow the lyric-motion setting every time the tick starts (the
-            // user may have changed it on the settings page since last play).
-            const motion = getLyricMotion();
-            this.pillLiftSteps = motion === 'lite' ? 3 : WORD_LIFT_STEPS_FINE;
             this.pillSyncPosition = -1;
+            this.pillLineKey = -1;
             this.tickPill();
-            // [2.1.15] Same cadence as the fullscreen page (LYRIC_TICK_MS): the
-            // user asked for its smoothness and to skip the checks. The old
-            // 200 ms tick made the opacity sweep visibly steppy.
-            this.pillTick = setInterval(() => this.tickPill(), 80) as unknown as number;
+            // [2.1.16] Period follows the motion setting exactly like the
+            // fullscreen page's lyricTickPeriod(): lite 120 / smooth 50 / fine 33.
+            // The period is re-evaluated on every tick (see tickPill), so a
+            // settings change applies without restarting playback.
+            // [2.1.16] Self-scheduling (setTimeout, not setInterval) so a
+            // motion change on the settings page applies on the NEXT tick.
+            this.pillTick = setTimeout(() => this.pillTickLoop(), this.pillTickPeriod()) as unknown as number;
+        },
+        pillTickLoop() {
+            if (!this.pillTick) return;
+            this.tickPill();
+            if (!this.pillTick) return; // tickPill may have stopped it
+            this.pillTick = setTimeout(() => this.pillTickLoop(), this.pillTickPeriod()) as unknown as number;
+        },
+        /** [2.1.16] Lyric settings for the pill, re-read from the shared
+         *  `lyricConfig` module every tick (four getter calls — the settings
+         *  page writes through `saveXxx`, which updates the module variables,
+         *  so no event is needed). Mirrors fullscreenPlayer.refreshLyricSettings. */
+        syncPillSettings(): { mode: string; alignLeft: boolean; motion: string } {
+            const mode = getLyricMode();
+            const alignLeft = getAlignLeft();
+            const motion = getLyricMotion();
+            const liftSteps = motion === 'lite' ? 3 : (motion === 'fine' ? WORD_LIFT_STEPS_FINE : 6);
+            if (liftSteps !== this.pillLiftSteps) this.pillLiftSteps = liftSteps;
+            if (mode !== this.pillSettingMode || alignLeft !== this.pillAlignLeft || motion !== this.pillMotion) {
+                // Mode or alignment change needs the row re-laid out: force a
+                // rebuild of the current line.
+                this.pillSettingMode = mode;
+                this.pillAlignLeft = alignLeft;
+                this.pillMotion = motion;
+                this.pillLineKey = -1;
+                this.pillWordIndex = -1;
+            }
+            return { mode, alignLeft, motion };
+        },
+        pillTickPeriod(): number {
+            const motion = getLyricMotion();
+            if (motion === 'lite') return 120;
+            if (motion === 'fine') return 33;
+            return 50;
         },
         stopPillTick() {
             if (!this.pillTick) return;
-            clearInterval(this.pillTick);
+            clearTimeout(this.pillTick);
             this.pillTick = 0;
             this.pillWords = [];
             this.pillText = '';
@@ -509,13 +545,20 @@ export default defineComponent({
                 return;
             }
             const pos = this.pillClock();
+            // Settings first: a mode/align change resets pillLineKey so the
+            // branch below re-lays the line under the new rules.
+            const settings = this.syncPillSettings();
             // `pillKaraokeTime` returns the raw position quantised; the offset
             // is applied once inside `getWordClass` / `currentWordIndex`.
             const t = pillKaraokeTime(pos);
             if (t !== this.pillTime) {
                 this.pillTime = t;
             }
-            if (Array.isArray(line.wordTimings) && line.wordTimings.length) {
+            // [2.1.16] 逐行 mode: the pill shows the whole line as text, exactly
+            // like the fullscreen page's 'line' branch — no word split, no
+            // follow-scroll.
+            const wordMode = settings.mode === 'word';
+            if (wordMode && Array.isArray(line.wordTimings) && line.wordTimings.length) {
                 if (this.pillMode !== 'words' || line.time !== this.pillLineKey) {
                     this.pillMode = 'words';
                     this.pillLineKey = line.time;
@@ -527,14 +570,11 @@ export default defineComponent({
                 const idx = currentWordIndex(line.wordTimings, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
-                    // [2.1.13] Follow ONLY when the sung word changes. Doing it
-                    // every tick scheduled a $nextTick + an offsetLeft read
-                    // (a forced synchronous layout on this runtime) 8×/s, which
-                    // was the stutter: the karaoke itself is cheap, the
-                    // measurement was not. The word's centre does not move
-                    // while it is being sung, so there is nothing to follow
-                    // between word changes anyway.
-                    this.followPillWord(idx);
+                    // [2.1.16] Centre-follow only in centred mode. The fullscreen
+                    // page offers 居中/左对齐; with 左对齐 the line starts at the
+                    // left edge and stays put, so the pill does the same.
+                    if (!settings.alignLeft) this.followPillWord(idx);
+                    else if (this.pillShift !== 0) this.pillShift = 0;
                 }
             } else {
                 // Line-level lyric (no word timings): show the line text.
@@ -1120,7 +1160,21 @@ export default defineComponent({
             // page WITHOUT playing, 'play' starts the radio. The old code
             // always opened the page and played — "FM ignores the setting".
             const play = getSongTapAction() === 'play';
-            void this.openSongPage(song, play ? this.fmSongs : false, play ? extender : null);
+            // [2.1.16] 'play' means PLAY, not "open the page and start it": the
+            // page must stay where it is, exactly like cardTap → playFromCard.
+            // The 2.1.6 change still routed through openSongPage (which navigates
+            // to the detail page) — the "still doesn't follow the setting"
+            // report. Only 'detail' opens the page (without playing).
+            if (play) {
+                const tracks = this.fmSongs.map(toPlayableTrack);
+                const index = this.fmSongs.findIndex((s) => s.mid === song.mid);
+                musicPlayer.setPlaylist(tracks, `netease:${song.mid}`);
+                // setPlaylist() clears the extender, so install it after.
+                musicPlayer.setQueueExtender(extender);
+                void musicPlayer.play(tracks[index], { playlistIndex: index });
+                return;
+            }
+            void this.openSongPage(song, false);
         },
         /** Horizontal rail: fetch another FM batch when the tail is reached. */
         async loadMoreFm() {
