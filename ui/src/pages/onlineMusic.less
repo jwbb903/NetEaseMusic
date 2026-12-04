@@ -249,12 +249,19 @@
     align-items: center;
 }
 
+/* [2.1.6] Same rules as fullscreenPlayer.less `.lyric-word*`: colour only,
+   opacity/lift come from the inline style (getWordStyle). The 150 ms
+   transition is what makes grey → white a sweep instead of a pop. */
 .lyric-word {
     margin: 0;
     padding: 0;
     color: #ffffff;
     font-size: @font-sm;
     flex-shrink: 0;
+    margin-right: 0.6vh;
+    transition-property: opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
 }
 
 .lyric-word-complete {

@@ -46,7 +46,8 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, currentWordIndex, pillKaraokeTime } from '../utils/lyricAnim';
+import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime } from '../utils/lyricAnim';
+import { getLyricMotion } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
@@ -214,7 +215,22 @@ export default defineComponent({
         pillTime: 0,
         pillLineKey: -1,
         pillWordIndex: -1,
+        /** [2.1.6] 'words' (word-timed line), 'text' (plain line) or 'label'
+         *  (no lyric / intro). The template picks the branch from this ONE flag
+         *  so it never flickers between the song name and the lyric: the label
+         *  branch is only entered when the track has no usable lyric at all. */
+        pillMode: 'label' as 'words' | 'text' | 'label',
+        /** [2.1.6] Word-lift steps from the lyric-motion setting, same as the
+         *  fullscreen page (0 = colour-only, 3 = lite, 12 = fine). */
+        pillLiftSteps: 12,
         pillTick: 0,
+        /** Wall-clock anchor for the pill clock — identical to the fullscreen
+         *  page's lyricSyncPosition/lyricSyncStamp, so both pages show the same
+         *  word at the same instant. `musicPlayer.getPosition()` on its own
+         *  could jump backwards/forwards by up to one engine tick and read as
+         *  "the lyrics got faster". */
+        pillSyncPosition: -1,
+        pillSyncStamp: 0,
             panelFadeCancel: null as null | (() => void),
             /** Opacity of the play button, pulsed while audio runs. */
             fabPulse: 1,
@@ -380,7 +396,10 @@ export default defineComponent({
                     // lyric tick; the pill now runs the same kind of tick (see
                     // startPillTick/tickPill, started/stopped by apply()).
                     // Only the cheap things stay here: label, mid, queue length.
-                    this.pillText = '';
+                    // [2.1.6] Re-anchor the pill clock on every real event. It
+                    // used to blank `pillText` here, which dropped the pill to
+                    // the song-label branch for a frame at 1 Hz (flicker).
+                    this.pillResync();
             };
             this.playerPulseHandler = handler;
             this.currentMid = String((musicPlayer.getState().currentTrack || {}).sourceId || '');
@@ -393,6 +412,36 @@ export default defineComponent({
         pillWordClass(w: any) {
             return getWordClass(w, this.pillTime);
         },
+        /** [2.1.6] Per-word opacity/lift — the fullscreen page's grey→white
+         *  sweep (0.45 → 0.92 over the word's span), quantised to the setting. */
+        pillWordStyle(w: any) {
+            return getWordStyle(w, this.pillTime, this.pillLiftSteps);
+        },
+        /** The pill's clock. While playing it extrapolates from the last real
+         *  position by wall time (so it advances smoothly between engine
+         *  reports); when paused or seeking it snaps to the engine's position. */
+        pillClock(): number {
+            const state = musicPlayer.getState();
+            const pos = musicPlayer.getPosition();
+ if (!(state && state.isPlaying)) {
+                this.pillSyncPosition = pos;
+                this.pillSyncStamp = Date.now();
+                return pos;
+            }
+            // The engine pushes ~1 Hz stateChanged events; re-anchor on them via
+            // the `stateChanged` handler (pillSyncPosition = -1 marks "stale").
+            if (this.pillSyncPosition < 0 || pos < this.pillSyncPosition - 0.5) {
+                this.pillSyncPosition = pos;
+                this.pillSyncStamp = Date.now();
+                return pos;
+            }
+            return this.pillSyncPosition + (Date.now() - this.pillSyncStamp) / 1000;
+        },
+        /** Re-anchor on every real player event (called from the stateChanged
+         *  handler). A seek backwards or a new track resets the clock. */
+        pillResync() {
+            this.pillSyncPosition = -1;
+        },
         /** [FIX 2.0.7] Pill karaoke clock — 120 ms, reads the player state
             directly instead of waiting for the ~1 Hz stateChanged. Same design
             as the fullscreen page's startLyricTick. Only touches what the pill
@@ -400,8 +449,13 @@ export default defineComponent({
             resets the scroll to the line start. */
         startPillTick() {
             if (this.pillTick) return;
+            // Follow the lyric-motion setting every time the tick starts (the
+            // user may have changed it on the settings page since last play).
+            const motion = getLyricMotion();
+            this.pillLiftSteps = motion === 'lite' ? 3 : 12;
+            this.pillSyncPosition = -1;
             this.tickPill();
-            this.pillTick = setInterval(() => this.tickPill(), 120) as unknown as number;
+            this.pillTick = setInterval(() => this.tickPill(), motion === 'lite' ? 200 : 120) as unknown as number;
         },
         stopPillTick() {
             if (!this.pillTick) return;
@@ -411,6 +465,7 @@ export default defineComponent({
             this.pillText = '';
             this.pillLineKey = -1;
             this.pillWordIndex = -1;
+            this.pillMode = 'label';
         },
         tickPill() {
             const state = musicPlayer.getState();
@@ -420,14 +475,30 @@ export default defineComponent({
             }
             const lines = Array.isArray(state.lyricLines) ? state.lyricLines : [];
             const line = lines[state.currentLyricIndex || 0];
+            // [2.1.6] Switch branch only on a REAL change. The old code cleared
+            // pillText on every ~1 Hz stateChanged and re-set it on the next
+            // tick, which dropped the template to the `nowPlayingLabel` branch
+            // for one frame — the "flickers between lyric and song name"
+            // report.
             if (!line) {
-                if (this.pillWords.length || this.pillText) {
+                // No line for the current index: if the track HAS lyrics this is
+                // the intro gap — keep showing the label (like the fullscreen
+                // page keeps the first line greyed).
+                if (lines.length === 0) {
+                    if (this.pillMode !== 'label') {
+                        this.pillMode = 'label';
+                        this.pillWords = [];
+                        this.pillText = '';
+                    }
+                } else if (this.pillMode !== 'label') {
+                    this.pillMode = 'label';
                     this.pillWords = [];
                     this.pillText = '';
+                    this.pillLineKey = -1;
                 }
                 return;
             }
-            const pos = musicPlayer.getPosition();
+            const pos = this.pillClock();
             // `pillKaraokeTime` returns the raw position quantised; the offset
             // is applied once inside `getWordClass` / `currentWordIndex`.
             const t = pillKaraokeTime(pos);
@@ -435,7 +506,8 @@ export default defineComponent({
                 this.pillTime = t;
             }
             if (Array.isArray(line.wordTimings) && line.wordTimings.length) {
-                if (line.time !== this.pillLineKey) {
+                if (this.pillMode !== 'words' || line.time !== this.pillLineKey) {
+                    this.pillMode = 'words';
                     this.pillLineKey = line.time;
                     this.pillWords = line.wordTimings;
                     this.pillText = '';
@@ -451,18 +523,23 @@ export default defineComponent({
                 }
             } else {
                 // Line-level lyric (no word timings): show the line text.
+                if (this.pillMode !== 'text') {
+                    this.pillMode = 'text';
+                    this.pillWords = [];
+                    this.pillLineKey = -1;
+                }
                 const txt = String(line.text || '');
                 if (txt !== this.pillText) {
                     this.pillText = txt;
-                    this.pillWords = [];
                 }
             }
         },
-        /** [FIX 2.0.6] Keep the sung word visible inside the fixed-width pill:
-         * scroll the horizontal word scroller to the word's node. Negative
-         * offset shows a little of the preceding context instead of pinning the
-         * active word against the left edge. Cosmetic — failures are swallowed.
-         */
+        /** [2.1.6] Keep the sung word visible inside the fixed-width pill.
+         *  Scrolls at most ONCE per word (the old code re-scrolled on every
+         *  tick while a word was active — the "scrolls again and again / janky"
+         *  report), targets 1/3 of the pill width so there is lookahead on the
+         *  right, and returns to the line start when a new line begins.
+         *  Cosmetic — failures are swallowed. */
         followPillWord(idx: number) {
             try {
                 const go = () => {
@@ -471,9 +548,17 @@ export default defineComponent({
                     if (!el) return;
                     const page: any = (this as any).$page || ((this as any).$root && (this as any).$root.$page);
                     const dom = page && page.$dom;
-                    if (dom && typeof dom.scrollToElement === 'function') {
-                        dom.scrollToElement(el, { offset: -50 });
+                    if (!dom || typeof dom.scrollToElement !== 'function') return;
+                    if (idx === 0) {
+                        (this as any)._pillLastScrollWord = 0;
+                        dom.scrollToElement(el, { offset: 0 });
+                        return;
                     }
+                    if ((this as any)._pillLastScrollWord === idx) return;
+                    (this as any)._pillLastScrollWord = idx;
+                    // ~1/3 of the 960px design width, as a negative offset so the
+                    // word lands a third of the way in, not against the left edge.
+                    dom.scrollToElement(el, { offset: -320 });
                 };
                 // The refs for a freshly swapped line only exist after the
                 // re-render lands.
@@ -967,7 +1052,12 @@ export default defineComponent({
                 }
                 return more.map(toPlayableTrack);
             };
-            void this.openSongPage(song, this.fmSongs, extender);
+            // [FIX 2.1.6] Honour the 「点击歌曲」 setting like every other row
+            // (cardTap / album / artist / search / recent): 'detail' opens the
+            // page WITHOUT playing, 'play' starts the radio. The old code
+            // always opened the page and played — "FM ignores the setting".
+            const play = getSongTapAction() === 'play';
+            void this.openSongPage(song, play ? this.fmSongs : false, play ? extender : null);
         },
         /** Horizontal rail: fetch another FM batch when the tail is reached. */
         async loadMoreFm() {
@@ -1293,19 +1383,26 @@ export default defineComponent({
             void musicPlayer.play(tracks[index], { playlistIndex: index });
         },
         async openSongPage(song: Song, queue?: Song[] | boolean, extender?: (() => Promise<any[]>) | null) {
-            const startPlaying = typeof queue === 'boolean' ? queue : false;
+            // `queue` doubles as the intent flag: a boolean says play-or-look,
+            // an explicit Song[] (playAllRecommended / openFmSong) means play.
+            const startPlaying = typeof queue === 'boolean' ? queue : !!queue;
             if (typeof queue === 'boolean') queue = undefined;
+            // [FIX 2.1.6] A long-press (startPlaying === false) is a LOOK, not
+            // a play: it must not touch the live queue. Replacing the queue on
+            // the way to the detail page made the queue panel / next-track
+            // logic silently switch to the held song's feed. Only a
+            // tap-to-play entry installs the queue (and its extender).
+            const source = queue || this.queueForCurrentFeed();
+            if (startPlaying && source.length > 0) {
             // [FIXED] The queue used to be hard-wired to `recommendSongs`, so a
             // private-FM row queued the daily-recommend list instead of the FM
             // list — playback stopped after one track and the queue panel showed
             // the wrong songs. The feed the row came from now supplies the queue.
-            const source = queue || this.queueForCurrentFeed();
-            if (source.length > 0) {
                 musicPlayer.setPlaylist(source.map(toPlayableTrack), `netease:${song.mid}`);
+                // Must come after setPlaylist(): that call deliberately clears any
+                // previous extender, so installing it earlier would be a no-op.
+                musicPlayer.setQueueExtender(extender || null);
             }
-            // Must come after setPlaylist(): that call deliberately clears any
-            // previous extender, so installing it earlier would be a no-op.
-            musicPlayer.setQueueExtender(extender || null);
             const detailPayload = {
                 id: song.mid,
                 name: song.name,

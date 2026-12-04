@@ -147,7 +147,16 @@ export default defineComponent({
         // [RECOVERED] refreshFromNavigation - called on mount
         async refreshFromNavigation(force?: boolean) {
             if (force) {
-                const options = (this.$page.options || {}) as any;
+                // [FIX 2.1.6] Prefer the pending store over `$page.options`.
+                // Falcon reuses the page instance on `navTo` and does NOT
+                // reliably refresh `$page.options`, so after a tap-to-play
+                // entry (autoPlay: true) a later long-press entry (autoPlay:
+                // false) that re-mounts the page still saw the stale `true` and
+                // started playing the song the user only wanted to LOOK at —
+                // the "long-pressing a song starts it" report. The store is
+                // deposited right before every navTo (see songDetailNav.ts).
+                const pending = takePendingSongDetail();
+                const options = (pending || this.$page.options || {}) as any;
                 await this.loadRequestedSong(options);
                 /* Fast path from a list: `navTo('neteaseSongDetail', {mid,
                  * autoPlay: true})` starts playback without the extra tap on

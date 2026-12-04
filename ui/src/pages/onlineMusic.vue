@@ -45,25 +45,21 @@
                  reached from here: shows the current song while one plays. -->
             <div class="now-pill" v-if="nowPlayingLabel && activeTab !== 'search'" @click="openFullscreenPlayer" :style="{ opacity: fabPulse }">
                 <image class="now-pill-icon" :src="require('../images/icons/play.png')" resize="contain" />
-                <!-- [2.0.1] karaoke pill: word-by-word lyric of the ACTIVE line,
-                     driven by the same shared animation as the fullscreen page
-                     (utils/lyricAnim.ts). Falls back to the song label when the
-                     track has no lyrics or nothing is parsed yet. -->
-                <scroller v-if="pillWords.length" class="pill-words" scroll-direction="horizontal" :show-scrollbar="false">
+                <!-- [2.1.6] The whole pill is the tap target (not just the icon).
+                     The branch is chosen by ONE flag `pillMode` so it never flips
+                     between the lyric and the song name mid-line (the old
+                     `v-if="pillWords.length"` / `v-else-if="pillText"` pair
+                     flickered whenever the state handler blanked pillText). -->
+                <!-- Word-timed line: fullscreen-page karaoke — each word carries
+                     the same class (grey → white sweep) and the same per-word
+                     opacity/lift style as fullscreenPlayer.vue, via the shared
+                     utils/lyricAnim.ts maths and the lyric-motion setting. -->
+                <scroller v-if="pillMode === 'words'" class="pill-words" scroll-direction="horizontal" :show-scrollbar="false">
                     <div class="pill-words-row">
-                        <!-- [FIX 2.0.6] 横向跟随滚动: each word is a ref'd node
-                             inside a horizontal scroller; when the sung word
-                             advances, followPillWord() scroll-jumps so the active
-                             word stays on screen (the old static row just clipped
-                             everything past the first few words). The lift/inline
-                             style is GONE: it pushed glyphs out of the pill (the
-                             pill sits at the top edge, anything moving up leaves
-                             the screen) and forced a full re-render 10x/s (jank).
-                             Only the class changes now — colour-only karaoke. -->
-                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)">{{ w.text }}</text>
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
                 </scroller>
-                <text v-else-if="pillText" class="now-pill-text">{{ pillText }}</text>
+                <text v-else-if="pillMode === 'text'" class="now-pill-text">{{ pillText }}</text>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
             <image v-if="activeTab === 'search'" class="feed-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />

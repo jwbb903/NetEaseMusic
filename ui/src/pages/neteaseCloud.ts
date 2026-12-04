@@ -10,7 +10,8 @@ import {
     formatFileSize
 } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
-import { musicDownloader, storage } from '../utils/musicService';
+import { musicDownloader, storage, getSongTapAction } from '../utils/musicService';
+import { openDetailForSong } from '../utils/songTap';
 import { getNeteaseSession } from '../utils/musicApi';
 import { pageBodyHeight } from '../utils/viewport';
 
@@ -115,6 +116,12 @@ export default defineComponent({
         async playSong(item: CloudSong, index: number) {
             if (this.deleteMode) {
                 this.pendingDelete = item;
+                return;
+            }
+            // [FIX 2.1.6] Honour the 「点击歌曲」 setting (every other list does):
+            // 'detail' opens the song page without starting playback.
+            if (getSongTapAction() === 'detail') {
+                openDetailForSong(item.song, { contextType: 'cloud' } as any);
                 return;
             }
             try {
