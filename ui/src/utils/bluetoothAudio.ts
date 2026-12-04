@@ -193,17 +193,16 @@ export function isBluetoothDeviceName(name: string): boolean {
 }
 
 export async function applyAudioDevice(deviceName: string): Promise<boolean> {
+    // [2.1.0 REWRITE] Output routing is the system's job now (PenMusic model,
+    // ENGINE_CAPABILITIES.route === 'none'): playback runs on the platform's
+    // own soundPlayer, so a plugged-in headset or a paired Bluetooth sink is
+    // routed by the firmware exactly like the pen's built-in music app. There
+    // is no pipeline of ours to switch. The preference is still persisted so
+    // the (dormant) prompt page can show the remembered choice.
     const device = deviceName || 'default';
     try {
-        // [RECOVERED] The bytecode dynamically loads musicPlayer so that the
-        // active pipeline is switched before persisting the preference.
-        const { musicPlayer } = await import('./musicPlayer');
-        const changed = await musicPlayer.switchAudioDevice(device);
-        if (changed) {
-            await storage.set(AUDIO_OUTPUT_DEVICE_KEY, device);
-            return true;
-        }
-        return false;
+        await storage.set(AUDIO_OUTPUT_DEVICE_KEY, device);
+        return true;
     } catch (e) {
         console.log('[bluetoothAudio] apply error:', e);
         return false;

@@ -152,93 +152,35 @@
             <div class="section-card section-toggle" @click="toggleSection('audio')">
                 <div class="section-head">
                     <text class="section-title">音频输出</text>
-                    <text class="section-sub">扬声器/有线/蓝牙切换与蓝牙策略</text>
+                    <text class="section-sub">输出由系统自动路由（扬声器/有线/蓝牙）</text>
                 </div>
                 <text class="setting-value">{{ isSectionExpanded('audio') ? '收起' : '展开' }}</text>
             </div>
             <div class="section-card" v-if="isSectionExpanded('audio')">
-                <div class="setting-row" @click="toggleReleaseAudio">
+                <!-- [2.1.0 REWRITE] The whole "pick a sink / pin a route" family
+                     of settings is gone with the native bridge. Playback goes
+                     through the platform's own soundPlayer, so the system routes
+                     speaker / 3.5mm / Bluetooth exactly as it does for the pen's
+                     built-in music app. What is left is the one recovery tool
+                     that still means something: handing the speaker back to the
+                     system player if something ever holds it. -->
+                <div class="setting-row">
                     <div class="setting-left">
-                        <text class="setting-label">播放前释放音频</text>
-                        <text class="setting-hint">每次播放前先关闭上一次的音频通道；某一时刻突然没声音时打开它</text>
+                        <text class="setting-label">输出设备</text>
+                        <text class="setting-hint">跟随系统。插上耳机或连接蓝牙后由系统自动切换，无需在此设置</text>
                     </div>
-                    <text v-if="releaseAudioBeforePlay" class="setting-check">已开启</text>
-                    <text v-else class="setting-value">已关闭</text>
                 </div>
-                <div class="setting-row" @click="resetAudioDevice">
+                <div class="setting-row" @click="releaseNow">
                     <div class="setting-left">
-                        <text class="setting-label">默认输出</text>
-                        <text class="setting-hint">使用系统默认音频设备</text>
+                        <text class="setting-label">把声音交还给系统播放器</text>
+                        <text class="setting-hint">如果桌面的系统音乐播放器没声音，点这里释放</text>
                     </div>
-                    <text v-if="currentAudioDevice === 'default'" class="setting-check">当前</text>
+                    <text class="setting-value">{{ releaseStatus }}</text>
                 </div>
-                <!-- Wired route. This is the mixer's `Playback Path` (SPK/HP), which
-                     is a different axis from the sink list below: a pinned route
-                     survives the platform parking it on OFF, and is what makes a
-                     3.5mm headset usable when the device will not route to it by
-                     itself. -->
-                <div class="setting-row" @click="setWiredMode('auto')">
-                    <div class="setting-left">
-                        <text class="setting-label">有线/扬声器：自动</text>
-                        <text class="setting-hint">跟随系统选择，只修复无声的通道</text>
-                    </div>
-                    <text v-if="wiredMode === 'auto'" class="setting-check">已选</text>
-                </div>
-                <div class="setting-row" @click="setWiredMode('speaker')">
-                    <div class="setting-left">
-                        <text class="setting-label">有线/扬声器：扬声器</text>
-                        <text class="setting-hint">始终从机身扬声器出声</text>
-                    </div>
-                    <text v-if="wiredMode === 'speaker'" class="setting-check">已选</text>
-                </div>
-                <div class="setting-row" @click="setWiredMode('wired')">
-                    <div class="setting-left">
-                        <text class="setting-label">有线/扬声器：有线耳机</text>
-                        <text class="setting-hint">插入 3.5mm 耳机时选择此项</text>
-                    </div>
-                    <text v-if="wiredMode === 'wired'" class="setting-check">已选</text>
-                </div>
-                <div class="setting-row" @click="setBluetoothPolicy('ask')">
-                    <div class="setting-left">
-                        <text class="setting-label">连接蓝牙时询问</text>
-                        <text class="setting-hint">检测到蓝牙耳机后弹窗选择</text>
-                    </div>
-                    <text v-if="bluetoothAudioPolicy === 'ask'" class="setting-check">已选</text>
-                </div>
-                <div class="setting-row" @click="setBluetoothPolicy('always')">
-                    <div class="setting-left">
-                        <text class="setting-label">默认切到蓝牙</text>
-                        <text class="setting-hint">以后检测到蓝牙耳机会自动切换</text>
-                    </div>
-                    <text v-if="bluetoothAudioPolicy === 'always'" class="setting-check">已选</text>
-                </div>
-                <div class="setting-row" @click="setBluetoothPolicy('never')">
-                    <div class="setting-left">
-                        <text class="setting-label">默认不用蓝牙</text>
-                        <text class="setting-hint">以后检测到蓝牙耳机也保持默认输出</text>
-                    </div>
-                    <text v-if="bluetoothAudioPolicy === 'never'" class="setting-check">已选</text>
-                </div>
-                <div v-for="dev in audioDevices" :key="dev.name" class="setting-row" @click="selectAudioDevice(dev)">
-                    <div class="setting-left">
-                        <text class="setting-label">{{ (dev.isBluetooth ? '蓝牙: ' : '') + (dev.description || dev.name) }}</text>
-                        <text class="setting-hint">{{ dev.name }}</text>
-                    </div>
-                    <text v-if="currentAudioDevice === dev.name" class="setting-check">当前</text>
-                </div>
-                <div v-if="audioDevices.length === 0" class="setting-row">
-                    <text class="setting-hint">未检测到额外音频设备（仅 ALSA 设备会列出）</text>
-                </div>
-                <!-- Wired headsets: when one is plugged in it appears above as
-                     the `HP` route. Bluetooth buttons are a different story:
-                     the pen's bluealsa runs with `--profile=a2dp-source` only and
-                     exposes no AVRCP input device, so a headset's play/pause
-                     key has no path to any miniapp. Say that here rather than
-                     ship a toggle that silently does nothing. -->
                 <div class="setting-row">
                     <div class="setting-left">
                         <text class="setting-label">蓝牙耳机按键</text>
-                        <text class="setting-hint">当前固件未开放耳机按键事件，暂不支持单点暂停</text>
+                        <text class="setting-hint">已连接的蓝牙耳机可按播放/暂停键控制</text>
                     </div>
                 </div>
             </div>

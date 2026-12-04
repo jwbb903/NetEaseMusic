@@ -3,11 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.0.11';
+export const CURRENT_VERSION = '2.1.0';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
+    '2.1.0: 播放引擎整体重做——移植 PenMusic/BetterPenNcm 的播放机制，只使用系统播放器，不再自建音频通道。彻底解决：暂停后系统播放器被占用、切换设备无声、播放状态与实际不一致、卡顿/假播放等顽疾。输出设备（扬声器/有线/蓝牙）改为由系统自动路由，设置页里相关选项随之移除；搜索页黑边根因修复（嵌套滚动区高度派生，不再写死数值，各机型自适应）。',
     '2.0.11: 搜索页高度按真机截屏实测值固定（之前 scroller 塌成 0）。',
     '2.0.10: 修复歌单页封面被压扁、卡片重叠的问题。',
     '2.0.9: 搜索页改为与首页列表相同的布局结构，结果区域填满到底部；回退 2.0.8 的播放切换与退出改动，播放行为回到 2.0.7。',

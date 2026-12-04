@@ -652,21 +652,23 @@
 }
 
 /* ---------------------------------------------------------------- search */
-/* [FIX 2.0.10 黑边 — MEASURED, not guessed] Screenshot of the 2.0.9 build
-   decoded row by row on the 960x266 framebuffer. 1vh = 2.66 px, so vh
-   values come straight off the pixel rows (no design-canvas conversion):
-     pixel y=0..76   feed-bar (title row + padding)     = 28.6vh
-     pixel y=76..180 srcbar (22.6vh + 1.6vh margin)    = 39.1vh
-     pixel y=180..266 the band                         = 32.3vh
-   Every previous attempt gave the scroller a vh value while its parent
-   (.search-panel) had none, so Yoga had no definite parent height to
-   resolve `flex: 1` against and the scroller collapsed to content height
-   (3px of chips + a black desert). Both layers get an explicit height now:
-   the wrapper is the band under the feed-bar, the scroller is the band
-   under the srcbar. No flex derivation left in the chain. */
+/* [FIX 2.1.0 黑边 — root cause, device-independent] Why every vh guess so
+   far failed: `.row-scroller` and `.mine-scroll` fill the band because they
+   are DIRECT children of `.main-col` (a flex column with a definite height),
+   so their `flex: 1` resolves. `.search-list` sits one level deeper, inside
+   `.search-panel`, and that wrapper had NO definite height of its own — so
+   Yoga could not resolve the scroller's `flex: 1` and fell back to content
+   height (a few chips, then black). Two lines fix it without knowing how tall
+   the feed-bar is: the wrapper itself becomes `flex: 1` (its height is then
+   DERIVED as the remaining band, same as the sibling scrollers) and
+   `min-height: 0` lets the flex item shrink below its content so the nested
+   `flex: 1` has a definite parent height to resolve against. No vh, no
+   absolute positioning, no per-model values: the layout is relative on every
+   screen. */
 .search-panel {
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    height: 71.4vh;
     display: flex;
     flex-direction: column;
 }
@@ -737,9 +739,11 @@
 }
 
 .search-list {
-    /* See the measurement block above `.search-panel`: 71.4vh - 39.1vh srcbar
-       = 32.3vh of band. Explicit, same as the wrapper. */
-    height: 32.3vh;
+    /* Fills the band under the srcbar: the wrapper's height is derived
+       (see `.search-panel`), so plain `flex: 1` is enough — same grammar as
+       `.row-scroller` / `.mine-scroll`. */
+    flex: 1;
+    min-height: 0;
     width: 100%;
     background-color: @bg;
     padding-left: 1.6vw;

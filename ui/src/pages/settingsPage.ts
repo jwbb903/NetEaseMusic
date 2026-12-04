@@ -74,11 +74,7 @@ import {
 } from '../utils/musicApi';
 import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong, getSongTapAction, setSongTapAction } from '../utils/musicService';
 import { storage } from '../utils/musicService';
-import { loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled } from '../utils/musicPlayer';
-import {
-    loadReleaseAudioSetting,
-    setReleaseAudioBeforePlay
-} from '../utils/musicPlayer';
+import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice } from '../utils/musicPlayer';
 import {
     getShowTranslation,
     getAlignLeft,
@@ -94,8 +90,6 @@ import {
 } from '../utils/lyricConfig';
 import { getGlobalModule } from '../utils/keyboard';
 import { Shell } from 'sixi';
-import { applyAudioDevice, getBluetoothAudioPolicy, getCurrentAudioDevice, listAudioDevices, setBluetoothAudioPolicy, BluetoothAudioPolicy } from '../utils/bluetoothAudio';
-import { musicPlayer, WiredOutputMode, getWiredOutputMode } from '../utils/musicPlayer';
 import { CURRENT_VERSION } from './update/update';
 // [INFERRED] the bytecode registers these three modules with no import binding,
 // i.e. they are side-effect imports in the original source.
@@ -115,15 +109,11 @@ export default defineComponent({
             neteaseCookie: '', // [RECOVERED] exact (new)
             neteaseAccount: '未登录', // [RECOVERED] exact (new)
             backgroundPlayback: true, // [RECOVERED] exact (new)
-            releaseAudioBeforePlay: true, // [NetEaseMusic] 播放前释放音频
+            releaseStatus: '', // [2.1.0] result of the "hand the speaker back" tool
             lyricMode: 'line' as LyricMode, // [RECOVERED] exact (new)
             lyricMotion: 'smooth' as LyricMotion,
             lyricAlignLeft: false, // [RECOVERED] exact (new)
             lyricTranslation: true, // [RECOVERED] exact (new)
-            audioDevices: [] as { name: string; description: string; isBluetooth: boolean; mac?: string }[],
-            currentAudioDevice: 'default',
-            bluetoothAudioPolicy: 'ask' as BluetoothAudioPolicy,
-            wiredMode: getWiredOutputMode() as WiredOutputMode,
             expandedSection: 'music',
             settingsField: '',
             neteaseQualityOptions: NETEASE_QUALITY_OPTIONS,
@@ -137,13 +127,11 @@ export default defineComponent({
     async mounted() {
         await this.loadPlaybackQuality();
         this.backgroundPlayback = await loadBackgroundPlaybackSetting(); // [RECOVERED] exact
-        this.releaseAudioBeforePlay = await loadReleaseAudioSetting(); // [NetEaseMusic]
         await loadLyricConfig(); // [RECOVERED] exact
         this.lyricMode = getLyricMode(); // [RECOVERED] exact
         this.lyricAlignLeft = getAlignLeft(); // [RECOVERED] exact
         this.lyricTranslation = getShowTranslation(); // [RECOVERED] exact
         this.lyricMotion = getLyricMotion();
-        await this.loadAudioDevices();
         this.onEditFinished();
     },
 
@@ -198,43 +186,20 @@ export default defineComponent({
         isSectionExpanded(section: string) {
             return this.expandedSection === section;
         },
-        async loadAudioDevices() {
+        /** [2.1.0] The one audio tool left: stop our engine and wait for the
+         *  kernel to report the speaker PCM closed, so the home-screen system
+         *  player can open it. Anything other than "closed"/"setup" is shown
+         *  as-is — it names the holder, which is the useful diagnostic. */
+        async releaseNow() {
+            this.releaseStatus = '释放中…';
             try {
-                this.audioDevices = await listAudioDevices();
-                this.currentAudioDevice = await getCurrentAudioDevice();
-                this.bluetoothAudioPolicy = await getBluetoothAudioPolicy();
+                const state = await releaseAudioDevice();
+                this.releaseStatus = state;
+                this.showStatus(`音频已释放：${state}`);
             } catch (e) {
-                console.log('[settingsPage] loadAudioDevices error:', e);
+                this.releaseStatus = '失败';
+                this.showStatus('释放失败');
             }
-        },
-        async selectAudioDevice(device: { name: string; description: string; isBluetooth: boolean; mac?: string }) {
-            try {
-                await applyAudioDevice(device.name);
-                this.currentAudioDevice = device.name;
-                this.showStatus(device.isBluetooth ? '已切换蓝牙音频输出' : '已切换: ' + (device.description || device.name));
-            } catch (e) {
-                console.log('[settingsPage] selectAudioDevice error:', e);
-                this.showStatus('切换音频失败');
-            }
-        },
-        async resetAudioDevice() {
-            try {
-                await applyAudioDevice('default');
-                this.currentAudioDevice = 'default';
-                this.showStatus('已恢复默认音频输出');
-            } catch (e) {
-                this.showStatus('恢复失败');
-            }
-        },
-        async setBluetoothPolicy(policy: BluetoothAudioPolicy) {
-            this.bluetoothAudioPolicy = policy;
-            await setBluetoothAudioPolicy(policy);
-            this.showStatus(policy === 'always' ? '已默认切换蓝牙' : policy === 'never' ? '已默认不用蓝牙' : '连接时会询问');
-        },
-        async setWiredMode(mode: WiredOutputMode) {
-            this.wiredMode = mode;
-            await musicPlayer.setWiredOutput(mode);
-            this.showStatus(mode === 'auto' ? '已恢复自动选择' : mode === 'speaker' ? '已固定为扬声器' : '已固定为有线耳机');
         },
         onEditFinished() {
             const gm = getGlobalModule();
@@ -357,14 +322,6 @@ export default defineComponent({
             this.backgroundPlayback = !this.backgroundPlayback;
             await setBackgroundPlaybackEnabled(this.backgroundPlayback);
             this.showStatus(this.backgroundPlayback ? '后台播放已开启' : '后台播放已关闭，离开应用即暂停');
-        },
-        /** [NetEaseMusic] 播放前释放音频开关。 */
-        async toggleReleaseAudio() {
-            this.releaseAudioBeforePlay = !this.releaseAudioBeforePlay;
-            await setReleaseAudioBeforePlay(this.releaseAudioBeforePlay);
-            this.showStatus(this.releaseAudioBeforePlay
-                ? '播放前会先释放音频通道'
-                : '播放前不再释放音频通道');
         },
         // [RECOVERED] exact (new in v1.6.56).
         async toggleLyricMode() {
