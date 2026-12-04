@@ -212,7 +212,7 @@
                     </div>
                     <div class="bottom-gap"></div>
                 </scroller>
-                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="searchMode === 'song'">
+                <scroller class="search-list" scroll-direction="vertical" @scroll="handleSearchScroll" @loadmore="onSearchLoadMore" v-if="activeTab === 'search' && searchMode === 'song'">
                     <!-- [UI] Hint and history come FIRST. They used to sit after the
                          result rows, i.e. past the fold on an empty search, so the
                          page opened on a blank sheet with no visible way forward. -->
@@ -278,7 +278,7 @@
             <!-- 我的 — a scrollable page. It used to be a fixed, non-scrolling
                  panel holding one identity card and one row, so it was cramped
                  by construction and could not grow. -->
-            <scroller class="mine-scroll" v-else scroll-direction="vertical">
+            <scroller class="mine-scroll" v-if="activeTab === 'mine'" scroll-direction="vertical">
                 <div class="mine-inner">
                     <div class="mine-hero">
                         <image class="mine-avatar" :src="avatarUrl || require('../images/icons/account_circle.png')" resize="cover" />
