@@ -7,36 +7,49 @@ on:
 
 jobs:
   build:
-    name: Build ${{ matrix.model }}
+    name: Build ${{ matrix.toolchain }}
     runs-on: ubuntu-latest
     # Release step needs write to create the v<version> tag + upload assets.
     permissions:
       contents: write
-    # Device matrix — toolchain↔chip mapping (per the framework author):
-    #   X 系列 (RK chip)   → aarch64--glibc (rk)
-    #   S6P / X5 (CVI chip) → armv7-eabihf--glibc--stable (cvi)
-    #   A6P (CVIA chip)     → armv7-eabihf--uclibc--bleeding-edge (cvia, uclibc = A 系列)
-    # p5 is also aarch64/RK (same toolchain as x7). Per-device versionInfo
-    # tarballs (libcurl/libsqlite3 for that device) come from the same releases.
+    # One build PER TOOLCHAIN (the five tarballs in penosext/Cloudpan
+    # releases/tag/toolchains). Same toolchain ⇒ same binary: the old
+    # per-model matrix built x7/p5 (and s6p/x5) twice with byte-identical
+    # output apart from a DEVICE_MODEL stamp nobody read.
+    # `version_url` = the device libcurl/libsqlite3 package the .so links
+    # against, picked by CPU ARCHITECTURE: aarch64 → X7 package, armv7 glibc
+    # → S6P package, armv7 uclibc → A6P package. All five toolchains of
+    # releases/tag/toolchains are built.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - model: x7
+          - toolchain: aarch64--glibc--stable-2018.11-1
+            arch: ELF 64-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
             version_url: https://github.com/penosext/Cloudpan/releases/download/PenX7/X7versionInfo.tar.gz
-          - model: p5
-            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/aarch64--glibc--stable-2018.11-1.tar.bz2
-            version_url: https://github.com/penosext/Cloudpan/releases/download/PenP5/versionInfo_p5.tar.gz
-          - model: x5
-            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
-            version_url: https://github.com/penosext/Cloudpan/releases/download/PenX5/X5versionInfo.tar.gz
-          - model: s6p
+            models: x7 p5
+          - toolchain: arm-unknown-linux-gnueabihf
+            arch: ELF 32-bit
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/arm-unknown-linux-gnueabihf.tar.xz
+            toolchain_ext: xz
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
+            models: (armv7 glibc, generic)
+          - toolchain: armv7-eabihf--glibc--stable-2018.11-1
+            arch: ELF 32-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
             version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
-          - model: a6p
+            models: s6p x5
+          - toolchain: armv7-eabihf--glibc--stable-2024.02-1
+            arch: ELF 32-bit
+            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2024.02-1.tar.bz2
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
+            models: (armv7 glibc, 2024.02)
+          - toolchain: armv7-eabihf--uclibc--bleeding-edge-2018.11-1
+            arch: ELF 32-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--uclibc--bleeding-edge-2018.11-1.tar.bz2
             version_url: https://github.com/penosext/Cloudpan/releases/download/PenA6Pro/A6PversionInfo.tar.gz
+            models: a6p
     defaults:
       run:
         shell: bash
@@ -127,12 +140,13 @@ jobs:
             throw lastError;
           }
           (async () => {
-            await downloadWithRetry(process.env.TOOLCHAIN_URL, 'toolchain.tar.bz2');
+            await downloadWithRetry(process.env.TOOLCHAIN_URL, process.env.TOOLCHAIN_FILE || 'toolchain.tar.bz2');
             await downloadWithRetry(process.env.VERSION_URL, 'versionInfo.tar.gz');
           })().catch((error) => { console.error(error.message); process.exit(1); });
           NODE
           node /tmp/dl.js
-          tar -xjf toolchain.tar.bz2 -C ./jsapi/toolchains
+          TC=$(ls toolchain.tar.* | head -1)
+          case "$TC" in *.xz) tar -xJf "$TC" -C ./jsapi/toolchains ;; *) tar -xjf "$TC" -C ./jsapi/toolchains ;; esac
           tar -xf versionInfo.tar.gz -C ./tmp-version-info
           rm -rf ./jsapi/lib ./jsapi/include
           cp -R ./tmp-version-info/lib ./jsapi/lib
@@ -141,13 +155,14 @@ jobs:
         env:
           TOOLCHAIN_URL: ${{ matrix.toolchain_url }}
           VERSION_URL: ${{ matrix.version_url }}
+          TOOLCHAIN_FILE: toolchain.${{ matrix.toolchain_ext || 'bz2' }}
 
       - name: Build native lib (libjsapi_sixi.so)
         run: |
           set -e
           # Auto-detect the prefix (aarch64/armv7 glibc and uclibc toolchains
           # name their gcc differently — same logic as PulseBox tools/build.sh).
-          PREFIX=$(find "$PWD/jsapi/toolchains" -name "*buildroot*gcc" | head -n 1 | sed 's/gcc$//')
+          PREFIX=$(find "$PWD/jsapi/toolchains" -path "*/bin/*-gcc" | head -n 1 | sed 's/gcc$//')
           test -n "$PREFIX"
           export CROSS_TOOLCHAIN_PREFIX="$PREFIX"
           echo "Using toolchain prefix: $CROSS_TOOLCHAIN_PREFIX"
@@ -162,16 +177,7 @@ jobs:
           # package made the whole app fail to load ("wrong ELF class:
           # ELFCLASS32", module 'sixi' unloadable, launchApp TypeError).
           # Assert the architecture the matrix promised.
-          case "${{ matrix.model }}" in
-            x7|p5) WANT="ELF 64-bit" ;;
-            *)      WANT="ELF 32-bit" ;;
-          esac
-          file ../ui/libs/libjsapi_sixi.so | grep -q "$WANT" || { echo "FATAL: ${{ matrix.model }} built $(file ../ui/libs/libjsapi_sixi.so)"; exit 1; }
-
-      - name: Stamp device model
-        run: |
-          sed -i "s/export const DEVICE_MODEL = '[^']*'/export const DEVICE_MODEL = '${{ matrix.model }}'/" ./ui/src/pages/update/update.ts
-          grep -n "DEVICE_MODEL" ./ui/src/pages/update/update.ts | head -1
+          file ../ui/libs/libjsapi_sixi.so | grep -q "${{ matrix.arch }}" || { echo "FATAL: ${{ matrix.toolchain }} built $(file ../ui/libs/libjsapi_sixi.so)"; exit 1; }
 
       - name: Build AMR
         working-directory: ./ui
@@ -192,14 +198,14 @@ jobs:
           # [2.0.8] Name the artifact per model so the Release assets do not
           # overwrite each other (v2.0.7 had ONE asset: the last-uploaded 32-bit
           # a6p build had replaced the x7 one).
-          MODEL_AMR="NetEaseMusic-${{ matrix.model }}-${{ steps.ver.outputs.v }}.amr"
+          MODEL_AMR="NetEaseMusic-${{ steps.ver.outputs.v }}-${{ matrix.toolchain }}.amr"
           mv "$AMR" "$MODEL_AMR"
           echo "MODEL_AMR=$MODEL_AMR" >> "$GITHUB_ENV"
 
       - name: Upload AMR
         uses: actions/upload-artifact@v4
         with:
-          name: NetEaseMusic-${{ matrix.model }}
+          name: NetEaseMusic-${{ matrix.toolchain }}
           path: ./ui/NetEaseMusic-*.amr
           retention-days: 30
 
@@ -213,7 +219,7 @@ jobs:
         with:
           tag_name: v${{ steps.ver.outputs.v }}
           name: NetEaseMusic v${{ steps.ver.outputs.v }}
-          body: 自动构建 ${{ github.sha }} · 机型 ${{ matrix.model }}
+          body: 自动构建 ${{ github.sha }} · 工具链 ${{ matrix.toolchain }}（机型 ${{ matrix.models }}）
           files: ./ui/NetEaseMusic-*.amr
           make_latest: false
         env:

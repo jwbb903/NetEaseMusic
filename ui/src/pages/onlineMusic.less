@@ -233,6 +233,16 @@
     text-overflow: ellipsis;
 }
 
+/* [2.1.21] Inside the scrolling row the line-level lyric must NOT be
+   clipped to the frame with an ellipsis — the row is what scrolls, so the
+   text keeps its full width. */
+.now-pill-text-row {
+    lines: 0;
+    text-overflow: clip;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
 /* [2.1.9] now-pill karaoke word row — a PLAIN div pair. [2.0.6]–[2.1.8]
    used a horizontal <scroller> here; its own clip frame cut the lifted glyph
    tops ("blocked by some frame") and `$dom.scrollToElement` never executed
@@ -240,50 +250,45 @@
    the 48px height leaves 15px above the 18px line box, so a 6px lift is
    never cut); inner = flex row shifted by margin-left (pure layout on
    Falcon) so the sung word is centred. */
+/* [2.1.21] Clip box. `position: relative` so the absolutely positioned word
+   row below is placed against it. Column: word row on top, translation under. */
 .pill-words {
     flex: 1;
-    /* [2.1.17] Two rows now (words + translation), so the frame is a column
-       and the word row takes the remaining height. */
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    position: relative;
     align-self: stretch;
     overflow: hidden;
     padding-left: 0;
     padding-right: 0;
 }
 
+/* [2.1.21] Word row = absolute + nowrap + inline transform. Both earlier
+   attempts (margin-left, then transform on a flex child) were neutralised by
+   the flex container re-laying the row out; an absolutely positioned row has
+   max-content width and only the transform moves it — the exact mechanism the
+   fullscreen lyric column uses (`lyrics-wrapper` translateY). */
 .pill-words-row {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    margin-top: -2.6vh;
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
-    /* Never shrink: the row must keep its natural width so margin-left
-       shifts it as one piece; a shrink-to-fit row would just re-wrap. */
-    flex-shrink: 0;
-    /* Keep the row wider than the clip box: width is set to max-content by
-       the flex layout; the explicit `white-space` guards against Falcon
-       wrapping a long line. */
     white-space: nowrap;
-    /* [2.1.17] Headroom for the 6px lift (user: "move the text down so the
-       lift isn't hidden"). The frame is a centred column now, so a modest
-       top padding is enough — 2.6vh ≈ 6px, exactly the lift height. */
     padding-top: 2.6vh;
     padding-bottom: 0.4vh;
-    /* No transition on the shift: the centring is a `margin-left` write per
-       word and this runtime does not interpolate margin (2.1.14 stutter,
-       2.1.15 inline transform silently ignored). A hard step per word is
-       what the fullscreen page's horizontal rail does and reads fine. */
 }
 
-/* [2.1.17] Translation row under the words, same look as the fullscreen page's
-   `.lyric-translation` scaled down to the pill. Two lines max. */
 .pill-translation {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 1vh;
     width: 100%;
-    margin-top: 0.6vh;
     color: rgba(255, 255, 255, 0.45);
     font-size: @font-xs;
-    lines: 2;
+    lines: 1;
     text-overflow: ellipsis;
 }
 

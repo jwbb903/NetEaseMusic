@@ -55,14 +55,19 @@
                      opacity/lift style as fullscreenPlayer.vue, via the shared
                      utils/lyricAnim.ts maths and the lyric-motion setting. -->
                 <div v-if="pillMode === 'words'" class="pill-words" ref="pillFrame">
-                    <div class="pill-words-row" :style="{ marginLeft: (-pillShift) + 'px' }">
-                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :ref="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
+                    <div class="pill-words-row" :style="{ transform: 'translateX(' + (-pillShift) + 'px)' }">
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
-                    <!-- [2.1.17] Translation under the words (settings → 歌词翻译),
-                         same rule as the fullscreen page: one line, clipped. -->
-                    <text v-if="pillTranslation" class="pill-translation" lines="2">{{ pillTranslation }}</text>
+                    <text v-if="pillTranslation" class="pill-translation">{{ pillTranslation }}</text>
                 </div>
-                <text v-else-if="pillMode === 'text'" class="now-pill-text">{{ pillText }}</text>
+                <!-- [2.1.21] Line-level lyric: the SAME scrolling row, driven by
+                     play progress, so a long line no longer ends in an
+                     ellipsis. -->
+                <div v-else-if="pillMode === 'text'" class="pill-words">
+                    <div class="pill-words-row" :style="{ transform: 'translateX(' + (-pillShift) + 'px)' }">
+                        <text class="now-pill-text now-pill-text-row">{{ pillText }}</text>
+                    </div>
+                </div>
                 <text v-else class="now-pill-text">{{ nowPlayingLabel }}</text>
             </div>
             <image v-if="activeTab === 'search'" class="feed-icon" :src="require('../images/icons/close.png')" resize="contain" @click="clearSearch" />

@@ -597,16 +597,38 @@ export default defineComponent({
                 }
             } else {
                 // Line-level lyric (no word timings): show the line text.
-                if (this.pillMode !== 'text') {
+                if (this.pillMode !== 'text' || line.time !== this.pillLineKey) {
                     this.pillMode = 'text';
                     this.pillWords = [];
-                    this.pillLineKey = -1;
+                    this.pillLineKey = line.time;
+                    this.pillShift = 0;
                 }
                 const txt = String(line.text || '');
                 if (txt !== this.pillText) {
                     this.pillText = txt;
                 }
+                // [2.1.21] No word timings: advance the row by play progress
+                // (linear across the line's span) so a long line scrolls
+                // instead of ending in an ellipsis.
+                const dur = Number((line as any).duration) || 0;
+                const span = dur > 0 ? dur : 4;
+                const frac = Math.max(0, Math.min(1, (pos - (line.time || 0)) / span));
+                this.followPillTextEstimated(txt, frac);
             }
+        },
+        /** [2.1.21] Shift for a line-level lyric: the fraction of the line
+         *  that has been sung, mapped through the same width model as the
+         *  word path (CJK = 1 em, Latin ≈ 0.55 em). */
+        followPillTextEstimated(text: string, frac: number) {
+            const em = 12;
+            const chars = Array.from(text || '');
+            const widths = chars.map((ch) => (ch.charCodeAt(0) > 0x2e7f ? em : em * 0.55));
+            const total = widths.reduce((a, b) => a + b, 0);
+            const frameW = 262;
+            const target = total * frac;
+            const shift = Math.max(0, Math.round(Math.min(target - frameW * 0.4, total - frameW + 8)));
+            if (shift === this.pillShift) return;
+            this.pillShift = shift;
         },
         /** [2.1.11] Keep the sung word centred using REAL node geometry.
          *  The 2.1.9 estimate (CJK = 1 em, Latin ≈ 0.55 em, frame = 520px)
