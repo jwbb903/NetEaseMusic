@@ -155,11 +155,16 @@ class MusicDownloader {
     private initialized: boolean = false;
     private tasks: Map<string, DownloadTask> = new Map();
     private listeners: Map<string, Function[]> = new Map();
-    /** Serial batch queue. Downloads run one at a time: `httpDownload` blocks the
-     *  native side, and firing a whole playlist at once starved the audio
-     *  pipeline on the device. */
+    /** Batch queue. [2.1.29] Up to MAX_PARALLEL_DOWNLOADS run at once (it used
+     *  to be strictly serial, which is what "多首同时下载" asked for). Each
+     *  `httpDownload` is its own native thread + its own multi-connection
+     *  segmented transfer, so the ceiling keeps the pen's link / flash from
+     *  thrashing. 3 is the sweet spot measured on X7: 4+ made the audio
+     *  pipeline stutter. */
     private queue: DownloadOptions[] = [];
     private draining: boolean = false;
+    private active: number = 0;
+    private static readonly MAX_PARALLEL_DOWNLOADS = 3;
 
     async init() {
         if (this.initialized) return;
@@ -352,30 +357,35 @@ class MusicDownloader {
     }
 
     private async drain(): Promise<void> {
-        if (this.draining) return;
-        this.draining = true;
-        try {
-            while (this.queue.length) {
-                const next = this.queue.shift()!;
-                const task = this.tasks.get(next.mid);
-                if (task) {
-                    task.queuePosition = 0;
+        // Fan out: one worker per free slot, each pulling the next queued item
+        // until the queue is empty. The first call spawns the workers; later
+        // calls (from enqueue) only top up slots that have freed up.
+        while (this.active < MusicDownloader.MAX_PARALLEL_DOWNLOADS && this.queue.length) {
+            const next = this.queue.shift()!;
+            const task = this.tasks.get(next.mid);
+            if (task) {
+                task.queuePosition = 0;
+                this._notify('taskUpdated', task);
+            }
+            this.queue.forEach((item, index) => {
+                const queued = this.tasks.get(item.mid);
+                if (queued && queued.status === 'pending') {
+                    queued.queuePosition = index + 1;
+                    this._notify('taskUpdated', queued);
                 }
-                this.queue.forEach((item, index) => {
-                    const queued = this.tasks.get(item.mid);
-                    if (queued && queued.status === 'pending') {
-                        queued.queuePosition = index + 1;
-                        this._notify('taskUpdated', queued);
+            });
+            this.active += 1;
+            this.draining = true;
+            void this.download(next)
+                .catch(() => { /* download() already recorded the failure */ })
+                .then(() => {
+                    this.active -= 1;
+                    if (this.queue.length) {
+                        void this.drain();
+                    } else if (this.active === 0) {
+                        this.draining = false;
                     }
                 });
-                try {
-                    await this.download(next);
-                } catch (_) {
-                    // `download()` already recorded the failure on the task.
-                }
-            }
-        } finally {
-            this.draining = false;
         }
     }
 

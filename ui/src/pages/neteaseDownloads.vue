@@ -10,14 +10,6 @@
                 <text class="page-action" @click="toggleSelectMode">{{ selectMode ? '取消' : '选择' }}</text>
                 <text class="page-action" v-if="!selectMode" @click="clearFinished">清除已完成</text>
             </div>
-            <!-- Selection bar. Ticks are manual: the previous behaviour
-                 auto-ticked the newest 50 tasks, which is the opposite of what
-                 "delete the ones I don't want" means. -->
-            <div class="select-bar" v-if="selectMode">
-                <text class="select-all" @click="selectAllVisible()">{{ selected.length ? '取消全选' : '全选' }}</text>
-                <text class="select-count">已选 {{ selected.length }} 首</text>
-                <text class="select-delete" :class="selected.length ? 'select-delete-on' : ''" @click="deleteSelected()">删除</text>
-            </div>
             <text class="page-status" v-if="statusText">{{ statusText }}</text>
 
             <div class="quality-row">
@@ -49,9 +41,10 @@
             </div>
 
             <div class="task-row" v-for="task in visibleTasks()" :key="task.mid" @click="selectMode ? toggleSelect(task) : openTask(task)">
-                <!-- [FIX 2.0.1] drop the ✓ glyph (not in the pen font); the
-                     filled accent square IS the checked state. -->
-                <div class="task-check" v-if="selectMode" :class="isSelected(task.mid) ? 'task-check-on' : ''"></div>
+                <!-- [2.1.29] Same checkbox as 本地音乐 (34px green square, CSS
+                     drawn — ✓ glyphs are not in the pen font). The old 18px
+                     dot was too small to hit reliably. -->
+                <div v-if="selectMode" :class="isSelected(task.mid) ? 'local-check-on' : 'local-check'"></div>
                 <div class="task-main">
                     <text class="task-name">{{ task.name }}</text>
                     <text class="task-singer">{{ task.singer }}</text>
@@ -66,8 +59,20 @@
                 <text class="task-del" v-if="!selectMode" @click.stop="deleteOne(task)">删除</text>
             </div>
 
-            <div class="bottom-gap"></div>
+            <div class="bottom-gap" :style="{ height: selectMode ? '100px' : '16px' }"></div>
         </scroller>
+
+        <!-- [2.1.29] Bottom toolbar, ported from 本地音乐 (PENMUSIC-PORT 1.0.95):
+             big 全选 / 删除(n) buttons instead of the 48px strip of small
+             text that used to sit under the page bar. -->
+        <div class="local-toolbar" v-if="selectMode">
+            <div class="local-tool-btn" @click="selectAllVisible()">
+                <text class="local-tool-text">{{ selected.length && selected.length === visibleTasks().length ? '取消全选' : '全选' }}</text>
+            </div>
+            <div class="local-tool-btn local-tool-danger" @click="deleteSelected()">
+                <text class="local-tool-text">删除({{ selected.length }})</text>
+            </div>
+        </div>
     </div>
 </template>
 

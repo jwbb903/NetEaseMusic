@@ -16,6 +16,8 @@
     background-color: @bg-deep;
     display: flex;
     flex-direction: column;
+    /* [2.1.29] Anchor for the absolute bottom select toolbar. */
+    position: relative;
 }
 
 /* ---------------------------------------------------------------- top bar */
@@ -259,132 +261,59 @@
     font-weight: bold;
 }
 
-/* --- manual selection ------------------------------------------------ */
-.select-bar {
-    display: flex;
+/* ------------------------------------------------------- multi-select bar */
+/* [2.1.29] Ported from 本地音乐: bottom toolbar + big CSS-drawn checkbox.
+   The previous 48px strip of small text under the page bar and the 18px
+   dot were the "多选很难用" report. Falcon scrollers must not carry an
+   absolutely positioned sibling without a positioned parent, hence
+   position: relative on .container above. */
+.local-toolbar {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 24px;
+    height: 60px;
     flex-direction: row;
+    justify-content: space-between;
     align-items: center;
-    padding: 0 12px;
-    height: 48px;
-    background-color: #16161a;
-    border-bottom-width: 1px;
-    border-bottom-color: #232329;
 }
-
-.select-all {
-    font-size: @font-md;
-    color: #38c6e4;
-    margin-right: 12px;
-    padding: 13px 0;
+.local-tool-btn {
+    height: 60px;
+    min-width: 200px;
+    padding: 0 32px;
+    border-radius: @radius-md;
+    background-color: #3b4252;
+    justify-content: center;
+    align-items: center;
 }
-
-.select-count {
-    flex: 1;
-    font-size: @font-sm;
-    color: #8a8c94;
+.local-tool-danger {
+    background-color: #d95f5f;
 }
-
-.select-delete {
-    font-size: @font-md;
-    color: #55565c;
-    padding: 13px 4px;
+.local-tool-text {
+    font-size: 26px;
+    color: #ffffff;
 }
-
-.select-delete-on {
-    color: #ec4141;
-    font-weight: bold;
-}
-
-.task-check {
-    display: flex;
-    width: 18px;
-    height: 18px;
+.local-check {
+    width: 34px;
+    height: 34px;
+    border-width: 3px;
+    border-color: #2fd280;
+    border-radius: 8px;
+    background-color: transparent;
+    margin-left: 16px;
     margin-right: 8px;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: #3a3b42;
-    align-items: center;
-    justify-content: center;
+    flex-shrink: 0;
 }
-
-.task-check-on {
-    background-color: #38c6e4;
-    border-color: #38c6e4;
-}
-
-.task-check-mark {
-    font-size: @font-sm;
-    color: #0b0b0d;
-    font-weight: bold;
-}
-
-.task-del {
-    font-size: @font-md;
-    color: #ec4141;
-    padding: 13px 6px;
-    margin-left: 6px;
-}
-
-/* ------------------------------------------------------- selection mode */
-/* Ticks are manual (see the note in the template). The bar replaces the
-   "清除已完成" action while active so the two never compete for the same tap. */
-.select-bar {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    padding-left: 14px;
-    padding-right: 14px;
-    height: 48px;
-    background-color: #17171a;
-}
-
-.select-all {
-    font-size: @font-md;
-    color: @accent;
-    padding: 13px 0;
-}
-
-.select-count {
-    flex: 1;
-    font-size: @font-sm;
-    color: #8a8c94;
-    margin-left: 12px;
-}
-
-.select-delete {
-    font-size: @font-md;
-    color: #6a6c74;
-    padding: 13px 2px 13px 14px;
-}
-
-.select-delete-on {
-    color: #ec4141;
-    font-weight: bold;
-}
-
-/* 18px box; the mark is centred by the flex container because percentage
-   offsets are not resolved by the renderer. */
-.task-check {
-    display: flex;
-    width: 18px;
-    height: 18px;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: #4a4c54;
-    align-items: center;
-    justify-content: center;
-    margin-right: 10px;
-}
-
-.task-check-on {
-    background-color: @accent;
-    border-color: @accent;
-}
-
-.task-check-mark {
-    font-size: @font-sm;
-    color: #0a0a0c;
-    font-weight: bold;
+.local-check-on {
+    width: 34px;
+    height: 34px;
+    border-width: 3px;
+    border-color: #2fd280;
+    border-radius: 8px;
+    background-color: #2fd280;
+    margin-left: 16px;
+    margin-right: 8px;
+    flex-shrink: 0;
 }
 
 .task-del {
