@@ -554,6 +554,13 @@ export default defineComponent({
             // Settings first: a mode/align change resets pillLineKey so the
             // branch below re-lays the line under the new rules.
             const settings = this.syncPillSettings();
+            // [2.1.19] Diagnostic (one line per second, state cadence): index
+            // vs the line the pill is showing, to tell "wrong line" from
+            // "wrong scroll".
+            if (state.currentLyricIndex !== (this as any)._pillDiagIdx) {
+                (this as any)._pillDiagIdx = state.currentLyricIndex;
+                console.warn('[pill] idx=' + state.currentLyricIndex + ' shownTime=' + this.pillLineKey + ' mode=' + this.pillMode + ' pos=' + pos.toFixed(2) + ' lineTime=' + line.time + ' words=' + (line.wordTimings || []).length);
+            }
             // `pillKaraokeTime` returns the raw position quantised; the offset
             // is applied once inside `getWordClass` / `currentWordIndex`.
             const t = pillKaraokeTime(pos);
