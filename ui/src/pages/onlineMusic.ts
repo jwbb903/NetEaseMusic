@@ -622,9 +622,9 @@ export default defineComponent({
         followPillTextEstimated(text: string, frac: number) {
             const em = 12;
             const chars = Array.from(text || '');
-            const widths = chars.map((ch) => (ch.charCodeAt(0) > 0x2e7f ? em : em * 0.55));
+            const widths = chars.map((ch) => (ch.charCodeAt(0) > 0x2e7f ? em : em * 0.62));
             const total = widths.reduce((a, b) => a + b, 0);
-            const frameW = 262;
+            const frameW = 245;
             const target = total * frac;
             const shift = Math.max(0, Math.round(Math.min(target - frameW * 0.4, total - frameW + 8)));
             if (shift === this.pillShift) return;
@@ -662,7 +662,7 @@ export default defineComponent({
                 const txt = String((words[k] as any).text || '');
                 let w = 0;
                 for (const ch of txt) {
-                    w += ch.charCodeAt(0) > 0x2e7f ? em : em * 0.55;
+                    w += ch.charCodeAt(0) > 0x2e7f ? em : em * 0.62;
                 }
                 if (k === i) { centre = x + w / 2; break; }
                 x += w + gap;
@@ -677,8 +677,8 @@ export default defineComponent({
             // Target the 40% line: a little left of centre, so there is more
             // lookahead on the right than context on the left (what a karaoke
             // bar does) and the first words of a line still scroll early.
-            const frameW = 262;
-            const shift = Math.max(0, Math.round(centre - frameW * 0.4));
+            const frameW = 245;
+            const shift = Math.max(0, Math.round(centre - frameW * 0.45));
             if (shift === this.pillShift) return;
             this.pillShift = shift;
         },
