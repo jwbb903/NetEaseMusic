@@ -155,7 +155,7 @@ jobs:
         env:
           TOOLCHAIN_URL: ${{ matrix.toolchain_url }}
           VERSION_URL: ${{ matrix.version_url }}
-          TOOLCHAIN_FILE: toolchain.${{ matrix.toolchain_ext || 'bz2' }}
+          TOOLCHAIN_FILE: toolchain.tar.${{ matrix.toolchain_ext || 'bz2' }}
 
       - name: Build native lib (libjsapi_sixi.so)
         run: |
