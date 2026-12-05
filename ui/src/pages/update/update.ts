@@ -3,8 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.23';
+export const CURRENT_VERSION = '2.1.24';
 export const UPDATE_LOG = [
+    '2.1.24: 设置 → 信息与工具 新增「附近 WiFi」：扫描周围 WiFi 的名字和 MAC，按信号排序，并保存到下载目录。',
     '2.1.23: 顶栏歌词岛：当前词对准到视窗中部（修正英文词宽估算与可视宽度）。',
     '2.1.22: 修复顶栏歌词岛排版错乱（歌词跑到图标上）：滚动行回到 flex 流 + margin-left 驱动。',
     '2.1.21: 顶栏歌词岛：逐行歌词也按播放进度左右滚动，不再省略号截断；发布包改为按工具链命名（每个工具链一份，同工具链机型通用）。',

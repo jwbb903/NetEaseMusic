@@ -256,7 +256,7 @@
     margin-bottom: @spacing-sm;
     padding: @spacing-md;
     border-radius: @radius-lg;
-    background-color: @bg-card;
+    background-color: @bg-secondary;
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
@@ -322,4 +322,103 @@
 .toast-msg {
     font-size: @font-sm;
     color: @bg-secondary;
+}
+/* [2.1.24] Nearby Wi-Fi sheet (settings → 信息与工具). Root-level mask over
+   the scroller; the sheet is a centred card with a scrollable list. */
+.wifi-mask {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.55);
+    justify-content: center;
+    align-items: center;
+    z-index: 50;
+}
+
+.wifi-sheet {
+    width: 620px;
+    height: 520px;
+    background-color: @bg-secondary;
+    border-radius: @radius-lg;
+    padding: 26px 28px;
+    display: flex;
+    flex-direction: column;
+}
+
+.wifi-head {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 12px;
+}
+
+.wifi-title {
+    font-size: @font-xl;
+    font-weight: bold;
+    color: @text-primary;
+}
+
+.wifi-sub {
+    margin-top: 4px;
+    font-size: @font-sm;
+    color: @text-secondary;
+}
+
+.wifi-list {
+    flex: 1;
+    min-height: 0;
+}
+
+.wifi-row {
+    padding: 10px 0;
+    border-bottom-width: 1px;
+    border-bottom-color: @border-color;
+    display: flex;
+    flex-direction: column;
+}
+
+.wifi-ssid {
+    font-size: @font-md;
+    color: @text-primary;
+    lines: 1;
+}
+
+.wifi-meta {
+    margin-top: 2px;
+    font-size: @font-xs;
+    color: @text-secondary;
+    lines: 1;
+}
+
+.wifi-sec {
+    margin-top: 2px;
+    font-size: @font-xs;
+    color: @text-tertiary;
+    lines: 1;
+}
+
+.wifi-empty {
+    padding: 20px 0;
+    text-align: center;
+    color: @text-secondary;
+    font-size: @font-md;
+}
+
+.wifi-saved {
+    margin-top: 8px;
+    font-size: @font-xs;
+    color: @text-secondary;
+    lines: 1;
+}
+
+.wifi-close {
+    margin-top: 10px;
+    height: 44px;
+    text-align: center;
+    line-height: 44px;
+    border-radius: @radius-pill;
+    background-color: @brand-red;
+    color: #ffffff;
+    font-size: @font-md;
 }

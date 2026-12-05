@@ -221,6 +221,15 @@
                     </div>
                     <text class="setting-value">重启</text>
                 </div>
+                <!-- [2.1.24] Nearby Wi-Fi: names + MACs, strongest first, saved to
+                     a text file under the download directory. -->
+                <div class="setting-row" @click="scanWifi">
+                    <div class="setting-left">
+                        <text class="setting-label">附近 WiFi</text>
+                        <text class="setting-hint">扫描周围的 WiFi，显示名字和 MAC，并保存到本地</text>
+                    </div>
+                    <text class="setting-value">{{ wifiBusy ? '扫描中' : '扫描' }}</text>
+                </div>
             </div>
 
             <div class="bottom-gap"></div>
@@ -228,6 +237,27 @@
 
         <div class="toast-bar" v-if="statusText">
             <text class="toast-msg">{{ statusText }}</text>
+        </div>
+
+        <!-- [2.1.24] Nearby Wi-Fi list. Root-level so it sits above the
+             scroller; one row per AP: name, MAC, band, signal, security. -->
+        <div class="wifi-mask" v-if="wifiVisible" @click="closeWifiList">
+            <div class="wifi-sheet">
+                <div class="wifi-head">
+                    <text class="wifi-title">附近 WiFi</text>
+                    <text class="wifi-sub">{{ wifiSummary }}</text>
+                </div>
+                <scroller class="wifi-list" scroll-direction="vertical">
+                    <div class="wifi-row" v-for="(ap, i) in wifiEntries" :key="'wf' + i">
+                        <text class="wifi-ssid">{{ ap.ssid || '(隐藏网络)' }}</text>
+                        <text class="wifi-meta">{{ ap.bssid }}  ·  {{ wifiBand(ap) }}  ·  {{ ap.signal }}dBm</text>
+                        <text class="wifi-sec">{{ ap.security || '开放' }}</text>
+                    </div>
+                    <text class="wifi-empty" v-if="!wifiEntries.length && !wifiBusy">没有扫到任何 WiFi</text>
+                </scroller>
+                <text class="wifi-saved">{{ wifiSavedText }}</text>
+                <text class="wifi-close" @click="closeWifiList">关闭</text>
+            </div>
         </div>
     </div>
 </template>

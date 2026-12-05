@@ -72,6 +72,7 @@ import {
     loginWithNeteaseCookie,
     DEFAULT_NETEASE_API_BASE
 } from '../utils/musicApi';
+import { scanNearbyWifi, WifiEntry } from '../utils/wifiScanner';
 import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong, getSongTapAction, setSongTapAction } from '../utils/musicService';
 import { storage } from '../utils/musicService';
 import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice } from '../utils/musicPlayer';
@@ -119,6 +120,10 @@ export default defineComponent({
             neteaseQualityOptions: NETEASE_QUALITY_OPTIONS,
             qualityPickerOpen: false, // [RECOVERED] exact (new)
             statusText: '',
+            wifiBusy: false,
+            wifiVisible: false,
+            wifiEntries: [] as WifiEntry[],
+            wifiSavedPath: '',
             inputTaskUuid: '',
             editFinished: null as ((uuid: string, jsonData: string) => void) | null
         };
@@ -220,6 +225,33 @@ export default defineComponent({
             if (gm && gm.textEditFinished) {
                 gm.textEditFinished.on(this.editFinished);
             }
+        },
+        async scanWifi() {
+            if (this.wifiBusy) return;
+            if (!Shell) {
+                this.showStatus('Shell 模块不可用');
+                return;
+            }
+            this.wifiBusy = true;
+            this.wifiVisible = true;
+            this.wifiEntries = [];
+            this.wifiSavedPath = '';
+            try {
+                const res = await scanNearbyWifi();
+                this.wifiEntries = res.entries;
+                this.wifiSavedPath = res.savedPath;
+            } catch (e) {
+                console.log('[settingsPage] wifi scan error:', e);
+                this.showStatus('扫描失败');
+            } finally {
+                this.wifiBusy = false;
+            }
+        },
+        closeWifiList() {
+            this.wifiVisible = false;
+        },
+        wifiBand(ap: WifiEntry) {
+            return ap.frequency >= 4000 ? '5G' : ap.frequency >= 2000 ? '2.4G' : ap.frequency + 'MHz';
         },
         async rebootDevice() {
             if (!Shell) {
@@ -386,6 +418,13 @@ export default defineComponent({
             this.showStatus(next === 'detail'
                 ? '点击歌曲将打开详情页（长按同）'
                 : '点击歌曲将直接播放');
+        },
+        wifiSummary(): string {
+            if (this.wifiBusy) return '正在扫描…';
+            return this.wifiEntries.length ? `共 ${this.wifiEntries.length} 个，按信号强弱排列` : '';
+        },
+        wifiSavedText(): string {
+            return this.wifiSavedPath && this.wifiSavedPath.indexOf('/') === 0 ? `已保存：${this.wifiSavedPath}` : '';
         },
         tapActionLabel(): string {
             return getSongTapAction() === 'detail' ? '打开详情页' : '直接播放';
