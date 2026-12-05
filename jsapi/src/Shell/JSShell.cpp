@@ -1644,12 +1644,6 @@ void JSShell::httpRequest(JQAsyncInfo& info)
 // ONE connection to well under the pen's link speed; 4 parallel Range
 // requests roughly quadruple throughput. Falls back to a single connection
 // when the server omits Content-Length or ignores Range (206 not returned).
-static size_t discardWriteCallback(void* ptr, size_t size, size_t nmemb, void*)
-{
-    (void)ptr;
-    return size * nmemb;
-}
-
 static size_t headerSinkCallback(char* buf, size_t size, size_t n, void* ud)
 {
     static_cast<std::string*>(ud)->append(buf, size * n);
@@ -1669,37 +1663,65 @@ static size_t segmentWriteCallback(void* ptr, size_t size, size_t nmemb, void* u
     return fwrite(ptr, size, nmemb, seg->file);
 }
 
+// Probe with a 1-byte GET + Range instead of HEAD: it exercises exactly the
+// same write-callback path as the real download (no CURLOPT_HEADER /
+// CURLOPT_HEADERDATA, which crashed inside libcurl 7.58's
+// Curl_client_chop_write with fwrite(NULL) on the first real use). The
+// Content-Range header of the 206 gives the total size.
+struct ProbeState {
+    std::string body;
+    std::string headers;
+};
+
+static size_t probeBodyCallback(void* ptr, size_t size, size_t nmemb, void* ud)
+{
+    static_cast<ProbeState*>(ud)->body.append(static_cast<char*>(ptr), size * nmemb);
+    return size * nmemb;
+}
+
 static long probeContentLength(const HttpRequestOptions& options, bool* acceptsRanges)
 {
     *acceptsRanges = false;
     CURL* curl = curl_easy_init();
     if (!curl) return -1;
-    std::string headerOut;
+    ProbeState st;
     curl_easy_setopt(curl, CURLOPT_URL, options.url.c_str());
-    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(curl, CURLOPT_RANGE, "0-0");
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, options.followLocation ? 1L : 0L);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, options.connectTimeout > 0 ? options.connectTimeout : 10L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardWriteCallback);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headerOut);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, probeBodyCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &st);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, headerSinkCallback);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &st.headers);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Linux; Android 8.1) NetEaseMusic/2.1");
     struct curl_slist* headers = nullptr;
     for (const auto& h : options.headers) headers = curl_slist_append(headers, h.c_str());
     if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    // Cheap UA: some CDNs 403 an empty one.
-    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Linux; Android 8.1) NetEaseMusic/2.1");
     CURLcode res = curl_easy_perform(curl);
-    double len = -1;
-    curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD, &len);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
     curl_easy_cleanup(curl);
     if (headers) curl_slist_free_all(headers);
-    if (res != CURLE_OK || len < 0) return -1;
-    std::string lower = headerOut;
+    if (res != CURLE_OK) return -1;
+    std::string lower = st.headers;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
-    if (lower.find("content-range:") != std::string::npos || lower.find("accept-ranges: bytes") != std::string::npos) {
-        *acceptsRanges = true;
+    // content-range: bytes 0-0/12345678   (total may be "*" = unknown)
+    long total = -1;
+    const size_t cr = lower.find("content-range:");
+    if (cr != std::string::npos) {
+        const size_t slash = lower.find('/', cr);
+        if (slash != std::string::npos) {
+            total = strtol(lower.c_str() + slash + 1, nullptr, 10);
+        }
     }
-    return static_cast<long>(len);
+    if (status == 206 && total > 0) {
+        *acceptsRanges = true;
+        return total;
+    }
+    // No Range support (server answered 200 with the whole body): fall back to
+    // the single-connection download.
+    return -1;
 }
 
 // Returns the HTTP status (first segment) or 0 on transport failure.

@@ -791,16 +791,49 @@ class MusicDownloader {
 
         try {
             await shellInstance.removeFile(path);
-            const stem = path.replace(/\.[^.]+$/, '');
-            // Siblings written at download time: timings/cover sidecar and the
-            // lyric file. Leaving them behind would show up as orphan entries.
-            for (const sibling of [stem + '.lrc', stem + '.json']) {
-                try {
-                    if (await shellInstance.fileExists(sibling)) {
-                        await shellInstance.removeFile(sibling);
+            // [2.1.27] Every sidecar shares the audio file's stem. The download
+            // step writes up to five of them — `.lrc`, `.nelrc`, `.json`,
+            // `.<coverExt>` (jpg/png/webp, extension taken from the CDN URL)
+            // — and the old cleanup only knew two, so deleting a song left the
+            // cover and the karaoke lyric on disk. List the directory and drop
+            // everything whose name starts with the stem (except the audio
+            // itself, already gone). Falling back to a fixed extension list when
+            // the listing fails keeps the old behaviour for the known names.
+            const slash = path.lastIndexOf('/');
+            const dir = slash >= 0 ? path.slice(0, slash) : '';
+            const file = slash >= 0 ? path.slice(slash + 1) : path;
+            const dot = file.lastIndexOf('.');
+            const stem = dot > 0 ? file.slice(0, dot) : file;
+            const prefix = dir ? `${dir}/${stem}` : stem;
+            // Only sidecar extensions. The song name may itself contain dots
+            // (`A.mp3` next to `A.live.mp3`), so a bare "starts with stem."
+            // match would eat the other song's files.
+            const SIDE_EXT = /^(lrc|nelrc|json|jpg|jpeg|png|webp)$/i;
+            let removed: string[] = [];
+            try {
+                const entries = await shellInstance.listDirectory(dir || '.');
+                for (const entry of entries || []) {
+                    if (entry.type === 'directory') continue;
+                    if (!entry.path || entry.path === path) continue;
+                    const base = entry.path.slice(entry.path.lastIndexOf('/') + 1);
+                    if (!base.startsWith(stem + '.')) continue;
+                    if (!SIDE_EXT.test(base.slice(stem.length + 1))) continue;
+                    await shellInstance.removeFile(entry.path);
+                    removed.push(entry.path);
+                }
+            } catch (error) {
+                /* no listing → fixed list below */
+            }
+            if (!removed.length) {
+                for (const ext of ['lrc', 'nelrc', 'json', 'jpg', 'jpeg', 'png', 'webp']) {
+                    const sibling = `${prefix}.${ext}`;
+                    try {
+                        if (await shellInstance.fileExists(sibling)) {
+                            await shellInstance.removeFile(sibling);
+                        }
+                    } catch (error) {
+                        /* best effort */
                     }
-                } catch (error) {
-                    /* best effort */
                 }
             }
             return true;
