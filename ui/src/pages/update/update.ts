@@ -3,8 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.21';
+export const CURRENT_VERSION = '2.1.22';
 export const UPDATE_LOG = [
+    '2.1.22: 修复顶栏歌词岛排版错乱（歌词跑到图标上）：滚动行回到 flex 流 + margin-left 驱动。',
     '2.1.21: 顶栏歌词岛：逐行歌词也按播放进度左右滚动，不再省略号截断；发布包改为按工具链命名（每个工具链一份，同工具链机型通用）。',
     '2.1.20: 修复顶栏歌词岛不随当前词左右滚动：改回 margin-left 驱动（运行时忽略内联 transform）。',
     '2.1.18: 修复顶栏歌词岛当前词不居中：改为按设计坐标系估算词位置，去掉无效的节点测量。',

@@ -261,20 +261,18 @@
     padding-right: 0;
 }
 
-/* [2.1.21] Word row = absolute + nowrap + inline transform. Both earlier
-   attempts (margin-left, then transform on a flex child) were neutralised by
-   the flex container re-laying the row out; an absolutely positioned row has
-   max-content width and only the transform moves it — the exact mechanism the
-   fullscreen lyric column uses (`lyrics-wrapper` translateY). */
+/* [2.1.22] Word row = a NON-shrinking flex child with its natural width,
+   pushed left by a negative inline margin-left. The 2.1.21 absolute row was
+   mis-placed on device (text drawn over the pill icon and above the clip
+   box — `top: 50%` is not honoured for an absolutely positioned child here).
+   A flex child with `flex-shrink: 0` keeps max-content width and the parent
+   `.pill-words` clips the overflow, so only the margin moves it. */
 .pill-words-row {
-    position: absolute;
-    left: 0;
-    top: 50%;
-    margin-top: -2.6vh;
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: center;
+    flex-shrink: 0;
     white-space: nowrap;
     padding-top: 2.6vh;
     padding-bottom: 0.4vh;
