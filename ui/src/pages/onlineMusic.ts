@@ -651,8 +651,12 @@ export default defineComponent({
             // screenshot while `em` below is in layout px, so every shift was
             // ~14% too small and the sung word sat right of centre — the
             // "never centres" report. 262 ≈ 300 / 1.14.
+            // Frame ≈ 300px on the 960px screen / 840 layout viewport ≈ 262.
+            // Target the 40% line: a little left of centre, so there is more
+            // lookahead on the right than context on the left (what a karaoke
+            // bar does) and the first words of a line still scroll early.
             const frameW = 262;
-            const shift = Math.round(centre - frameW / 2);
+            const shift = Math.max(0, Math.round(centre - frameW * 0.4));
             if (shift === this.pillShift) return;
             this.pillShift = shift;
         },

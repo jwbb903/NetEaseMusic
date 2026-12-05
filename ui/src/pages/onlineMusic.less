@@ -270,9 +270,10 @@
        top padding is enough — 2.6vh ≈ 6px, exactly the lift height. */
     padding-top: 2.6vh;
     padding-bottom: 0.4vh;
-    transition-property: transform;
-    transition-duration: 220ms;
-    transition-timing-function: ease-out;
+    /* No transition on the shift: the centring is a `margin-left` write per
+       word and this runtime does not interpolate margin (2.1.14 stutter,
+       2.1.15 inline transform silently ignored). A hard step per word is
+       what the fullscreen page's horizontal rail does and reads fine. */
 }
 
 /* [2.1.17] Translation row under the words, same look as the fullscreen page's

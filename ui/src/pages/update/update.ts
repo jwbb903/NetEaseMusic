@@ -3,12 +3,12 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.19';
+export const CURRENT_VERSION = '2.1.20';
 /** Device family this package was built for; CI rewrites it per matrix entry
  *  (x7/p5 = aarch64, x5/s6p/a6p = armv7). Shown on the about page. */
 export const DEVICE_MODEL = 'x7';
 export const UPDATE_LOG = [
-    '2.1.19: 诊断顶栏歌词岛歌词行滞后的问题。',
+    '2.1.20: 修复顶栏歌词岛不随当前词左右滚动：改回 margin-left 驱动（运行时忽略内联 transform）。',
     '2.1.18: 修复顶栏歌词岛当前词不居中：改为按设计坐标系估算词位置，去掉无效的节点测量。',
     '2.1.17: 顶栏歌词岛遵循歌词设置：逐行高亮/逐字升高、居中/左对齐、动画细腻度；新增歌词翻译显示；私人 FM 点击遵循「直接播放」设置。',
     '2.1.16: 顶栏歌词岛完全遵循歌词设置（逐行/逐字、动画模式、居中/左对齐）；私人 FM 点击遵循「直接播放」设置不再打开详情页；歌词文字位置下移。',
