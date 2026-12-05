@@ -343,7 +343,7 @@
 
 .wifi-sheet {
     width: 620px;
-    height: 520px;
+    height: 560px;
     background-color: @bg-secondary;
     border-radius: @radius-lg;
     padding: 26px 28px;
@@ -370,8 +370,10 @@
 }
 
 .wifi-list {
-    flex: 1;
-    min-height: 0;
+    /* Falcon scrollers need a DEFINITE height; `flex: 1` lets it grow to
+       content height here, which pushed the saved-path line and the
+       close button off the sheet (the "no button to tap" report). */
+    height: 380px;
 }
 
 .wifi-row {

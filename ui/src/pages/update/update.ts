@@ -3,8 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.25';
+export const CURRENT_VERSION = '2.1.26';
 export const UPDATE_LOG = [
+    '2.1.26: 下载提速：大文件改为多连接分段下载（4～6 线程），网易云 CDN 单连接限速不再是瓶颈；修复「附近 WiFi」弹层看不到关闭按钮的问题。',
     '2.1.25: 修复「附近 WiFi」弹层没有居中、没有遮住整页的问题。',
     '2.1.24: 设置 → 信息与工具 新增「附近 WiFi」：扫描周围 WiFi 的名字和 MAC，按信号排序，并保存到下载目录。',
     '2.1.23: 顶栏歌词岛：当前词对准到视窗中部（修正英文词宽估算与可视宽度）。',

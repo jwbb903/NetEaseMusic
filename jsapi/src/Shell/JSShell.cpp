@@ -1640,6 +1640,178 @@ void JSShell::httpRequest(JQAsyncInfo& info)
     }
 }
 
+// [2.1.24] Multi-connection segmented download. NetEase's CDN throttles
+// ONE connection to well under the pen's link speed; 4 parallel Range
+// requests roughly quadruple throughput. Falls back to a single connection
+// when the server omits Content-Length or ignores Range (206 not returned).
+static size_t discardWriteCallback(void* ptr, size_t size, size_t nmemb, void*)
+{
+    (void)ptr;
+    return size * nmemb;
+}
+
+static size_t headerSinkCallback(char* buf, size_t size, size_t n, void* ud)
+{
+    static_cast<std::string*>(ud)->append(buf, size * n);
+    return size * n;
+}
+
+struct SegmentState {
+    FILE* file = nullptr;
+    long expected = -1;
+    long status = 0;
+};
+
+static size_t segmentWriteCallback(void* ptr, size_t size, size_t nmemb, void* userdata)
+{
+    SegmentState* seg = static_cast<SegmentState*>(userdata);
+    if (!seg || !seg->file) return 0;
+    return fwrite(ptr, size, nmemb, seg->file);
+}
+
+static long probeContentLength(const HttpRequestOptions& options, bool* acceptsRanges)
+{
+    *acceptsRanges = false;
+    CURL* curl = curl_easy_init();
+    if (!curl) return -1;
+    std::string headerOut;
+    curl_easy_setopt(curl, CURLOPT_URL, options.url.c_str());
+    curl_easy_setopt(curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, options.followLocation ? 1L : 0L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, options.connectTimeout > 0 ? options.connectTimeout : 10L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardWriteCallback);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headerOut);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, headerSinkCallback);
+    struct curl_slist* headers = nullptr;
+    for (const auto& h : options.headers) headers = curl_slist_append(headers, h.c_str());
+    if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+    // Cheap UA: some CDNs 403 an empty one.
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Linux; Android 8.1) NetEaseMusic/2.1");
+    CURLcode res = curl_easy_perform(curl);
+    double len = -1;
+    curl_easy_getinfo(curl, CURLINFO_CONTENT_LENGTH_DOWNLOAD, &len);
+    curl_easy_cleanup(curl);
+    if (headers) curl_slist_free_all(headers);
+    if (res != CURLE_OK || len < 0) return -1;
+    std::string lower = headerOut;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return std::tolower(c); });
+    if (lower.find("content-range:") != std::string::npos || lower.find("accept-ranges: bytes") != std::string::npos) {
+        *acceptsRanges = true;
+    }
+    return static_cast<long>(len);
+}
+
+// Returns the HTTP status (first segment) or 0 on transport failure.
+// Writes the assembled file to `filePath`.
+static long downloadSegmented(const HttpRequestOptions& options, const std::string& filePath, long total, int segments)
+{
+    CURLM* multi = curl_multi_init();
+    if (!multi) return 0;
+    std::vector<CURL*> handles;
+    std::vector<SegmentState> states;
+    std::vector<std::string> partPaths;
+    std::vector<std::string> ranges;
+    long chunk = total / segments;
+    long pos = 0;
+    for (int i = 0; i < segments; ++i) {
+        long end = (i == segments - 1) ? total - 1 : pos + chunk - 1;
+        if (pos > end) break;
+        CURL* curl = curl_easy_init();
+        if (!curl) continue;
+        std::string partPath = filePath + ".part" + std::to_string(i);
+        FILE* f = fopen(partPath.c_str(), "wb");
+        if (!f) { curl_easy_cleanup(curl); continue; }
+        SegmentState st; st.file = f; st.expected = end - pos + 1;
+        states.push_back(st);
+        partPaths.push_back(partPath);
+        std::string range = std::to_string(pos) + "-" + std::to_string(end);
+        ranges.push_back(range);
+        curl_easy_setopt(curl, CURLOPT_URL, options.url.c_str());
+        curl_easy_setopt(curl, CURLOPT_RANGE, range.c_str());
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, options.followLocation ? 1L : 0L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, options.connectTimeout > 0 ? options.connectTimeout : 10L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, options.timeout > 0 ? options.timeout : 300L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, segmentWriteCallback);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &states.back());
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Linux; Android 8.1) NetEaseMusic/2.1");
+        curl_easy_setopt(curl, CURLOPT_PRIVATE, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        struct curl_slist* headers = nullptr;
+        for (const auto& h : options.headers) headers = curl_slist_append(headers, h.c_str());
+        if (headers) curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+        curl_multi_add_handle(multi, curl);
+        handles.push_back(curl);
+        pos = end + 1;
+        if (handles.size() >= static_cast<size_t>(segments)) break;
+    }
+    if (handles.empty()) { curl_multi_cleanup(multi); return 0; }
+    int running = 0;
+    do {
+        CURLMcode mc = curl_multi_perform(multi, &running);
+        if (mc != CURLM_OK) break;
+        if (running) {
+            fd_set rs, ws, es;
+            FD_ZERO(&rs); FD_ZERO(&ws); FD_ZERO(&es);
+            int fd = -1;
+            curl_multi_fdset(multi, &rs, &ws, &es, &fd);
+            long ttl = -1;
+            curl_multi_timeout(multi, &ttl);
+            if (ttl < 0 || ttl > 1000) ttl = 200;
+            if (fd < 0) { usleep(static_cast<useconds_t>(ttl) * 1000); continue; }
+            struct timeval tv;
+            tv.tv_sec = ttl / 1000;
+            tv.tv_usec = (ttl % 1000) * 1000;
+            select(fd + 1, &rs, &ws, &es, &tv);
+        }
+    } while (running);
+    long firstStatus = 0;
+    int idx = 0;
+    for (CURL* curl : handles) {
+        long status = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        if (idx == 0) firstStatus = status;
+        if (idx < static_cast<int>(states.size())) states[idx].status = status;
+        ++idx;
+        curl_multi_remove_handle(multi, curl);
+        curl_easy_cleanup(curl);
+    }
+    curl_multi_cleanup(multi);
+    // Verify and assemble.
+    bool ok = true;
+    for (size_t i = 0; i < states.size(); ++i) {
+        if (states[i].file) fclose(states[i].file);
+        struct stat st{};
+        long got = (::stat(partPaths[i].c_str(), &st) == 0) ? static_cast<long>(st.st_size) : -1;
+        // 206 = partial (Range honoured). A server that ignores Range returns 200
+        // with the WHOLE body for every segment — detect and bail out.
+        if (states[i].status != 206 && !(i == 0 && states.size() == 1 && states[i].status == 200)) ok = false;
+        if (got != states[i].expected) ok = false;
+    }
+    if (!ok) {
+        for (const auto& p : partPaths) remove(p.c_str());
+        return 0;
+    }
+    FILE* out = fopen(filePath.c_str(), "wb");
+    if (!out) {
+        for (const auto& p : partPaths) remove(p.c_str());
+        return 0;
+    }
+    char buf[64 * 1024];
+    for (const auto& p : partPaths) {
+        FILE* in = fopen(p.c_str(), "rb");
+        if (in) {
+            size_t n;
+            while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+            fclose(in);
+        }
+        remove(p.c_str());
+    }
+    fclose(out);
+    return firstStatus;
+}
+
 void JSShell::httpDownload(JQAsyncInfo& info)
 {
     try {
@@ -1658,6 +1830,30 @@ void JSShell::httpDownload(JQAsyncInfo& info)
                 const std::string parent = parentPathOf(filePath);
                 if (!parent.empty() && !ensureDirectoryExists(parent)) {
                     throw std::runtime_error("failed to create parent directory");
+                }
+
+                // [2.1.24] Plain GET downloads ≥ 512 KB go through the
+                // multi-connection path. Anything else (POST, body, custom
+                // method, tiny files, no Range support) uses the single
+                // connection below.
+                if (options.method == "GET" && options.body.empty()) {
+                    bool acceptsRanges = false;
+                    const long total = probeContentLength(options, &acceptsRanges);
+                    if (total >= 512 * 1024) {
+                        const int segments = total >= 8L * 1024 * 1024 ? 6 : 4;
+                        const long status = downloadSegmented(options, filePath, total, segments);
+                        if (status > 0) {
+                            Bson::object result;
+                            result["status"] = static_cast<int>(status);
+                            result["filePath"] = filePath;
+                            info.post(result);
+                            return;
+                        }
+                        // Segmented attempt failed → fall through to the
+                        // single-connection download (also repairs a server
+                        // that lied about accepting ranges).
+                        remove(filePath.c_str());
+                    }
                 }
 
                 CURL* curl = curl_easy_init();
