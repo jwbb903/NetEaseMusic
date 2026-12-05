@@ -817,7 +817,9 @@ class MusicDownloader {
                     if (!entry.path || entry.path === path) continue;
                     const base = entry.path.slice(entry.path.lastIndexOf('/') + 1);
                     if (!base.startsWith(stem + '.')) continue;
-                    if (!SIDE_EXT.test(base.slice(stem.length + 1))) continue;
+                    const tail = base.slice(stem.length + 1);
+                    // also sweep interrupted segmented downloads (.part0..N)
+                    if (!SIDE_EXT.test(tail) && !/^part\d+$/i.test(tail)) continue;
                     await shellInstance.removeFile(entry.path);
                     removed.push(entry.path);
                 }

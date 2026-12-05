@@ -1732,6 +1732,10 @@ static long downloadSegmented(const HttpRequestOptions& options, const std::stri
     if (!multi) return 0;
     std::vector<CURL*> handles;
     std::vector<SegmentState> states;
+    // curl keeps &states[i] in CURLOPT_WRITEDATA; a later push_back that grew
+    // the vector would dangle every earlier pointer (2.1.26 crashed in
+    // fwrite with a garbage FILE* for exactly this reason).
+    states.reserve(static_cast<size_t>(segments));
     std::vector<std::string> partPaths;
     std::vector<std::string> ranges;
     long chunk = total / segments;
