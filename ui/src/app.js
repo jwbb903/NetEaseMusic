@@ -55,7 +55,7 @@ import {
     loadReleaseAudioSetting
 } from './utils/musicPlayer'; // bytecode: ./musicPlayer-681e9f9c.js
 import { loadLyricConfig } from './utils/lyricConfig'; // bytecode: ./lyricConfig-8b183d6e.js
-import './utils/musicService'; // bytecode: ./musicService-7035904c.js  (side-effect import)
+import { loadDownloadConcurrency } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
 import './utils/musicApi'; // bytecode: ./musicApi-88626c68.js        (side-effect import)
 import './utils/db'; // bytecode: ./db-3026c2f4.js                    (side-effect import)
 
@@ -361,6 +361,7 @@ class App extends $falcon.App {
         await initializePaths();
         await loadBackgroundPlaybackSetting();
         await loadReleaseAudioSetting();
+        await loadDownloadConcurrency();
         await loadLyricConfig();
         if (!isBackgroundPlaybackEnabled()) stopLeftoverAudio();
 

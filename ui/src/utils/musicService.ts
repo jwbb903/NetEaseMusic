@@ -154,20 +154,65 @@ export async function getLocalTrackDurations(): Promise<Record<string, number>> 
 }
 const shellInstance = (sixi as any).Shell;
 
+/** [2.1.32] Download concurrency is user-selectable now. The old fixed value
+ *  of 3 was measured on X7 as "4+ made the audio pipeline stutter", but that
+ *  was with the default output path; with `$falcon.soundPlayer` handing the
+ *  stream to the native sink the headroom is larger, and users with a stable
+ *  Wi-Fi / a big batch explicitly asked for more. Each active download is one
+ *  native thread doing its own segmented transfer, so this multiplies fast:
+ *  10 × 4 segments = 40 sockets. That is the real ceiling, not the pen's CPU. */
+export const DOWNLOAD_CONCURRENCY_CHOICES = [1, 2, 3, 4, 5, 6, 8, 10];
+const CONCURRENCY_KEY = 'download_concurrency';
+const DEFAULT_CONCURRENCY = 3;
+let downloadConcurrency: number = DEFAULT_CONCURRENCY;
+
+export function getDownloadConcurrency(): number {
+    return downloadConcurrency;
+}
+
+/** Called once at startup (and by the settings page) to hydrate the value. */
+export async function loadDownloadConcurrency(): Promise<number> {
+    try {
+        const saved = await db.get<any>(`settings_${CONCURRENCY_KEY}`);
+        const n = Number(saved);
+        if (DOWNLOAD_CONCURRENCY_CHOICES.indexOf(n) >= 0) downloadConcurrency = n;
+    } catch (e) {
+        /* keep default */
+    }
+    return downloadConcurrency;
+}
+
+export async function saveDownloadConcurrency(value: number): Promise<number> {
+    const n = DOWNLOAD_CONCURRENCY_CHOICES.indexOf(Number(value)) >= 0 ? Number(value) : DEFAULT_CONCURRENCY;
+    downloadConcurrency = n;
+    try {
+        await db.set(`settings_${CONCURRENCY_KEY}`, n);
+    } catch (e) {
+        /* non-fatal */
+    }
+    // Raising the limit must start the queued items right away instead of
+    // waiting for the next completion to free a slot.
+    musicDownloader.pump();
+    return n;
+}
+
 class MusicDownloader {
     private initialized: boolean = false;
     private tasks: Map<string, DownloadTask> = new Map();
     private listeners: Map<string, Function[]> = new Map();
-    /** Batch queue. [2.1.29] Up to MAX_PARALLEL_DOWNLOADS run at once (it used
-     *  to be strictly serial, which is what "多首同时下载" asked for). Each
-     *  `httpDownload` is its own native thread + its own multi-connection
-     *  segmented transfer, so the ceiling keeps the pen's link / flash from
-     *  thrashing. 3 is the sweet spot measured on X7: 4+ made the audio
-     *  pipeline stutter. */
+    /** Batch queue. [2.1.29] Up to `getDownloadConcurrency()` run at once (it
+     *  used to be strictly serial, which is what "多首同时下载" asked for).
+     *  [2.1.32] The ceiling is user-selectable (1–10, default 3) — see
+     *  `saveDownloadConcurrency`. Each `httpDownload` is its own native thread
+     *  plus its own multi-connection segmented transfer. */
     private queue: DownloadOptions[] = [];
     private draining: boolean = false;
     private active: number = 0;
-    private static readonly MAX_PARALLEL_DOWNLOADS = 3;
+
+    /** Public so the settings page can top the queue up after raising the limit. */
+    pump(): void {
+        void this.drain();
+    }
 
     async init() {
         if (this.initialized) return;
@@ -364,7 +409,7 @@ class MusicDownloader {
         // Fan out: one worker per free slot, each pulling the next queued item
         // until the queue is empty. The first call spawns the workers; later
         // calls (from enqueue) only top up slots that have freed up.
-        while (this.active < MusicDownloader.MAX_PARALLEL_DOWNLOADS && this.queue.length) {
+        while (this.active < downloadConcurrency && this.queue.length) {
             const next = this.queue.shift()!;
             const task = this.tasks.get(next.mid);
             if (task) {

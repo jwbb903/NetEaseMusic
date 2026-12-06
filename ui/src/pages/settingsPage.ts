@@ -74,7 +74,13 @@ import {
 } from '../utils/musicApi';
 import { scanNearbyWifi, WifiEntry } from '../utils/wifiScanner';
 import { MUSIC_DIR_CHOICES, getMusicDir, setMusicDir, getFolderPerSong, setFolderPerSong, getSongTapAction, setSongTapAction } from '../utils/musicService';
-import { storage } from '../utils/musicService';
+import {
+    storage, DOWNLOAD_CONCURRENCY_CHOICES, getDownloadConcurrency,
+    loadDownloadConcurrency, saveDownloadConcurrency
+} from '../utils/musicService';
+
+/** Default shown before the persisted value loads (mirrors musicService). */
+const DEFAULT_DOWNLOAD_CONCURRENCY = 3;
 import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice } from '../utils/musicPlayer';
 import {
     getShowTranslation,
@@ -119,6 +125,10 @@ export default defineComponent({
             settingsField: '',
             neteaseQualityOptions: NETEASE_QUALITY_OPTIONS,
             qualityPickerOpen: false, // [RECOVERED] exact (new)
+            // [2.1.32] user-selectable batch download width
+            concurrencyOptions: DOWNLOAD_CONCURRENCY_CHOICES,
+            downloadConcurrency: DEFAULT_DOWNLOAD_CONCURRENCY,
+            concurrencyPickerOpen: false,
             statusText: '',
             wifiBusy: false,
             wifiVisible: false,
@@ -131,6 +141,7 @@ export default defineComponent({
 
     async mounted() {
         await this.loadPlaybackQuality();
+        this.downloadConcurrency = await loadDownloadConcurrency();
         this.backgroundPlayback = await loadBackgroundPlaybackSetting(); // [RECOVERED] exact
         await loadLyricConfig(); // [RECOVERED] exact
         this.lyricMode = getLyricMode(); // [RECOVERED] exact
@@ -396,6 +407,13 @@ export default defineComponent({
             this.qualityPickerOpen = false; // [RECOVERED] exact (new in v1.6.56)
             await storage.set(NETEASE_QUALITY_KEY, quality);
             this.showStatus('网易云播放音质已更新');
+        },
+        // [2.1.32] Batch download width. Tapping a chip persists it and pumps
+        // the queue so the extra slots fill immediately.
+        async setDownloadConcurrency(value: number) {
+            this.downloadConcurrency = await saveDownloadConcurrency(value);
+            this.concurrencyPickerOpen = false;
+            this.showStatus(`同时下载：${this.downloadConcurrency} 首`);
         },
         musicDirPath(): string {
             return getMusicDir();

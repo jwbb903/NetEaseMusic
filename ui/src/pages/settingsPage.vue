@@ -147,6 +147,24 @@
                             :class="neteasePlaybackQuality === item.code ? 'quality-chip-text-on' : ''">{{ item.name }}</text>
                     </div>
                 </div>
+                <!-- [2.1.32] Batch download width. More slots = more native
+                     threads, each with its own segmented transfer, so this is
+                     also the Wi-Fi load knob: 10 songs x 4 segments = 40 sockets. -->
+                <div class="setting-row" @click="concurrencyPickerOpen = !concurrencyPickerOpen">
+                    <div class="setting-left">
+                        <text class="setting-label">同时下载</text>
+                        <text class="setting-hint">数值越大越快，也越占带宽</text>
+                    </div>
+                    <text class="setting-value">{{ downloadConcurrency }} 首</text>
+                </div>
+                <div class="quality-card" v-if="concurrencyPickerOpen">
+                    <div v-for="item in concurrencyOptions" :key="item" class="quality-chip"
+                        :class="downloadConcurrency === item ? 'quality-chip-on' : ''"
+                        @click="setDownloadConcurrency(item)">
+                        <text class="quality-chip-text"
+                            :class="downloadConcurrency === item ? 'quality-chip-text-on' : ''">{{ item }}</text>
+                    </div>
+                </div>
             </div>
 
             <div class="section-card section-toggle" @click="toggleSection('audio')">
