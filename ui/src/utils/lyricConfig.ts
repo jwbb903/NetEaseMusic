@@ -91,11 +91,6 @@ export function getLyricMotion(): LyricMotion {
     return motion;
 }
 
-/** True when the cheap, steppy rendering is selected. */
-export function isLiteMotion(): boolean {
-    return motion === 'lite';
-}
-
 /**
  * [RECOVERED] `f` — reads all three settings.
  *

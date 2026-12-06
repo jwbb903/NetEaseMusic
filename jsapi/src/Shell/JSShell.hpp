@@ -55,6 +55,7 @@ public:
     void parseLyrics(JQAsyncInfo& info);
     void getDeviceInfo(JQAsyncInfo& info);
     void readConversationIndex(JQAsyncInfo& info);
+    void scanMusicLibrary(JQAsyncInfo& info);
     void listDirectory(JQAsyncInfo& info);
     void startLocalHttpServer(JQAsyncInfo& info);
     void stopLocalHttpServer(JQAsyncInfo& info);

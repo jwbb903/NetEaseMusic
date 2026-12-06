@@ -168,11 +168,6 @@ function stopPlayer(): Promise<void> {
     })();
 }
 
-export async function engineAvailable(): Promise<boolean> {
-    const sp = await getInstance();
-    return !!sp && typeof sp.playFile === 'function';
-}
-
 /**
  * Create the engine. Exactly one should exist per app (the platform object is
  * a singleton anyway); `musicPlayer.ts` owns it.

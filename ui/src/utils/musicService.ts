@@ -1,6 +1,7 @@
 import sixi from 'sixi';
 import { getSongUrlInfo, getLyric, getLyricBundle, getSongDetail, SongUrlInfo } from './musicApi';
 import * as db from './db';
+import { AUDIO_EXT, META_EXT, stripExtension } from './localMusicShared';
 
 export type DownloadStage = 'prepare' | 'audio' | 'lyric' | 'cover' | 'done';
 
@@ -219,13 +220,32 @@ export async function saveLocalTrackDuration(path: string, seconds: number): Pro
     const total = Math.round(Number(seconds || 0));
     if (!path || total <= 0) return;
     try {
-        const raw = await storage.get(LOCAL_DURATIONS_KEY);
-        const map = (raw && typeof raw === 'object') ? raw : {};
-        if (Math.abs(Number(map[path] || 0) - total) < 1) return;
-        map[path] = total;
-        await storage.set(LOCAL_DURATIONS_KEY, map);
+        await saveLocalTrackDurations({ [path]: total });
     } catch (e) {
         console.log('[musicService] saveLocalTrackDuration error:', e);
+    }
+}
+
+/** [2.1.34] Persist several measured durations with ONE read and ONE write of
+ *  the duration map. The per-track version read, parsed, re-serialised and
+ *  rewrote the whole map once per song, so a 600-song library with no sidecar
+ *  durations did 1200 file operations during the background probe. */
+export async function saveLocalTrackDurations(entries: Record<string, number>): Promise<void> {
+    const keys = Object.keys(entries || {}).filter((path) => path && Math.round(Number(entries[path] || 0)) > 0);
+    if (!keys.length) return;
+    try {
+        const raw = await storage.get(LOCAL_DURATIONS_KEY);
+        const map = (raw && typeof raw === 'object') ? raw : {};
+        let changed = false;
+        keys.forEach((path) => {
+            const total = Math.round(Number(entries[path] || 0));
+            if (Math.abs(Number(map[path] || 0) - total) < 1) return;
+            map[path] = total;
+            changed = true;
+        });
+        if (changed) await storage.set(LOCAL_DURATIONS_KEY, map);
+    } catch (e) {
+        console.log('[musicService] saveLocalTrackDurations error:', e);
     }
 }
 
@@ -824,20 +844,6 @@ class MusicDownloader {
         return Array.from(this.tasks.values());
     }
 
-    async getDownloadedMusic(): Promise<{ name: string; path: string; size: number }[]> {
-        await this.init();
-
-        if (!shellInstance) return [];
-
-        try {
-            const files = await shellInstance.getMusicLibrary(MUSIC_DIR);
-            return Array.isArray(files) ? files : [];
-        } catch (e) {
-            console.log('[MusicDownloader] getDownloadedMusic error:', e);
-            return [];
-        }
-    }
-
     /**
      * Every file in the music directory, not just the audio ones.
      *
@@ -868,15 +874,6 @@ class MusicDownloader {
             if (roots.indexOf(MUSIC_DIR) < 0) roots.push(MUSIC_DIR);
             const result: { name: string; path: string; size: number; isDirectory: boolean }[] = [];
             const seenRoots = new Set<string>();
-            const listing = async (dir: string): Promise<any[]> => {
-                try {
-                    const files = await shellInstance!.listDirectory(dir);
-                    return Array.isArray(files) ? files : [];
-                } catch (error) {
-                    console.log('[MusicDownloader] listDirectory error:', dir, error);
-                    return [];
-                }
-            };
             const descend = async (entries: any[]) => {
                 for (const file of entries) {
                     const isDirectory = String(file?.type || '') === 'directory';
@@ -902,6 +899,73 @@ class MusicDownloader {
         } catch (e) {
             console.log('[MusicDownloader] getAllLocalFiles error:', e);
             return [];
+        }
+    }
+
+    /**
+     * [2.1.34] Whole-library scan in ONE native call.
+     *
+     * `Shell.scanMusicLibrary(roots)` walks every root with opendir/stat (the
+     * old `listDirectory` is a `popen("find")` per directory), pairs each audio
+     * file with its `.json` sidecar by stem in the same folder, parses those
+     * sidecars and the `<name>.collection.json` manifests in-process, and
+     * returns `{ files, metas, manifests }`. Sidecars are keyed by the AUDIO
+     * path, manifests by the directory they live in.
+     *
+     * Falls back to the per-directory JS walk when the native method is absent
+     * (older `sixi` build); the shape is identical so callers do not care.
+     */
+    async scanMusicLibrary(): Promise<{
+        files: { name: string; path: string; size: number; isDirectory: boolean }[];
+        metas: Record<string, any>;
+        manifests: Record<string, any>;
+    }> {
+        await this.init();
+        const empty = { files: [] as { name: string; path: string; size: number; isDirectory: boolean }[], metas: {} as Record<string, any>, manifests: {} as Record<string, any> };
+        if (!shellInstance) return empty;
+        const shell: any = shellInstance;
+        if (typeof shell.scanMusicLibrary !== 'function') {
+            // Legacy path: same shape, built from the per-directory walk.
+            const files = await this.getAllLocalFiles();
+            const metas: Record<string, any> = {};
+            const manifests: Record<string, any> = {};
+            const byStem: Record<string, string> = {};
+            files.forEach((file) => {
+                if (file.isDirectory) return;
+                if (META_EXT.test(file.path)) byStem[stripExtension(file.path).toLowerCase()] = file.path;
+                else if (/\.collection\.json$/i.test(file.path)) {
+                    const slash = file.path.lastIndexOf('/');
+                    manifests[slash > 0 ? file.path.slice(0, slash) : ''] = file.path;
+                }
+            });
+            await Promise.all(files.map(async (file) => {
+                if (file.isDirectory || !AUDIO_EXT.test(file.path)) return;
+                const metaPath = byStem[stripExtension(file.path).toLowerCase()];
+                if (metaPath) metas[file.path] = await this.readTrackMeta(metaPath);
+            }));
+            await Promise.all(Object.keys(manifests).map(async (dir) => {
+                manifests[dir] = await this.readTrackMeta(manifests[dir]);
+            }));
+            return { files, metas, manifests };
+        }
+        try {
+            const roots: string[] = MUSIC_DIR_CHOICES.slice();
+            if (roots.indexOf(MUSIC_DIR) < 0) roots.push(MUSIC_DIR);
+            const result = await shell.scanMusicLibrary(roots);
+            if (!result || !Array.isArray(result.files)) return empty;
+            return {
+                files: result.files.map((file: any) => ({
+                    name: String(file?.name || ''),
+                    path: String(file?.path || ''),
+                    size: Number(file?.size || 0),
+                    isDirectory: !!file?.isDirectory
+                })),
+                metas: result.metas && typeof result.metas === 'object' ? result.metas : {},
+                manifests: result.manifests && typeof result.manifests === 'object' ? result.manifests : {}
+            };
+        } catch (error) {
+            console.warn('[MusicDownloader] scanMusicLibrary failed, falling back:', String(error));
+            return empty;
         }
     }
 

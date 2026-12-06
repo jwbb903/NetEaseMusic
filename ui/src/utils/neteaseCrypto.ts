@@ -251,6 +251,22 @@ function encryptBlock(block: Uint8Array, roundKeys: Uint8Array[]): Uint8Array {
  * NetEase's `aesEncrypt(..., 'hex')` uses `ciphertext.toString()` from CryptoJS
  * which is uppercase — the server is case-sensitive here, so do not lowercase.
  */
+// [2.1.34] The key schedule depends only on the key, and every EAPI request
+// uses the same constant key — so the 44 round keys are computed once, not
+// once per request.
+let cachedKey: string | null = null;
+let cachedRoundKeys: Uint8Array[] | null = null;
+
+function roundKeysFor(keyBytes: Uint8Array, key: string): Uint8Array[] {
+    if (cachedKey === key && cachedRoundKeys) {
+        return cachedRoundKeys;
+    }
+    const roundKeys = expandKey(keyBytes);
+    cachedKey = key;
+    cachedRoundKeys = roundKeys;
+    return roundKeys;
+}
+
 export function aes128EcbHex(plaintext: string, key: string): string {
     const keyBytes = utf8Bytes(key);
     if (keyBytes.length !== 16) {
@@ -262,7 +278,7 @@ export function aes128EcbHex(plaintext: string, key: string): string {
     padded.set(data);
     padded.fill(padLength, data.length);
 
-    const roundKeys = expandKey(keyBytes);
+    const roundKeys = roundKeysFor(keyBytes, key);
     let hex = '';
     for (let offset = 0; offset < padded.length; offset += 16) {
         const out = encryptBlock(padded.subarray(offset, offset + 16), roundKeys);

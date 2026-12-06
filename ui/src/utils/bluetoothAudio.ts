@@ -11,7 +11,7 @@ export interface BluetoothAudioDevice {
 export type BluetoothAudioPolicy = 'ask' | 'always' | 'never';
 
 export const AUDIO_OUTPUT_DEVICE_KEY = 'audio_output_device';
-export const BLUETOOTH_AUDIO_POLICY_KEY = 'bluetooth_audio_policy';
+const BLUETOOTH_AUDIO_POLICY_KEY = 'bluetooth_audio_policy';
 
 const shellInstance = (sixi as any).Shell;
 const audioBridgeInstance = (sixi as any).AudioBridge;

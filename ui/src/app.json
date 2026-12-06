@@ -4,7 +4,6 @@
     "softKeyboard": "pages/softKeyboard/softKeyboard.vue",
     "onlineMusic": "pages/onlineMusic.vue",
     "neteaseLogin": "pages/neteaseLogin.vue",
-    "neteaseSearch": "pages/neteaseSearch.vue",
     "neteasePlaylist": "pages/neteasePlaylist.vue",
     "neteaseSongDetail": "pages/neteaseSongDetail.vue",
     "neteaseArtist": "pages/neteaseArtist.vue",
@@ -16,8 +15,7 @@
     "neteaseCommentFloor": "pages/neteaseCommentFloor.vue",
     "fullscreenPlayer": "pages/fullscreenPlayer.vue",
     "settingsPage": "pages/settingsPage.vue",
-    "aboutPage": "pages/aboutPage.vue",
-    "bluetoothAudioPrompt": "pages/bluetoothAudioPrompt.vue"
+    "aboutPage": "pages/aboutPage.vue"
   },
   "options": {
     "style": {

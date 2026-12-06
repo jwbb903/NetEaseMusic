@@ -153,6 +153,11 @@ const RELEASE_AUDIO_KEY = 'release_audio_before_play';
 
 // [RECOVERED] atom[37]; global flag `g` is part of the RegExp construction.
 const LRC_TIME_RE = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
+// [2.1.34] A global regex carries `lastIndex`, so `matchAll` needs a fresh
+// one per line. Allocating it inside the per-line loop (one RegExp per lyric
+// line, ~300 per song) was the hottest allocation in `parseLyricContent`;
+// `split('')` the source into a module-level template instead.
+const LRC_TIME_RE_GLOBAL = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
 
 export interface PlayableTrack {
     name: string;
@@ -336,7 +341,8 @@ function parseLyricContent(content: any): ParsedLyricLine[] {
         }
 
         const text = cleanLyricLine(line) || '...';
-        Array.from(line.matchAll(new RegExp(LRC_TIME_RE.source, 'g'))).forEach((match: any) => {
+        LRC_TIME_RE_GLOBAL.lastIndex = 0;
+        Array.from(line.matchAll(LRC_TIME_RE_GLOBAL)).forEach((match: any) => {
             parsed.push({ time: parseLrcTimestamp(match[1]), text });
         });
     });
@@ -464,15 +470,6 @@ export async function loadReleaseAudioSetting(): Promise<boolean> {
         mpLog('[MusicPlayerService] release audio load error:', error);
     }
     return _releaseAudioBeforePlay;
-}
-
-export async function setReleaseAudioBeforePlay(enabled: any): Promise<void> {
-    _releaseAudioBeforePlay = !!enabled;
-    try {
-        await storage.set(RELEASE_AUDIO_KEY, _releaseAudioBeforePlay);
-    } catch (error) {
-        mpLog('[MusicPlayerService] release audio save error:', error);
-    }
 }
 
 /** Hand the sound card back before starting a new stream.
@@ -1253,9 +1250,6 @@ class MusicPlayerService {
     }
 
 
-    /** True when playback was paused only to wait for the output choice. */
-    private pendingOutputResume = false;
-
     /** Start watching the audio route.
      *
      *  Called from `app.js` on launch, not from `play()`. Starting it lazily on
@@ -1382,13 +1376,6 @@ class MusicPlayerService {
             return true;
         }
         return false;
-    }
-
-    /** Called by `bluetoothAudioPrompt` after the user decided. */
-    async resumeAfterOutputPrompt(): Promise<void> {
-        if (!this.pendingOutputResume) return;
-        this.pendingOutputResume = false;
-        await this.resume();
     }
 
     /** Headset buttons. `keydown`/`keyup` are dispatched to the focused window

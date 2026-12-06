@@ -178,15 +178,6 @@
     font-weight: bold;
 }
 
-.feed-badge {
-    font-size: 4.4vh;
-    color: @accent-ink;
-    background-color: @accent;
-    border-radius: @r-chip;
-    padding: 0.8vh 2.2vh;
-    margin-left: 2vh;
-}
-
 /* Now-playing pill in the top bar (PenMusic `.mf-srcbtn` shape: 8vh pill,
  * @surface fill). The only player entry on the hub now that the rail has no
  * trailing play tile. */
@@ -345,10 +336,6 @@
  * Leaving `top: 38px` here wasted a sixth of the screen on nothing. */
 /* The search tab has neither a feed bar nor a tab bar; flex:1 on the body
  * already reclaims both bands, so nothing else is needed. */
-.feed-body-full {
-    flex: 1;
-}
-
 /* Horizontal collection tiles (推荐歌单). Same vh grammar as the rows: the
  * cover is 40vh square so two lines of 8.5vh / 5.6vh text fit under it in the
  * band. */
@@ -919,12 +906,6 @@
 .history-chip-text {
     color: #ffffff;
     font-size: @font-sm;
-}
-
-.history-scroller {
-    display: flex;
-    margin-top: 3vh;
-    flex-direction: row;
 }
 
 /* ------------------------------------------------------------------ mine */

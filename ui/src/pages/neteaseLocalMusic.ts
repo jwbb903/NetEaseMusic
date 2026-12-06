@@ -16,11 +16,22 @@ interface GroupRow {
 
 /** The field a group mode buckets by. Playlists come from the download sidecar
  *  (`LocalTrack.playlist`); loose tracks have none and are skipped there. */
+function searchKeyOf(track: LocalTrack): string {
+    const cached = track as LocalTrack & { _searchKey?: string };
+    if (!cached._searchKey) {
+        cached._searchKey = (track.title + '\n' + track.artist + '\n' + track.album).toLowerCase();
+    }
+    return cached._searchKey;
+}
+
 function groupKey(track: LocalTrack, mode: string): string {
     if (mode === 'artist') return track.artist;
     if (mode === 'playlist') return track.playlist || '';
     return track.album;
 }
+
+/** Rows mounted at once; @loadmore extends by this (see neteaseDownloads). */
+const PAGE = 60;
 
 /**
  * 本地音乐.
@@ -46,6 +57,13 @@ export default defineComponent({
             /** Transient one-line feedback (deletion result). */
             toast: '',
             keyword: '',
+            /** [2.1.34] Windowed rendering: only the first `renderLimit` rows
+             *  are mounted; @loadmore extends it. */
+            renderLimit: PAGE,
+            /** Lowercased title/artist/album per path, built once per scan, so
+             *  the search box does one `indexOf` per row instead of three
+             *  `toLowerCase()` calls. */
+            searchKeys: {} as Record<string, string>,
             isLoading: false,
             /** song = flat list, artist/album = grouped index. */
             groupMode: 'song' as 'song' | 'artist' | 'album' | 'playlist',
@@ -102,10 +120,13 @@ export default defineComponent({
             }
             const needle = this.keyword.trim().toLowerCase();
             if (!needle) return list;
-            return list.filter((track) =>
-                track.title.toLowerCase().indexOf(needle) >= 0
-                || track.artist.toLowerCase().indexOf(needle) >= 0
-                || track.album.toLowerCase().indexOf(needle) >= 0);
+            return list.filter((track) => searchKeyOf(track).indexOf(needle) >= 0);
+        },
+        /** [2.1.34] Only the first `renderLimit` rows are mounted; a 600-song
+         *  library used to build every row (cover image + two texts) on each
+         *  keyword change. */
+        renderedTracks(): LocalTrack[] {
+            return this.visibleTracks.slice(0, this.renderLimit);
         },
         /** Artist/album index built from the same list the flat view uses. */
         groupRows(): GroupRow[] {
@@ -170,6 +191,7 @@ export default defineComponent({
                     const result = JSON.parse(jsonData);
                     if (result.editConfirmed) {
                         this.keyword = String(result.text || '').replace(/\n/g, '').trim();
+                        this.renderLimit = PAGE;
                     }
                 } catch (error) {
                     console.log('[neteaseLocalMusic] parse error:', error);
@@ -182,6 +204,14 @@ export default defineComponent({
         },
         clearKeyword() {
             this.keyword = '';
+            this.renderLimit = PAGE;
+            this.renderLimit = PAGE;
+        },
+        /** Called by @loadmore when the scroller nears the end. */
+        onLoadMore() {
+            if (this.renderLimit < this.visibleTracks.length) {
+                this.renderLimit += PAGE;
+            }
         },
         setGroupMode(mode: 'song' | 'artist' | 'album' | 'playlist') {
             this.groupMode = mode;

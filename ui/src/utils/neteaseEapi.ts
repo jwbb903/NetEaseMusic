@@ -180,7 +180,6 @@ export async function eapiRequest(
     // be located on-device. The Promise.race below is a hard watchdog — the
     // native `httpRequest` promise never settled once during bring-up and that
     // left the home page spinning forever with no error path.
-    console.warn('[eapi] >', uri);
     const watchdogMs = (options.timeout || 10) * 1000 + 5000;
 
     try {
@@ -207,7 +206,6 @@ export async function eapiRequest(
                 setTimeout(() => reject(new Error(`watchdog ${watchdogMs}ms`)), watchdogMs);
             })
         ]) as any;
-        console.warn('[eapi] <', uri, `${Date.now() - startedAt}ms`);
         const body = response && response.body ? String(response.body) : '';
         // Capture the login token before the body is inspected: a 803 QR-confirm
         // response carries MUSIC_U only in the response headers.

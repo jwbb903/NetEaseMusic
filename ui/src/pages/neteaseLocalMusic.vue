@@ -8,7 +8,7 @@
             <text class="page-refresh" v-if="!deleteMode" @click="reload">刷新</text>
         </div>
 
-        <scroller class="main-scroller" scroll-direction="vertical">
+        <scroller class="main-scroller" scroll-direction="vertical" @loadmore="onLoadMore">
             <!-- Tap target that raises the system keyboard. A bare <input> does not
                  summon it on this device, so every searchable page uses
                  startTextEdit instead. -->
@@ -62,7 +62,7 @@
             <div class="track-list" v-else>
                 <div
                     class="local-row"
-                    v-for="track in visibleTracks"
+                    v-for="track in renderedTracks"
                     :key="track.path"
                     @click="deleteMode ? toggleChecked(track) : play(track)"
                 >

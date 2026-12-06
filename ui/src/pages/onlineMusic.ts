@@ -55,7 +55,7 @@ import { HUB_TABS, HubTab, takePendingTab } from '../utils/uiState';
 import { chunkRows, chunkRowsFor, reachedListEnd } from '../utils/listLayout';
 import { viewport } from '../utils/viewport';
 import { setPendingSongDetail } from '../utils/songDetailNav';
-import { ensureStartupScan } from '../utils/localMusicIndex';
+import { ensureStartupScan, getTracks as getIndexTracks, subscribe as subscribeIndex } from '../utils/localMusicIndex';
 
 /** Viewport sizes for the end-of-list checks. Falcon's scroll event has no
  *  viewport field, so these come from the page layout. Over-estimating only
@@ -186,7 +186,6 @@ export default defineComponent({
             statusText: '',
             downloadTasks: [] as DownloadTask[],
             localSongs: [] as LocalTrack[],
-            loadingLocal: false,
             /** Opacity of the content band, animated on tab switch. */
             /* Content band opacity, faded in on tab switch. */
             panelFade: 1,
@@ -252,7 +251,8 @@ export default defineComponent({
             /** mid of the track that is playing now; drives the PenMusic-style
              *  "current row" fill and the ♪ marker on the hub list. */
             currentMid: '', 
-            removeDownloadListener: null as (() => void) | null
+            removeDownloadListener: null as (() => void) | null,
+            indexUnsub: null as (() => void) | null
         };
     },
     async mounted() {
@@ -260,6 +260,8 @@ export default defineComponent({
         // the background — entering 本地音乐 then renders from memory instead
         // of walking the directory on the spot (the "搜本地音乐太慢" report).
         ensureStartupScan();
+        this.localSongs = getIndexTracks().slice();
+        this.indexUnsub = subscribeIndex((list) => { this.localSongs = list.slice(); });
         const params = (this.$page && (this.$page as any).params) || {};
         const wanted = params.tab || takePendingTab();
         if (wanted) {
@@ -296,6 +298,10 @@ export default defineComponent({
         if (this.playerPulseHandler) {
             musicPlayer.off('stateChanged', this.playerPulseHandler);
             this.playerPulseHandler = null;
+        }
+        if (this.indexUnsub) {
+            this.indexUnsub();
+            this.indexUnsub = null;
         }
         const gm = getGlobalModule();
         if (gm.closeTextEdit && this.searchInputUuid) {
@@ -557,10 +563,6 @@ export default defineComponent({
             // [2.1.19] Diagnostic (one line per second, state cadence): index
             // vs the line the pill is showing, to tell "wrong line" from
             // "wrong scroll".
-            if (state.currentLyricIndex !== (this as any)._pillDiagIdx) {
-                (this as any)._pillDiagIdx = state.currentLyricIndex;
-                console.warn('[pill] idx=' + state.currentLyricIndex + ' shownTime=' + this.pillLineKey + ' mode=' + this.pillMode + ' pos=' + pos.toFixed(2) + ' lineTime=' + line.time + ' words=' + (line.wordTimings || []).length);
-            }
             // `pillKaraokeTime` returns the raw position quantised; the offset
             // is applied once inside `getWordClass` / `currentWordIndex`.
             const t = pillKaraokeTime(pos);
@@ -775,26 +777,12 @@ export default defineComponent({
         /** The 我的 tab doubles as the local library: downloads land in the same
          *  `/userdisk/Music` tree the native `getMusicLibrary` scans, and
          *  `PlayableTrack.sourceType: 'local'` plays a path without a stream URL. */
+        /** [2.1.34] The 我的 tab only shows a song count, so read it from the
+         *  in-memory index that `ensureStartupScan` fills. This used to run
+         *  `getMusicLibrary` (another `find` over the whole tree) on every hub
+         *  re-entry, duplicating the scan the index had just done. */
         async loadLocalMusic() {
-            this.loadingLocal = true;
-            try {
-                const files = await musicDownloader.getDownloadedMusic();
-                this.localSongs = (files || []).map((file: { name: string; path: string; size: number }) => {
-                    const base = String(file.name || file.path || '').replace(/\.[^.]+$/, '');
-                    const parts = base.split(' - ');
-                    return {
-                        path: file.path,
-                        size: Number(file.size || 0),
-                        title: parts.length > 1 ? parts[0] : base,
-                        artist: parts.length > 1 ? parts[1] : '本地文件'
-                    };
-                });
-            } catch (error) {
-                console.warn('[onlineMusic] loadLocalMusic error:', String(error));
-                this.localSongs = [];
-            } finally {
-                this.loadingLocal = false;
-            }
+            this.localSongs = getIndexTracks().slice();
         },
         formatSize(bytes: number) {
             const kb = Number(bytes || 0) / 1024;

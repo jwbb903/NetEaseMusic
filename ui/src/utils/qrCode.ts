@@ -551,5 +551,3 @@ export function encodeQr(text: string, level: QrEccLevel = 'M', forceMask?: numb
 
     return { modules: matrix.modules, version, size: matrix.size };
 }
-
-export { rawDataModules };

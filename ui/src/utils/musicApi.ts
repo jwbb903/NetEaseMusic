@@ -297,17 +297,6 @@ async function buildUrl(path: string): Promise<string> {
     return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-function appendQuery(url: string, params: Record<string, string | number | boolean | undefined>): string {
-    const query = Object.entries(params)
-        .filter(([, value]) => value !== undefined && value !== null && value !== '')
-        .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
-        .join('&');
-    if (!query) {
-        return url;
-    }
-    return `${url}${url.includes('?') ? '&' : '?'}${query}`;
-}
-
 import { officialRequest } from './neteaseOfficial';
 import { encodeQr } from './qrCode';
 import { qrToDataUri } from './qrPng';
@@ -1361,9 +1350,6 @@ export function addSongsToPlaylist(pid: string | number, songIds: Array<string |
     return manipulatePlaylistTracks('add', pid, songIds);
 }
 
-export function removeSongsFromPlaylist(pid: string | number, songIds: Array<string | number>): Promise<number> {
-    return manipulatePlaylistTracks('del', pid, songIds);
-}
 
 export async function getArtistDetailPage(id: string | number, limit: number = 50, offset: number = 0): Promise<ArtistDetailPage | null> {
     const safeLimit = Math.max(1, Math.min(100, Number(limit || 50)));

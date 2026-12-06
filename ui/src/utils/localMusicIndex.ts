@@ -15,9 +15,9 @@
  *     scan so an open page updates live.
  *   - `refresh()` — explicit rescan (pull-to-refresh, post-download hooks).
  */
-import { musicDownloader, getLocalTrackDurations, saveLocalTrackDuration } from './musicService';
+import { musicDownloader, getLocalTrackDurations, saveLocalTrackDurations } from './musicService';
 import * as db from './db';
-import { imageSrc, stripExtension, AUDIO_EXT, IMAGE_EXT, META_EXT } from './localMusicShared';
+import { imageSrc, stripExtension, AUDIO_EXT, IMAGE_EXT } from './localMusicShared';
 import sixi from 'sixi';
 
 export interface LocalTrack {
@@ -40,11 +40,6 @@ export interface LocalTrack {
 
 const CACHE_KEY = 'local_music_index_v1';
 
-function parentDirOf(path: string): string {
-    const slash = path.lastIndexOf('/');
-    return slash > 0 ? path.slice(0, slash) : '';
-}
-
 /**
  * [1.0.97] Probe missing durations with `gst-discoverer-1.0 <file>` and parse
  * the `Duration: 0:04:12.345` line from its output. Serial on purpose — each
@@ -61,6 +56,12 @@ async function measureMissingDurations(list: LocalTrack[]): Promise<void> {
     const pending = list.filter((track) => !track.duration);
     if (!pending.length) return;
     measuringDurations = true;
+    // [2.1.34] Collect results in memory and flush once: the old loop wrote
+    // the whole duration map to flash per track and republished the list per
+    // track. Republish at most every ~500 ms so the page does not re-render
+    // hundreds of times while the probe runs.
+    const measured: Record<string, number> = {};
+    let lastPublish = 0;
     try {
         for (const track of pending) {
             // The index may have been rescanned mid-loop; re-check liveness.
@@ -77,8 +78,12 @@ async function measureMissingDurations(list: LocalTrack[]): Promise<void> {
                 if (current) {
                     current.duration = seconds;
                 }
-                void saveLocalTrackDuration(track.path, seconds);
-                publish();
+                measured[track.path] = seconds;
+                const now = Date.now();
+                if (now - lastPublish > 500) {
+                    lastPublish = now;
+                    publish();
+                }
             } catch (error) {
                 // Single-file probe failure is not fatal; keep going.
             }
@@ -86,6 +91,8 @@ async function measureMissingDurations(list: LocalTrack[]): Promise<void> {
     } finally {
         measuringDurations = false;
     }
+    await saveLocalTrackDurations(measured);
+    if (Object.keys(measured).length) publish();
 }
 
 type Listener = (tracks: LocalTrack[]) => void;
@@ -140,38 +147,30 @@ export async function refresh(): Promise<LocalTrack[]> {
     if (scanning) return tracks;
     scanning = true;
     try {
-        const files = await musicDownloader.getAllLocalFiles();
-        // Covers and sidecars are separate files; collect them first.
-        const covers: Record<string, string> = {};
-        const metas: Record<string, string> = {};
-        // [2.1.33] `<name>.collection.json` manifests, keyed by the folder they
-        // live in, so tracks under it can borrow the playlist cover.
-        const manifests: Record<string, string> = {};
-        files.forEach((file) => {
-            if (file.isDirectory) return;
-            if (IMAGE_EXT.test(file.path)) covers[stripExtension(file.path).toLowerCase()] = file.path;
-            else if (/\.collection\.json$/i.test(file.path)) manifests[parentDirOf(file.path)] = file.path;
-            else if (META_EXT.test(file.path)) metas[stripExtension(file.path).toLowerCase()] = file.path;
-        });
+        // [2.1.34] One native call walks every root with opendir/stat and
+        // parses the sidecars in-process. The old path (one `popen("find")`
+        // per directory, serially, then `fileExists` + `readFile` +
+        // `JSON.parse` per song) remains as a fallback for firmware whose
+        // `sixi` build predates `scanMusicLibrary`.
+        const scanned = await musicDownloader.scanMusicLibrary();
+        const files = scanned.files;
         const playlistCovers: Record<string, string> = {};
-        await Promise.all(Object.keys(manifests).map(async (dir) => {
-            try {
-                const manifest = await musicDownloader.readTrackMeta(manifests[dir]);
-                if (manifest && manifest.name && manifest.cover) {
-                    playlistCovers[String(manifest.name)] = imageSrc(String(manifest.cover));
-                }
-            } catch (error) {
-                /* unreadable manifest: fall back to a track cover */
+        Object.keys(scanned.manifests).forEach((dir) => {
+            const manifest = scanned.manifests[dir];
+            if (manifest && manifest.name && manifest.cover) {
+                playlistCovers[String(manifest.name)] = imageSrc(String(manifest.cover));
             }
-        }));
+        });
 
+        const covers: Record<string, string> = {};
+        files.forEach((file) => {
+            if (!file.isDirectory && IMAGE_EXT.test(file.path)) {
+                covers[stripExtension(file.path).toLowerCase()] = file.path;
+            }
+        });
         const audio = files.filter((file) => !file.isDirectory && AUDIO_EXT.test(file.path));
         const built: LocalTrack[] = [];
-        // Sidecars are small; read them in parallel rather than serially.
-        const parsed = await Promise.all(audio.map((file) => {
-            const metaPath = metas[stripExtension(file.path).toLowerCase()];
-            return metaPath ? musicDownloader.readTrackMeta(metaPath) : Promise.resolve(null);
-        }));
+        const parsed = audio.map((file) => scanned.metas[file.path] || null);
 
         audio.forEach((file, index) => {
             const base = stripExtension(file.path);

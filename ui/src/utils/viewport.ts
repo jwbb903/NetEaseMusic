@@ -72,19 +72,6 @@ export function feedBandHeight(): number {
     return Math.max(120, v.height - v.barHeight - 10);
 }
 
-/**
- * Cover size for the home feed, fitted to the band so the row neither leaves a
- * void above the rail nor runs under it. The 960×266 device gives a 155px band
- * and 134px covers (the hand-tuned value); an 800×254 device gets a taller
- * band and proportionally larger covers instead of a void.
- */
-export function feedCardSize(): { hero: { w: number; h: number }; cover: number } {
-    const band = feedBandHeight();
-    const cover = Math.max(84, Math.min(150, band - 21));
-    const heroW = Math.round(cover * 1.33);
-    return { hero: { w: heroW, h: cover }, cover };
-}
-
 /** Design height for a full-page scroller (everything below the title bar). */
 export function pageBodyHeight(): number {
     const v = viewport();

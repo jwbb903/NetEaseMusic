@@ -445,11 +445,179 @@ static Bson::array listMusicFiles(const std::string& dirPath)
     return results;
 }
 
+// [2.1.34] One native walk of the whole music library.
+//
+// The JS scan used to call `listDirectory` per directory — one `popen("find …")`
+// each, serially — and then one `fileExists` + `readFile` + `JSON.parse` per
+// audio file for its sidecar. A library of N songs in D folders cost D shell
+// spawns plus 2N JS↔native round trips on every launch. This walks the tree
+// with opendir/stat in one pass, parses the sidecars and the
+// `<name>.collection.json` manifests in-process, and hands JS a single object.
+//
+// Returns { files: [{name,path,size,isDirectory}],
+//           metas: { <audio path>: <sidecar object> },
+//           manifests: { <dir path>: <manifest object> } }.
+// Non-audio, non-sidecar files are still listed so the JS keeps the cover map.
+static std::string toLowerAscii(const std::string& value)
+{
+    std::string lower(value);
+    for (char& ch : lower) {
+        if (ch >= 'A' && ch <= 'Z') {
+            ch = static_cast<char>(ch - 'A' + 'a');
+        }
+    }
+    return lower;
+}
+
+static bool endsWithNoCase(const std::string& value, const std::string& suffix)
+{
+    if (value.size() < suffix.size()) {
+        return false;
+    }
+    return toLowerAscii(value.substr(value.size() - suffix.size())) == toLowerAscii(suffix);
+}
+
+static Bson parseJsonSidecar(const std::string& path, bool& ok)
+{
+    ok = false;
+    try {
+        std::string content = readTextFile(path);
+        if (trim(content).empty()) {
+            return Bson();
+        }
+        std::string err;
+        Bson parsed = Bson::parse(content, err);
+        if (err.empty() && parsed.is_object()) {
+            ok = true;
+            return parsed;
+        }
+    } catch (...) {
+        /* unreadable sidecar: the caller falls back to filename parsing */
+    }
+    return Bson();
+}
+
+static void scanMusicLibraryWalk(const std::string& dir, int depth,
+                                std::vector<Bson>& files,
+                                Bson::object& metas,
+                                Bson::object& manifests,
+                                std::map<std::string, bool>& seenDirs)
+{
+    if (depth > 8) {
+        return; // guard against symlink loops; the library is 2-3 levels deep
+    }
+    DIR* handle = opendir(dir.c_str());
+    if (!handle) {
+        return;
+    }
+    std::vector<std::string> subdirs;
+    struct dirent* entry = nullptr;
+    while ((entry = readdir(handle)) != nullptr) {
+        const std::string name = entry->d_name;
+        if (name == "." || name == "..") {
+            continue;
+        }
+        std::string path = dir;
+        if (path.empty() || path[path.size() - 1] != '/') {
+            path += '/';
+        }
+        path += name;
+        struct stat st;
+        if (lstat(path.c_str(), &st) != 0) {
+            continue;
+        }
+        const bool isDir = S_ISDIR(st.st_mode) != 0;
+        const bool isFile = S_ISREG(st.st_mode) != 0;
+        if (!isDir && !isFile) {
+            continue;
+        }
+        Bson::object item;
+        item["name"] = name;
+        item["path"] = path;
+        item["size"] = isFile ? static_cast<double>(st.st_size) : 0.0;
+        item["isDirectory"] = isDir;
+        files.push_back(Bson(item));
+        if (isDir) {
+            if (!seenDirs[path]) {
+                subdirs.push_back(path);
+            }
+            continue;
+        }
+        if (endsWithNoCase(name, ".collection.json")) {
+            bool ok = false;
+            Bson manifest = parseJsonSidecar(path, ok);
+            if (ok) {
+                manifests[dir] = manifest;
+            }
+            continue;
+        }
+        // Sidecars are `<stem>.json` next to `<stem>.<audio ext>`. Pair them by
+        // stem in the same directory so `A.mp3` never picks up `A.live.json`.
+        const size_t dot = name.rfind('.');
+        if (dot == std::string::npos || dot == 0) {
+            continue;
+        }
+        const std::string stem = name.substr(0, dot);
+        const std::string ext = toLowerAscii(name.substr(dot + 1));
+        static const char* const kAudioExt[] = { "mp3", "flac", "wav", "m4a", "aac", "ogg", "ape" };
+        bool isAudio = false;
+        for (const char* candidate : kAudioExt) {
+            if (ext == candidate) {
+                isAudio = true;
+                break;
+            }
+        }
+        if (!isAudio) {
+            continue;
+        }
+        const std::string metaPath = dir + (dir.empty() || dir[dir.size() - 1] != '/' ? "/" : "") + stem + ".json";
+        bool ok = false;
+        Bson meta = parseJsonSidecar(metaPath, ok);
+        if (ok) {
+            metas[path] = meta;
+        }
+    }
+    closedir(handle);
+    std::sort(subdirs.begin(), subdirs.end());
+    for (const std::string& sub : subdirs) {
+        if (seenDirs[sub]) {
+            continue;
+        }
+        seenDirs[sub] = true;
+        scanMusicLibraryWalk(sub, depth + 1, files, metas, manifests, seenDirs);
+    }
+}
+
+static Bson scanMusicLibraryNative(const std::vector<std::string>& roots)
+{
+    Bson::array files;
+    Bson::object metas;
+    Bson::object manifests;
+    std::map<std::string, bool> seenDirs;
+    for (const std::string& root : roots) {
+        std::string normalized = root;
+        while (normalized.size() > 1 && normalized[normalized.size() - 1] == '/') {
+            normalized.erase(normalized.size() - 1);
+        }
+        if (seenDirs[normalized]) {
+            continue;
+        }
+        seenDirs[normalized] = true;
+        std::vector<Bson> rootFiles;
+        scanMusicLibraryWalk(normalized, 0, rootFiles, metas, manifests, seenDirs);
+        files.insert(files.end(), rootFiles.begin(), rootFiles.end());
+    }
+    Bson::object result;
+    result["files"] = Bson(files);
+    result["metas"] = Bson(metas);
+    result["manifests"] = Bson(manifests);
+    return Bson(result);
+}
+
 static Bson::array listDirectoryEntries(const std::string& dirPath)
 {
     Bson::array results;
-    std::string escapedDirPath = dirPath;
-    size_t quotePos = 0;
+    std::string escapedDirPath = dirPath;    size_t quotePos = 0;
     while ((quotePos = escapedDirPath.find('\'', quotePos)) != std::string::npos) {
         escapedDirPath.replace(quotePos, 1, "'\\''");
         quotePos += 4;
@@ -2232,6 +2400,30 @@ void JSShell::readConversationIndex(JQAsyncInfo& info)
     }
 }
 
+void JSShell::scanMusicLibrary(JQAsyncInfo& info)
+{
+    try {
+        ASSERT(info.Length() == 1);
+        ASSERT(info[0].is_array());
+        std::vector<std::string> roots;
+        for (const Bson& item : info[0].array_items()) {
+            if (item.is_string() && !item.string_value().empty()) {
+                roots.push_back(item.string_value());
+            }
+        }
+
+        std::thread([info, roots]() mutable {
+            try {
+                info.post(scanMusicLibraryNative(roots));
+            } catch (const std::exception& e) {
+                info.postError(e.what());
+            }
+        }).detach();
+    } catch (const std::exception& e) {
+        info.postError(e.what());
+    }
+}
+
 void JSShell::listDirectory(JQAsyncInfo& info)
 {
     try {
@@ -2564,6 +2756,7 @@ JSValue createShell(JQModuleEnv* env)
     tpl->SetProtoMethodPromise("parseLyrics", &JSShell::parseLyrics);
     tpl->SetProtoMethodPromise("getDeviceInfo", &JSShell::getDeviceInfo);
     tpl->SetProtoMethodPromise("readConversationIndex", &JSShell::readConversationIndex);
+    tpl->SetProtoMethodPromise("scanMusicLibrary", &JSShell::scanMusicLibrary);
     tpl->SetProtoMethodPromise("listDirectory", &JSShell::listDirectory);
     tpl->SetProtoMethodPromise("startLocalHttpServer", &JSShell::startLocalHttpServer);
     tpl->SetProtoMethodPromise("stopLocalHttpServer", &JSShell::stopLocalHttpServer);
