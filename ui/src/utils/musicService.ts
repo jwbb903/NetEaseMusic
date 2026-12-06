@@ -810,44 +810,41 @@ class MusicDownloader {
             // itself, already gone). Falling back to a fixed extension list when
             // the listing fails keeps the old behaviour for the known names.
             const slash = path.lastIndexOf('/');
-            const dir = slash >= 0 ? path.slice(0, slash) : '';
             const file = slash >= 0 ? path.slice(slash + 1) : path;
             const dot = file.lastIndexOf('.');
             const stem = dot > 0 ? file.slice(0, dot) : file;
-            const prefix = dir ? `${dir}/${stem}` : stem;
+            const prefix = slash >= 0 ? `${path.slice(0, slash)}/${stem}` : stem;
             // Only sidecar extensions. The song name may itself contain dots
             // (`A.mp3` next to `A.live.mp3`), so a bare "starts with stem."
             // match would eat the other song's files.
-            const SIDE_EXT = /^(lrc|nelrc|json|jpg|jpeg|png|webp)$/i;
-            let removed: string[] = [];
-            try {
-                const entries = await shellInstance.listDirectory(dir || '.');
-                for (const entry of entries || []) {
-                    if (entry.type === 'directory') continue;
-                    if (!entry.path || entry.path === path) continue;
-                    const base = entry.path.slice(entry.path.lastIndexOf('/') + 1);
-                    if (!base.startsWith(stem + '.')) continue;
-                    const tail = base.slice(stem.length + 1);
-                    // also sweep interrupted segmented downloads (.part0..N)
-                    if (!SIDE_EXT.test(tail) && !/^part\d+$/i.test(tail)) continue;
-                    await shellInstance.removeFile(entry.path);
-                    removed.push(entry.path);
-                }
-            } catch (error) {
-                /* no listing → fixed list below */
-            }
-            if (!removed.length) {
-                for (const ext of ['lrc', 'nelrc', 'json', 'jpg', 'jpeg', 'png', 'webp']) {
-                    const sibling = `${prefix}.${ext}`;
-                    try {
-                        if (await shellInstance.fileExists(sibling)) {
-                            await shellInstance.removeFile(sibling);
-                        }
-                    } catch (error) {
-                        /* best effort */
+            //
+            // [2.1.30] Probe the fixed sidecar names directly instead of listing
+            // the directory. Listing is one readdir of the whole music folder
+            // (hundreds of entries) PER deleted song; the probes are 8 tiny
+            // independent stat calls that run concurrently, and a missing file
+            // costs nothing. Interrupted segmented downloads leave
+            // `<stem>.mp3.part0..N` next to the file, so those are swept too.
+            const SIDE_EXT = ['lrc', 'nelrc', 'json', 'jpg', 'jpeg', 'png', 'webp'];
+            await Promise.all(SIDE_EXT.map(async (ext) => {
+                const sibling = `${prefix}.${ext}`;
+                try {
+                    if (await shellInstance.fileExists(sibling)) {
+                        await shellInstance.removeFile(sibling);
                     }
+                } catch (error) {
+                    /* best effort */
                 }
-            }
+            }));
+            await Promise.all([0, 1, 2, 3, 4, 5].map(async (i) => {
+                const part = `${path}.part${i}`;
+                try {
+                    if (await shellInstance.fileExists(part)) {
+                        await shellInstance.removeFile(part);
+                    }
+                } catch (error) {
+                    /* best effort */
+                }
+            }));
             return true;
         } catch (e) {
             console.log('[MusicDownloader] deleteMusic error:', e);

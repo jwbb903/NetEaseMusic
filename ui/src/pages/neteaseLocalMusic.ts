@@ -4,7 +4,7 @@ import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import {
     ensureStartupScan, getTracks, isScanning, refresh as rescanIndex,
-    subscribe as subscribeIndex, LocalTrack
+    subscribe as subscribeIndex, dropTracks, LocalTrack
 } from '../utils/localMusicIndex';
 import { imageSrc } from '../utils/localMusicShared';
 
@@ -203,12 +203,14 @@ export default defineComponent({
                 return;
             }
             const paths = this.checked.slice();
-            let removed = 0;
-            for (const path of paths) {
-                if (await musicDownloader.deleteMusic(path)) removed += 1;
-            }
             this.checked = [];
-            await this.reload();
+            // [2.1.30] Drop the rows first so the list reacts on the first
+            // frame, then unlink the files. `deleteMusic` used to be followed
+            // by a full library rescan per batch (and a directory listing per
+            // song), which froze the page for seconds on a large library.
+            dropTracks(paths);
+            const results = await Promise.all(paths.map((path) => musicDownloader.deleteMusic(path)));
+            const removed = results.filter(Boolean).length;
             this.flash(removed === paths.length ? `已删除 ${removed} 首`
                                                : `已删除 ${removed}/${paths.length} 首`);
         },
@@ -222,8 +224,8 @@ export default defineComponent({
             const track = this.pendingDelete;
             this.pendingDelete = null;
             if (!track) return;
+            dropTracks([track.path]);
             const ok = await musicDownloader.deleteMusic(track.path);
-            await this.reload();
             this.flash(ok ? `已删除「${track.title}」` : '删除失败，文件可能被占用');
         },
 

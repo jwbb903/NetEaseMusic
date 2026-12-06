@@ -205,6 +205,28 @@ export async function refresh(): Promise<LocalTrack[]> {
 }
 
 /**
+ * [2.1.30] Remove deleted tracks from the in-memory index without touching
+ * the filesystem.
+ *
+ * Deleting used to end in `refresh()` — a full walk of every music root plus
+ * one sidecar read per song — which is what made "delete" feel frozen on the
+ * pen's slow storage. The deleted files are already gone, so the only thing
+ * the rescan could discover is the new list; building it here is O(N) in
+ * memory and publishes immediately.
+ */
+export function dropTracks(paths: string[]): number {
+    const gone = new Set(paths);
+    const before = tracks.length;
+    tracks = tracks.filter((t) => !gone.has(t.path));
+    const removed = before - tracks.length;
+    if (removed) {
+        publish();
+        void db.set(CACHE_KEY, tracks);
+    }
+    return removed;
+}
+
+/**
  * Startup hook: paint the cached list, then rescan once per launch. Called
  * from the hub page's `mounted()`; later calls are no-ops.
  */
