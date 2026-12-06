@@ -19,6 +19,11 @@ const NETEASE_QUALITY_KEY = 'netease_download_quality';
  * to sample while it runs. That is why the label reads e.g. "9.4 MB · 1.2 MB/s"
  * only once a task completes.
  */
+/** Rows mounted at once; @loadmore extends by this. */
+const PAGE = 60;
+/** Lower sorts first. */
+const RANK: { [status: string]: number } = { downloading: 0, pending: 1, error: 2, completed: 3 };
+
 export default defineComponent({
     data() {
         return {
@@ -35,8 +40,39 @@ export default defineComponent({
             /** Selection mode: tap a row to tick it instead of playing it. */
             selectMode: false,
             selected: [] as string[],
-            unsubscribe: null as null | (() => void)
+            unsubscribe: null as null | (() => void),
+            /** [2.1.31] Rows actually mounted (windowed rendering). */
+            renderLimit: PAGE,
+            /** Search/filter epoch: bump to reset the window. */
+            listEpoch: 0
         };
+    },
+    computed: {
+        /** Filtered by keyword. Memoised so a progress tick on one task does
+         * not re-filter 600 rows through a method call in the template. */
+        sortedTasks(): DownloadTask[] {
+            // Touch listEpoch so resetWindow() recomputes.
+            void this.listEpoch;
+            const keyword = String(this.keyword || '').trim().toLowerCase();
+            const list = keyword
+                ? this.tasks.filter((task) => {
+                    const haystack = (String(task.name || '') + ' ' + String(task.singer || '')).toLowerCase();
+                    return haystack.indexOf(keyword) >= 0;
+                })
+                : this.tasks;
+            // Active first, then queued, failed, done — newest within each.
+            // The old "newest first" put the song transferring RIGHT NOW at
+            // the bottom of a big batch, under hundreds of waiting rows.
+            return list.slice().sort((a, b) => {
+                const ra = RANK[a.status] || 9;
+                const rb = RANK[b.status] || 9;
+                if (ra !== rb) return ra - rb;
+                return (Number(b.enqueuedAt) || 0) - (Number(a.enqueuedAt) || 0);
+            });
+        },
+        renderedTasks(): DownloadTask[] {
+            return this.sortedTasks.slice(0, this.renderLimit);
+        }
     },
     async mounted() {
         this.onEditFinished();
@@ -79,17 +115,17 @@ export default defineComponent({
             }, 2200);
         },
         refresh() {
-            // Newest first: a batch download is appended in playlist order, so
-            // reversing keeps the item currently transferring near the top.
-            this.tasks = musicDownloader.getAllTasks().slice().reverse();
+            this.tasks = musicDownloader.getAllTasks();
         },
-        visibleTasks(): DownloadTask[] {
-            const keyword = String(this.keyword || '').trim().toLowerCase();
-            if (!keyword) return this.tasks;
-            return this.tasks.filter((task) => {
-                const haystack = (String(task.name || '') + ' ' + String(task.singer || '')).toLowerCase();
-                return haystack.indexOf(keyword) >= 0;
-            });
+        /** Called by @loadmore when the scroller nears the end. */
+        onLoadMore() {
+            if (this.renderLimit < this.sortedTasks.length) {
+                this.renderLimit += PAGE;
+            }
+        },
+        resetWindow() {
+            this.renderLimit = PAGE;
+            this.listEpoch += 1;
         },
         statsText() {
             const stats = musicDownloader.getStats();
@@ -155,6 +191,7 @@ export default defineComponent({
                     const result = JSON.parse(jsonData);
                     if (result.editConfirmed) {
                         this.keyword = String(result.text || '').replace(/\n/g, '').trim();
+                        this.resetWindow();
                     }
                 } catch (error) {
                     console.log('[neteaseDownloads] parse error:', error);
@@ -167,6 +204,7 @@ export default defineComponent({
         },
         clearKeyword() {
             this.keyword = '';
+            this.resetWindow();
         },
         openTask(task: DownloadTask) {
             if (task.status !== 'completed' || !task.savedPath) return;
@@ -224,7 +262,7 @@ export default defineComponent({
             else this.selected = this.selected.concat([task.mid]);
         },
         selectAllVisible() {
-            const all = this.visibleTasks().map((task: DownloadTask) => task.mid);
+            const all = this.sortedTasks.map((task: DownloadTask) => task.mid);
             this.selected = this.selected.length === all.length ? [] : all;
         },
         selectionLabel() {

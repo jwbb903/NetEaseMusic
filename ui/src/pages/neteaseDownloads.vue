@@ -1,6 +1,6 @@
 <template>
     <div class="container">
-        <scroller class="main-scroller" scroll-direction="vertical">
+        <scroller class="main-scroller" scroll-direction="vertical" @loadmore="onLoadMore">
             <!-- Bar and search live inside the scroller (see the note on the
                  album page): a fixed 68px of chrome is a third of this band. -->
             <div class="page-bar">
@@ -31,16 +31,19 @@
                 <text class="search-placeholder">{{ keyword || '搜索下载的歌曲' }}</text>
                 <text class="search-clear" v-if="keyword" @click="clearKeyword">清空</text>
             </div>
-            <div class="status-box" v-if="!visibleTasks().length && !keyword">
+            <div class="status-box" v-if="!sortedTasks.length && !keyword">
                 <text class="status-text">还没有下载任务</text>
                 <text class="status-hint">在歌曲页或歌单页发起下载</text>
             </div>
 
-            <div class="status-box" v-else-if="!visibleTasks().length">
+            <div class="status-box" v-else-if="!sortedTasks.length">
                 <text class="status-text">没有匹配「{{ keyword }}」的下载</text>
             </div>
 
-            <div class="task-row" v-for="task in visibleTasks()" :key="task.mid" @click="selectMode ? toggleSelect(task) : openTask(task)">
+            <!-- [2.1.31] Windowed: a 600-song batch used to mount 600 rows and
+                 re-diff all of them on every progress tick. Only the first
+                 `renderLimit` are in the tree; @loadmore extends it. -->
+            <div class="task-row" v-for="task in renderedTasks" :key="task.mid" @click="selectMode ? toggleSelect(task) : openTask(task)">
                 <!-- [2.1.29] Same checkbox as 本地音乐 (34px green square, CSS
                      drawn — ✓ glyphs are not in the pen font). The old 18px
                      dot was too small to hit reliably. -->
@@ -59,6 +62,7 @@
                 <text class="task-del" v-if="!selectMode" @click.stop="deleteOne(task)">删除</text>
             </div>
 
+            <text class="list-more" v-if="renderedTasks.length < sortedTasks.length">上滑加载更多（{{ renderedTasks.length }}/{{ sortedTasks.length }}）</text>
             <div class="bottom-gap" :style="{ height: selectMode ? '100px' : '16px' }"></div>
         </scroller>
 
@@ -67,7 +71,7 @@
              text that used to sit under the page bar. -->
         <div class="local-toolbar" v-if="selectMode">
             <div class="local-tool-btn" @click="selectAllVisible()">
-                <text class="local-tool-text">{{ selected.length && selected.length === visibleTasks().length ? '取消全选' : '全选' }}</text>
+                <text class="local-tool-text">{{ selected.length && selected.length === sortedTasks.length ? '取消全选' : '全选' }}</text>
             </div>
             <div class="local-tool-btn local-tool-danger" @click="deleteSelected()">
                 <text class="local-tool-text">删除({{ selected.length }})</text>

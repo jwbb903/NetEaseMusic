@@ -28,6 +28,9 @@ export interface DownloadTask {
     speedText?: string;
     /** 1-based position while waiting in the batch queue. */
     queuePosition?: number;
+    /** [2.1.31] When the task was registered; the downloads page orders
+     * same-status rows by this (newest first). */
+    enqueuedAt?: number;
 }
 
 export interface DownloadOptions {
@@ -335,7 +338,8 @@ class MusicDownloader {
             stage: 'prepare',
             stageText: '等待中',
             lyricSaved: false,
-            queuePosition: this.queue.length + 1
+            queuePosition: this.queue.length + 1,
+            enqueuedAt: Date.now()
         });
         this.queue.push(options);
         this._notify('taskUpdated', this.tasks.get(options.mid));
