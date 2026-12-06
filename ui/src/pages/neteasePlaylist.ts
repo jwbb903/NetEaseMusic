@@ -145,6 +145,17 @@ export default defineComponent({
                     return;
                 }
                 const quality = Number(await storage.get('netease_download_quality') || 5);
+                // [2.1.33] Keep the playlist together on disk: a `歌单/<name>/`
+                // folder, its cover and a manifest, so the local library can
+                // offer it as one unit. Only for whole-playlist downloads —
+                // picking songs out of a playlist is a loose download.
+                const collection = this.playlist ? {
+                    type: 'playlist' as const,
+                    id: this.playlistId,
+                    name: this.playlistName || `歌单 ${this.playlistId}`,
+                    cover: this.playlist.coverImgUrl || '',
+                    count: this.songs.length
+                } : undefined;
                 const added = musicDownloader.enqueueAll(this.songs.map((song: Song) => ({
                     mid: song.mid,
                     name: song.name,
@@ -152,7 +163,8 @@ export default defineComponent({
                     quality,
                     cover: song.albumImg,
                     album: song.album,
-                    albumId: song.albumId
+                    albumId: song.albumId,
+                    collection
                 })));
                 this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
             } catch (error) {

@@ -33,6 +33,18 @@ export interface DownloadTask {
     enqueuedAt?: number;
 }
 
+/** [2.1.33] A set of tracks downloaded together and kept together on disk. */
+export interface DownloadCollection {
+    /** `playlist` | `album` — decides the parent folder name. */
+    type: 'playlist' | 'album';
+    id: string;
+    name: string;
+    /** NetEase CDN url of the playlist/album cover, saved next to the tracks. */
+    cover?: string;
+    /** Track count at enqueue time, written into the manifest. */
+    count?: number;
+}
+
 export interface DownloadOptions {
     mid: string;
     name: string;
@@ -43,6 +55,12 @@ export interface DownloadOptions {
     album?: string;
     albumId?: string;
     duration?: number;
+    /** [2.1.33] Where this download belongs. Set by the playlist / album page
+     *  when the user downloads a whole collection: the files then land in a
+     *  `<music dir>/歌单/<name>/` (or `专辑/`) subfolder next to the cover and a
+     *  `<name>.collection.json` manifest, and the per-track sidecar records the
+     *  membership so the local library can group by playlist. */
+    collection?: DownloadCollection;
     onProgress?: (progress: number) => void;
     onComplete?: (path: string) => void;
     onError?: (error: string) => void;
@@ -86,6 +104,73 @@ export async function setSongTapAction(value: SongTapAction): Promise<void> {
 export function getFolderPerSong(): boolean {
     return FOLDER_PER_SONG;
 }
+
+/** [2.1.33] Parent folder name for a collection download. Kept Chinese so it
+ *  reads naturally next to the user's own folders in the file manager. */
+export function collectionRootFolder(type: DownloadCollection['type']): string {
+    return `${getMusicDir()}/${type === 'album' ? '专辑' : '歌单'}`;
+}
+
+/** `<music>/歌单/<name>` for a playlist, `<music>/专辑/<name>` for an album. */
+export function collectionFolder(collection: DownloadCollection): string {
+    return `${collectionRootFolder(collection.type)}/${musicDownloader.sanitizeFileName(collection.name)}`;
+}
+
+const COLLECTION_MANIFEST_SUFFIX = '.collection.json';
+
+/**
+ * Write `<folder>/<name>.collection.json` and pull the cover down as
+ * `<folder>/cover.<ext>`. Idempotent: 600 songs of one playlist all call this
+ * and only the first one does the work; the manifest records the intended
+ * track count so a half-finished download can be told apart from a complete
+ * one. The local-music scan treats the cover as the folder's artwork.
+ */
+async function ensureCollectionManifest(collection: DownloadCollection, folder: string): Promise<void> {
+    const key = `${collection.type}:${collection.id}`;
+    if (collectionManifests.has(key)) return;
+    collectionManifests.add(key);
+    try {
+        const manifestPath = `${folder}/${musicDownloader.sanitizeFileName(collection.name)}${COLLECTION_MANIFEST_SUFFIX}`;
+        if (shellInstance.fileExists && await shellInstance.fileExists(manifestPath)) return;
+        let coverPath = '';
+        if (collection.cover) {
+            const ext = musicDownloader.getCoverExtension(collection.cover);
+            const target = `${folder}/cover.${ext}`;
+            try {
+                const response = await shellInstance.httpDownload({
+                    method: 'GET',
+                    url: collection.cover,
+                    filePath: target,
+                    followLocation: true,
+                    timeout: 60,
+                    connectTimeout: 10
+                });
+                if (response && response.filePath === target && response.status >= 200 && response.status < 400) {
+                    coverPath = target;
+                }
+            } catch (error) {
+                /* cover is optional */
+            }
+        }
+        await shellInstance.writeFile({
+            path: manifestPath,
+            content: JSON.stringify({
+                type: collection.type,
+                id: collection.id,
+                name: collection.name,
+                cover: coverPath,
+                count: Number(collection.count || 0),
+                savedAt: Date.now()
+            })
+        });
+    } catch (error) {
+        // Let a later track retry if the manifest did not get written.
+        collectionManifests.delete(key);
+        console.log('[MusicDownloader] collection manifest error:', error);
+    }
+}
+
+const collectionManifests = new Set<string>();
 
 export async function setFolderPerSong(value: boolean): Promise<void> {
     FOLDER_PER_SONG = !!value;
@@ -333,7 +418,8 @@ class MusicDownloader {
         }
     }
 
-    private sanitizeFileName(name: string): string {
+    /** Public: the collection folder name goes through the same scrub. */
+    sanitizeFileName(name: string): string {
         return name
             .replace(/[<>:"/\\|?*]/g, '_')
             .replace(/\s+/g, ' ')
@@ -350,7 +436,7 @@ class MusicDownloader {
         return '';
     }
 
-    private getCoverExtension(url: string): string {
+    getCoverExtension(url: string): string {
         const cleanUrl = String(url || '').split('?')[0];
         const match = cleanUrl.match(/\.([a-zA-Z0-9]+)$/);
         const ext = (match?.[1] || 'jpg').toLowerCase();
@@ -501,7 +587,7 @@ class MusicDownloader {
     async download(options: DownloadOptions): Promise<string> {
         await this.init();
 
-        const { mid, name, singer, quality, cover, album, albumId, duration, onProgress, onComplete, onError } = options;
+        const { mid, name, singer, quality, cover, album, albumId, duration, collection, onProgress, onComplete, onError } = options;
 
         const existingTask = this.tasks.get(mid);
         if (existingTask && existingTask.status === 'downloading') {
@@ -558,17 +644,25 @@ class MusicDownloader {
             // files directly in MUSIC_DIR). The local-music scan walks
             // recursively, so both layouts are visible on the 本地音乐 page.
             const songStem = `${safeSinger} - ${safeName}`;
+            // [2.1.33] Collection downloads (a whole playlist / album) land in their
+            // own folder under `<music>/歌单` or `<music>/专辑`, with the cover and
+            // a manifest beside the tracks, so the folder is self-describing and
+            // the local library can offer it as one unit. Folder-per-song stays
+            // honoured inside that folder.
+            const collectionDir = collection ? collectionFolder(collection) : '';
+            const parentDir = collectionDir || MUSIC_DIR;
             const baseFilePath = FOLDER_PER_SONG
-                ? `${MUSIC_DIR}/${songStem}/${songStem}`
-                : `${MUSIC_DIR}/${songStem}`;
+                ? `${parentDir}/${songStem}/${songStem}`
+                : `${parentDir}/${songStem}`;
             const filePath = `${baseFilePath}.${urlInfo.format}`;
 
-            if (FOLDER_PER_SONG && shellInstance) {
+            if (shellInstance) {
                 try {
-                    await shellInstance.makeDirs(`${MUSIC_DIR}/${songStem}`);
+                    await shellInstance.makeDirs(FOLDER_PER_SONG ? `${parentDir}/${songStem}` : parentDir);
                 } catch (error) {
                     console.log('[MusicDownloader] makeDirs error:', error);
                 }
+                if (collection) await ensureCollectionManifest(collection, parentDir);
             }
 
             console.log('[MusicDownloader] downloading to:', filePath);
@@ -669,7 +763,13 @@ class MusicDownloader {
                         cover: coverPath || '',
                         source,
                         quality: urlInfo.quality || '',
-                        savedAt: Date.now()
+                        savedAt: Date.now(),
+                        // [2.1.33] Membership in a downloaded collection, so the
+                        // local library can list the playlist without having to
+                        // walk the folder tree to infer it.
+                        ...(collection ? {
+                            collection: { type: collection.type, id: collection.id, name: collection.name }
+                        } : {})
                     });
 
                     this.updateTask(mid, {

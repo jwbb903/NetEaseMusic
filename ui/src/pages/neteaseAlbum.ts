@@ -180,6 +180,15 @@ export default defineComponent({
         async downloadAll() {
             if (!this.songs.length) return;
             const quality = Number(await storage.get(NETEASE_QUALITY_KEY) || 5);
+            // [2.1.33] Whole-album downloads land in `专辑/<name>/` with the
+            // cover and a manifest, same as playlists.
+            const collection = {
+                type: 'album' as const,
+                id: String(this.album.id || this.$page.options?.id || ''),
+                name: this.album.name || String(this.$page.options?.name || '专辑'),
+                cover: this.album.picUrl || '',
+                count: this.songs.length
+            };
             const added = musicDownloader.enqueueAll(this.songs.map((song: Song) => ({
                 mid: song.mid,
                 name: song.name,
@@ -187,7 +196,8 @@ export default defineComponent({
                 quality,
                 cover: song.albumImg,
                 album: song.album,
-                albumId: song.albumId
+                albumId: song.albumId,
+                collection
             })));
             this.showStatus(added ? `已加入 ${added} 首到下载队列` : '这些歌曲已在队列或已下载');
         },

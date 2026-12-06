@@ -31,9 +31,19 @@ export interface LocalTrack {
     duration: number;
     /** Extension, shown as the fallback badge when there is no cover. */
     format: string;
+    /** [2.1.33] Name of the playlist/album this file was downloaded as part of,
+     *  read from the sidecar's `collection`. Empty for loose downloads. */
+    playlist: string;
+    /** The playlist's own cover (from its `.collection.json`), if saved. */
+    playlistCover: string;
 }
 
 const CACHE_KEY = 'local_music_index_v1';
+
+function parentDirOf(path: string): string {
+    const slash = path.lastIndexOf('/');
+    return slash > 0 ? path.slice(0, slash) : '';
+}
 
 /**
  * [1.0.97] Probe missing durations with `gst-discoverer-1.0 <file>` and parse
@@ -134,11 +144,26 @@ export async function refresh(): Promise<LocalTrack[]> {
         // Covers and sidecars are separate files; collect them first.
         const covers: Record<string, string> = {};
         const metas: Record<string, string> = {};
+        // [2.1.33] `<name>.collection.json` manifests, keyed by the folder they
+        // live in, so tracks under it can borrow the playlist cover.
+        const manifests: Record<string, string> = {};
         files.forEach((file) => {
             if (file.isDirectory) return;
             if (IMAGE_EXT.test(file.path)) covers[stripExtension(file.path).toLowerCase()] = file.path;
+            else if (/\.collection\.json$/i.test(file.path)) manifests[parentDirOf(file.path)] = file.path;
             else if (META_EXT.test(file.path)) metas[stripExtension(file.path).toLowerCase()] = file.path;
         });
+        const playlistCovers: Record<string, string> = {};
+        await Promise.all(Object.keys(manifests).map(async (dir) => {
+            try {
+                const manifest = await musicDownloader.readTrackMeta(manifests[dir]);
+                if (manifest && manifest.name && manifest.cover) {
+                    playlistCovers[String(manifest.name)] = imageSrc(String(manifest.cover));
+                }
+            } catch (error) {
+                /* unreadable manifest: fall back to a track cover */
+            }
+        }));
 
         const audio = files.filter((file) => !file.isDirectory && AUDIO_EXT.test(file.path));
         const built: LocalTrack[] = [];
@@ -173,7 +198,12 @@ export async function refresh(): Promise<LocalTrack[]> {
                 // value is written back the first time the track plays
                 // (see `persistLocalDuration`).
                 duration: Number((meta && meta.duration) || 0),
-                format: ext.toUpperCase()
+                format: ext.toUpperCase(),
+                // [2.1.33] Playlist membership comes from the sidecar, never
+                // from the folder name: a user may move or rename the folder
+                // in the file manager and the grouping must survive that.
+                playlist: String((meta && meta.collection && meta.collection.name) || '').trim(),
+                playlistCover: playlistCovers[String((meta && meta.collection && meta.collection.name) || '').trim()] || ''
             });
         });
         built.sort((a, b) => a.title.localeCompare(b.title));

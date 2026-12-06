@@ -14,6 +14,14 @@ interface GroupRow {
     cover: string;
 }
 
+/** The field a group mode buckets by. Playlists come from the download sidecar
+ *  (`LocalTrack.playlist`); loose tracks have none and are skipped there. */
+function groupKey(track: LocalTrack, mode: string): string {
+    if (mode === 'artist') return track.artist;
+    if (mode === 'playlist') return track.playlist || '';
+    return track.album;
+}
+
 /**
  * 本地音乐.
  *
@@ -40,7 +48,7 @@ export default defineComponent({
             keyword: '',
             isLoading: false,
             /** song = flat list, artist/album = grouped index. */
-            groupMode: 'song' as 'song' | 'artist' | 'album',
+            groupMode: 'song' as 'song' | 'artist' | 'album' | 'playlist',
             /** Set while drilling into one artist/album. */
             activeGroup: '',
             inputTaskUuid: '',
@@ -76,13 +84,21 @@ export default defineComponent({
         }
     },
     computed: {
+        /** [2.1.33] Groups show only on the artist/album tab with no drill-down.
+         *  Kept as a flat boolean (not an inline ternary on the v-for) so the
+         *  template compiler can track the dependency. */
+        showGroups(): boolean {
+            return this.groupMode !== 'song' && !this.activeGroup;
+        },
+        /** [2.1.33] Whether any indexed track came from a playlist download. */
+        hasPlaylists(): boolean {
+            return this.tracks.some((track) => !!track.playlist);
+        },
         /** Tracks after the active drill-down and the search box. */
         visibleTracks(): LocalTrack[] {
             let list = this.tracks;
             if (this.activeGroup) {
-                list = list.filter((track) => this.groupMode === 'artist'
-                    ? track.artist === this.activeGroup
-                    : track.album === this.activeGroup);
+                list = list.filter((track) => groupKey(track, this.groupMode) === this.activeGroup);
             }
             const needle = this.keyword.trim().toLowerCase();
             if (!needle) return list;
@@ -97,14 +113,17 @@ export default defineComponent({
             const buckets: Record<string, GroupRow> = {};
             const source = this.activeGroup ? this.tracks : this.tracks;
             source.forEach((track) => {
-                const name = this.groupMode === 'artist' ? track.artist : track.album;
+                const name = groupKey(track, this.groupMode);
                 if (!name) return;
                 if (!buckets[name]) {
                     buckets[name] = { name, count: 0, cover: '' };
                 }
                 buckets[name].count += 1;
-                if (!buckets[name].cover && track.cover) {
-                    buckets[name].cover = track.cover;
+                // A playlist row shows the playlist's own cover when it was saved;
+                // artist/album rows borrow the first track cover they see.
+                const rowCover = (this.groupMode === 'playlist' && track.playlistCover) || track.cover;
+                if (!buckets[name].cover && rowCover) {
+                    buckets[name].cover = rowCover;
                 }
             });
             const rows = Object.keys(buckets).map((key) => buckets[key]);
@@ -164,7 +183,7 @@ export default defineComponent({
         clearKeyword() {
             this.keyword = '';
         },
-        setGroupMode(mode: 'song' | 'artist' | 'album') {
+        setGroupMode(mode: 'song' | 'artist' | 'album' | 'playlist') {
             this.groupMode = mode;
             this.activeGroup = '';
         },

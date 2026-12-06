@@ -75,6 +75,20 @@
     flex-direction: column;
 }
 
+/* [2.1.33] Wrappers around the two mutually exclusive lists. A bare <div>
+ * inside the column scroller shrinks to its content unless told otherwise. */
+.group-list {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.track-list {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
 .status-box {
     display: flex;
     padding: 18px 0;
