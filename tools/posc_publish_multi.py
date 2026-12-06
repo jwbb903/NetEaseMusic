@@ -33,13 +33,16 @@ TOKEN_FILE = '/tmp/posc_token'
 TOOLCHAIN_TO_ABI = {
     'aarch64--glibc--stable-2018.11-1': 'glibc-x',
     'armv7-eabihf--glibc--stable-2018.11-1': 'glibc-s',
-    'armv7-eabihf--glibc--stable-2024.02-1': 'glibc-x5',
+    # X5 / X6 are the Linaro toolchain (PSDD「多机型适配」: 32 位 glibc ·
+    # Linaro 档 = 词典笔 X5 / X6). The 2024.02 buildroot toolchain is not a
+    # documented device tier; its package was never published.
+    'arm-unknown-linux-gnueabihf': 'glibc-x5',
     'armv7-eabihf--uclibc--bleeding-edge-2018.11-1': 'uclibc-a',
 }
 ABI_LABEL = {
     'glibc-x': 'X 系列 / P 系列 / X3 / SpaceX（aarch64 glibc）',
     'glibc-s': 'S6 / S7 系列（armv7 glibc 2018）',
-    'glibc-x5': 'X5 / X8 系列（armv7 glibc 2024）',
+    'glibc-x5': 'X5 / X6 系列（armv7 glibc, Linaro 工具链）',
     'uclibc-a': 'A7 / A6 Pro 系列（armv7 uclibc）',
 }
 
