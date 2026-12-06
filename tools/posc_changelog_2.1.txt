@@ -39,7 +39,7 @@
 · 发布包改为按工具链分别构建，同一工具链的机型通用：
    - X 系列 / P 系列 / X3 / SpaceX（aarch64 glibc）
    - S6 / S7 系列（armv7 glibc 2018）
-   - X5 / X8 系列（armv7 glibc 2024）
+   - X5 / X6 系列（armv7 glibc, Linaro 工具链）
    - A7 / A6 Pro 系列（armv7 uclibc）
 · 搜索页黑边、歌词岛裁切等问题均按真机实测修正，不再依赖单一机型尺寸。
 

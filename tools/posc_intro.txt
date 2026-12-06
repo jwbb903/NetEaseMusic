@@ -5,7 +5,7 @@
 ■ 多机型适配
 · X 系列 / P 系列 / X3 / SpaceX（aarch64）
 · S6 / S7 系列（armv7 glibc）
-· X5 / X8 系列（armv7 glibc 2024）
+· X5 / X6 系列（armv7 glibc, Linaro 工具链）
 · A7 / A6 Pro 系列（armv7 uclibc）
 按你的机型下载对应的包即可，同一系列内通用。
 

@@ -39,12 +39,7 @@ jobs:
             arch: ELF 32-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
             version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
-            models: s6p x5
-          - toolchain: armv7-eabihf--glibc--stable-2024.02-1
-            arch: ELF 32-bit
-            toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2024.02-1.tar.bz2
-            version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
-            models: (armv7 glibc, 2024.02)
+            models: s6p
           - toolchain: armv7-eabihf--uclibc--bleeding-edge-2018.11-1
             arch: ELF 32-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--uclibc--bleeding-edge-2018.11-1.tar.bz2
