@@ -55,7 +55,7 @@ import {
     loadReleaseAudioSetting
 } from './utils/musicPlayer'; // bytecode: ./musicPlayer-681e9f9c.js
 import { loadLyricConfig } from './utils/lyricConfig'; // bytecode: ./lyricConfig-8b183d6e.js
-import { loadDownloadConcurrency } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
+import { loadDownloadConcurrency, musicDownloader } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
 import './utils/musicApi'; // bytecode: ./musicApi-88626c68.js        (side-effect import)
 import './utils/db'; // bytecode: ./db-3026c2f4.js                    (side-effect import)
 
@@ -374,6 +374,15 @@ class App extends $falcon.App {
             await musicPlayer.restorePlayerState();
         } catch (err) {
             console.log('[App] restorePlayerState error:', err);
+        }
+
+        // [2.1.36] Bring back the download queue the previous session left
+        // behind, so closing the app mid-batch does not lose the list. Runs
+        // before any page mounts; `restoreQueue()` is idempotent.
+        try {
+            await musicDownloader.restoreQueue();
+        } catch (err) {
+            console.log('[App] restoreQueue error:', err);
         }
 
         this.applySavedAudioDevice();

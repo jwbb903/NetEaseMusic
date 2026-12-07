@@ -7,6 +7,9 @@
                 <text class="page-back" @click="goBack">返回</text>
                 <text class="page-title">下载管理</text>
                 <text class="page-stat">{{ statsText() }}</text>
+                <!-- [2.1.36] Global stop / resume. Only shown while there is
+                     something downloading, queued or stopped. -->
+                <text class="page-action" v-if="!selectMode && canToggleDownloads" @click="toggleDownloading">{{ stopped ? '继续' : '停止' }}</text>
                 <text class="page-action" @click="toggleSelectMode">{{ selectMode ? '取消' : '选择' }}</text>
                 <text class="page-action" v-if="!selectMode" @click="clearFinished">清除已完成</text>
             </div>
@@ -59,6 +62,9 @@
                     <text class="task-stage" :class="stageClass(task)">{{ stageLabel(task) }}</text>
                     <text class="task-meta">{{ metaLabel(task) }}</text>
                 </div>
+                <!-- [2.1.36] Per-row stop / resume for anything not finished. -->
+                <text class="task-stop" v-if="!selectMode && (task.status === 'downloading' || task.status === 'pending')" @click.stop="stopTask(task)">停止</text>
+                <text class="task-stop" v-if="!selectMode && task.status === 'paused'" @click.stop="resumeTask(task)">继续</text>
                 <text class="task-del" v-if="!selectMode" @click.stop="deleteOne(task)">删除</text>
             </div>
 

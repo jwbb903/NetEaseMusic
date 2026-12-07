@@ -22,7 +22,7 @@ const NETEASE_QUALITY_KEY = 'netease_download_quality';
 /** Rows mounted at once; @loadmore extends by this. */
 const PAGE = 60;
 /** Lower sorts first. */
-const RANK: { [status: string]: number } = { downloading: 0, pending: 1, error: 2, completed: 3 };
+const RANK: { [status: string]: number } = { downloading: 0, paused: 1, pending: 2, error: 3, completed: 4 };
 
 export default defineComponent({
     data() {
@@ -44,10 +44,18 @@ export default defineComponent({
             /** [2.1.31] Rows actually mounted (windowed rendering). */
             renderLimit: PAGE,
             /** Search/filter epoch: bump to reset the window. */
-            listEpoch: 0
+            listEpoch: 0,
+            /** [2.1.36] Mirrors `musicDownloader.isStopped()` for the header button. */
+            stopped: false
         };
     },
     computed: {
+        /** [2.1.36] Show 停止/继续 only when there is something to act on. */
+        canToggleDownloads(): boolean {
+            void this.listEpoch;
+            return this.tasks.some((task: DownloadTask) =>
+                task.status === 'downloading' || task.status === 'pending' || task.status === 'paused');
+        },
         /** Filtered by keyword. Memoised so a progress tick on one task does
          * not re-filter 600 rows through a method call in the template. */
         sortedTasks(): DownloadTask[] {
@@ -116,6 +124,31 @@ export default defineComponent({
         },
         refresh() {
             this.tasks = musicDownloader.getAllTasks();
+            this.stopped = musicDownloader.isStopped();
+        },
+        /** [2.1.36] Global 停止 / 继续. Stopping keeps every row in place, so the
+         *  list is still there after a restart — that is the point of it. */
+        async toggleDownloading() {
+            if (this.stopped) {
+                const resumed = musicDownloader.resumeAll();
+                this.refresh();
+                this.showStatus(resumed ? `继续下载 ${resumed} 首` : '没有可继续的任务');
+                return;
+            }
+            const running = await musicDownloader.stopAll();
+            this.refresh();
+            this.showStatus(running ? `已停止 ${running} 首，可随时继续` : '已停止排队');
+        },
+        /** Stop one row (aborts it if the transfer is already running). */
+        async stopTask(task: DownloadTask) {
+            await musicDownloader.cancelTask(task.mid);
+            this.refresh();
+            this.showStatus(`已停止「${task.name}」`);
+        },
+        resumeTask(task: DownloadTask) {
+            const ok = musicDownloader.resumeTask(task.mid);
+            this.refresh();
+            this.showStatus(ok ? `继续「${task.name}」` : '无法继续该任务');
         },
         /** Called by @loadmore when the scroller nears the end. */
         onLoadMore() {
@@ -138,17 +171,19 @@ export default defineComponent({
         barClass(task: DownloadTask) {
             if (task.status === 'completed') return 'task-bar-done';
             if (task.status === 'error') return 'task-bar-error';
-            if (task.status === 'pending') return 'task-bar-idle';
+            if (task.status === 'pending' || task.status === 'paused') return 'task-bar-idle';
             return 'task-bar-active';
         },
         stageClass(task: DownloadTask) {
             if (task.status === 'completed') return 'task-stage-done';
             if (task.status === 'error') return 'task-stage-error';
+            if (task.status === 'paused') return 'task-stage-paused';
             return '';
         },
         stageLabel(task: DownloadTask) {
             if (task.status === 'completed') return '已完成';
             if (task.status === 'error') return '失败';
+            if (task.status === 'paused') return '已停止';
             if (task.status === 'pending') {
                 return task.queuePosition ? `排队 ${task.queuePosition}` : '等待中';
             }
@@ -159,6 +194,7 @@ export default defineComponent({
             const parts: string[] = [];
             if (task.sizeText) parts.push(task.sizeText);
             if (task.speedText) parts.push(task.speedText);
+            if (task.status === 'paused') parts.push('已停止');
             if (task.status === 'completed' && task.lyricSaved) parts.push('含歌词');
             if (!parts.length && task.qualityName) parts.push(task.qualityName);
             return parts.join(' · ');

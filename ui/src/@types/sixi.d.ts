@@ -20,11 +20,21 @@ declare module 'sixi' {
 
     export interface HttpDownloadOptions extends HttpRequestOptions {
         filePath: string;
+        /** [2.1.36] Cancellation token — pass the same string to
+         *  `Shell.cancelDownload({ downloadId })` to abort the transfer. */
+        downloadId?: string;
     }
 
     export interface HttpDownloadResponse {
         status: number;
         filePath: string;
+        /** [2.1.36] True when the transfer was stopped by `cancelDownload`;
+         *  `status` is 0 and the partial file has already been removed. */
+        cancelled?: boolean;
+    }
+
+    export interface CancelDownloadOptions {
+        downloadId: string;
     }
 
     export interface HttpStreamOptions extends HttpRequestOptions {
@@ -106,6 +116,7 @@ declare module 'sixi' {
         static httpGet(url: string): Promise<string>;
         static httpRequest(options: HttpRequestOptions): Promise<HttpResponse>;
         static httpDownload(options: HttpDownloadOptions): Promise<HttpDownloadResponse>;
+        static cancelDownload(options: CancelDownloadOptions): Promise<{ downloadId: string; ok: boolean }>;
         static httpStream(options: HttpStreamOptions): Promise<HttpStreamEndEvent>;
         static readFile(path: string): Promise<string>;
         static writeFile(options: FileWriteOptions): Promise<FileWriteResponse>;

@@ -3,8 +3,9 @@
 // Exports app ID, current version, and update log array
 
 export const APP_ID = '8001749691786668';
-export const CURRENT_VERSION = '2.1.35';
+export const CURRENT_VERSION = '2.1.36';
 export const UPDATE_LOG = [
+    '2.1.36: 下载管理新增停止与继续，关掉应用再打开时下载列表和进度会恢复；单首下载也能单独停止',
     '2.1.35: 修正 X5 / X6 系列的机型适配库，提升在这些机型上的兼容性',
     '2.1.34: 本地音乐扫描改为原生层一次完成，大曲库（数百首）打开和刷新明显更快；搜索、列表滚动更流畅；精简了若干无用代码',
     '2.1.33: 下载整个歌单或专辑时自动归到「歌单」或「专辑」文件夹，保存封面和歌单信息；本地音乐新增「歌单」分组，点专辑/歌手/歌单直接列出该组歌曲',

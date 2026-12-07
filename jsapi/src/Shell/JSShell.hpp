@@ -45,6 +45,7 @@ public:
     void httpGet(JQAsyncInfo& info);
     void httpRequest(JQAsyncInfo& info);
     void httpDownload(JQAsyncInfo& info);
+    void cancelDownload(JQAsyncInfo& info);
     void httpStream(JQAsyncInfo& info);
     void readFile(JQAsyncInfo& info);
     void writeFile(JQAsyncInfo& info);

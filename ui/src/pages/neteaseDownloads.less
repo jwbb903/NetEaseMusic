@@ -206,6 +206,11 @@
     color: @brand;
 }
 
+/* [2.1.36] A stopped transfer: muted, not red — it is a user choice, not a fault. */
+.task-stage-paused {
+    color: @text-3;
+}
+
 .task-meta {
     font-size: @font-xs;
     color: @text-3;
@@ -327,6 +332,14 @@
 .task-del {
     font-size: @font-md;
     color: #ec4141;
+    margin-left: 10px;
+    padding: 13px 0;
+}
+
+/* [2.1.36] Per-row 停止 / 继续, sat left of 删除. */
+.task-stop {
+    font-size: @font-md;
+    color: @text-2;
     margin-left: 10px;
     padding: 13px 0;
 }

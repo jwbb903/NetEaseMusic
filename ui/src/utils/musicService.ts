@@ -11,7 +11,7 @@ export interface DownloadTask {
     singer: string;
     quality: number;
     qualityName: string;
-    status: 'pending' | 'downloading' | 'completed' | 'error';
+    status: 'pending' | 'downloading' | 'completed' | 'error' | 'paused';
     progress: number;
     stage?: DownloadStage;
     stageText?: string;
@@ -66,6 +66,22 @@ export interface DownloadOptions {
     onComplete?: (path: string) => void;
     onError?: (error: string) => void;
 }
+
+/** [2.1.36] Persisted form of a queued download (no callbacks). */
+export interface SavedDownload {
+    mid: string;
+    name: string;
+    singer: string;
+    quality: number;
+    cover?: string;
+    album?: string;
+    albumId?: string;
+    duration?: number;
+    collection?: DownloadCollection;
+}
+
+/** Where the pending queue is stored so it survives an app restart. */
+const DOWNLOAD_QUEUE_KEY = 'download_queue';
 
 /** Where downloads land. `MUSIC_DIR` is a `let` (not `const`) so the user can
  *  point the downloader at a different folder: every use site below reads the
@@ -314,6 +330,224 @@ class MusicDownloader {
     private draining: boolean = false;
     private active: number = 0;
 
+    /** [2.1.36] True while the user has pressed 停止. The queue survives (in
+     *  memory and on disk) but `drain()` refuses to start anything, so
+     *  reopening the app restores the list exactly as it was left. */
+    private stopped: boolean = false;
+
+    /** Serialised form of a queued download. `DownloadOptions` carries three
+     *  callbacks that cannot survive a restart — and are not needed to, since
+     *  the downloads page re-reads `tasks` rather than relying on them. */
+    private serializableQueue(): SavedDownload[] {
+        return this.queue.map((item) => ({
+            mid: item.mid,
+            name: item.name,
+            singer: item.singer,
+            quality: item.quality,
+            cover: item.cover,
+            album: item.album,
+            albumId: item.albumId,
+            duration: item.duration,
+            collection: item.collection
+        }));
+    }
+
+    /** Write the pending list so a restart can rebuild it. Fire-and-forget:
+     *  a failed write must never block a download. */
+    private persistQueue(): void {
+        const payload = { stopped: this.stopped, items: this.serializableQueue() };
+        void db.set(DOWNLOAD_QUEUE_KEY, payload).catch(() => { /* non-fatal */ });
+    }
+
+    /** Re-queue whatever the previous session left pending.
+     *
+     *  Public so `app.js` can run it at startup: without that the queue would
+     *  only come back once the user opened 下载管理, and an interrupted batch
+     *  would sit still until then. Idempotent — `init()` calls it again after
+     *  the disk scan and the `tasks.has` guard skips what is already there. */
+    async restoreQueue(): Promise<void> {
+        let saved: any = null;
+        try {
+            saved = await db.get<any>(DOWNLOAD_QUEUE_KEY);
+        } catch (error) {
+            return;
+        }
+        const items: SavedDownload[] = Array.isArray(saved?.items) ? saved.items : [];
+        if (!items.length) {
+            this.stopped = !!saved?.stopped;
+            return;
+        }
+        this.stopped = !!saved?.stopped;
+        let restored = 0;
+        for (const item of items) {
+            if (!item || !item.mid) continue;
+            if (this.tasks.has(item.mid)) continue;
+            const options: DownloadOptions = {
+                mid: item.mid,
+                name: item.name || '',
+                singer: item.singer || '',
+                quality: Number(item.quality || 0),
+                cover: item.cover,
+                album: item.album,
+                albumId: item.albumId,
+                duration: item.duration,
+                collection: item.collection
+            };
+            this.tasks.set(item.mid, {
+                mid: item.mid,
+                name: options.name,
+                singer: options.singer,
+                quality: options.quality,
+                qualityName: '',
+                status: this.stopped ? 'paused' : 'pending',
+                progress: 0,
+                stage: 'prepare',
+                stageText: this.stopped ? '已停止' : '等待中',
+                lyricSaved: false,
+                queuePosition: this.queue.length + 1,
+                enqueuedAt: Date.now()
+            });
+            this.queue.push(options);
+            restored += 1;
+        }
+        if (restored) {
+            console.log('[MusicDownloader] restored', restored, 'queued downloads');
+            this._notify('queueChanged', restored);
+            if (!this.stopped) void this.drain();
+        }
+    }
+
+    /** [2.1.36] Stop every download: abort the transfers already running and
+     *  hold the rest of the queue. Nothing is lost — 继续 resumes them. */
+    async stopAll(): Promise<number> {
+        this.stopped = true;
+        const running = Array.from(this.tasks.values()).filter((task) => task.status === 'downloading');
+        for (const task of running) {
+            this.updateTask(task.mid, { status: 'paused', stageText: '正在停止', speedText: '' });
+        }
+        for (const item of this.queue) {
+            const task = this.tasks.get(item.mid);
+            if (task && task.status === 'pending') {
+                this.updateTask(item.mid, { status: 'paused', stageText: '已停止', queuePosition: undefined });
+            }
+        }
+        this.persistQueue();
+        this._notify('queueChanged', running.length);
+        if (shellInstance && typeof shellInstance.cancelDownload === 'function') {
+            await Promise.all(running.flatMap((task) => [
+                shellInstance.cancelDownload({ downloadId: task.mid }).catch(() => { /* already finished */ }),
+                shellInstance.cancelDownload({ downloadId: task.mid + '#cover' }).catch(() => { /* no cover in flight */ })
+            ]));
+        }
+        return running.length;
+    }
+
+    /** [2.1.36] Resume everything that `stopAll` parked. */
+    resumeAll(): number {
+        this.stopped = false;
+        let resumed = 0;
+        const pending: DownloadOptions[] = [];
+        // Rebuild the queue from the paused rows, keeping the original order.
+        for (const task of Array.from(this.tasks.values())) {
+            if (task.status !== 'paused') continue;
+            const options = this.optionsFor(task.mid);
+            if (!options) {
+                // A paused row restored from disk whose payload we still hold in
+                // `queue` — reuse that entry rather than dropping the task.
+                continue;
+            }
+            pending.push(options);
+        }
+        for (const options of pending) {
+            if (!this.queue.some((item) => item.mid === options.mid)) {
+                this.queue.push(options);
+            }
+            this.updateTask(options.mid, { status: 'pending', stageText: '等待中' });
+            resumed += 1;
+        }
+        this.queue.forEach((item, index) => {
+            const task = this.tasks.get(item.mid);
+            if (task && task.status === 'pending') task.queuePosition = index + 1;
+        });
+        this.persistQueue();
+        this._notify('queueChanged', resumed);
+        if (resumed) void this.drain();
+        return resumed;
+    }
+
+    /** Stop a single task: abort it if running, drop it from the queue otherwise. */
+    async cancelTask(mid: string): Promise<boolean> {
+        const task = this.tasks.get(mid);
+        if (!task) return false;
+        const wasRunning = task.status === 'downloading';
+        this.queue = this.queue.filter((item) => item.mid !== mid);
+        this.queue.forEach((item, index) => {
+            const queued = this.tasks.get(item.mid);
+            if (queued && queued.status === 'pending') queued.queuePosition = index + 1;
+        });
+        if (wasRunning) {
+            this.updateTask(mid, { status: 'paused', stageText: '正在停止', speedText: '' });
+            if (shellInstance && typeof shellInstance.cancelDownload === 'function') {
+                await Promise.all([
+                    shellInstance.cancelDownload({ downloadId: mid }).catch(() => { /* already done */ }),
+                    shellInstance.cancelDownload({ downloadId: mid + '#cover' }).catch(() => { /* none */ })
+                ]);
+            }
+        } else {
+            this.tasks.delete(mid);
+        }
+        this.persistQueue();
+        this._notify('queueChanged', 1);
+        return true;
+    }
+
+    /** [2.1.36] Options of the transfers currently in flight. `drain()` shifts
+     *  them off `queue`, so without this a 停止 during an active transfer would
+     *  leave a `paused` row that 继续 could never restart (no options left). */
+    private activeOptions: Map<string, DownloadOptions> = new Map();
+
+    /** Mids the user asked to resume while their abort was still in flight. The
+     *  worker's completion handler re-queues them once the slot is free. */
+    private pendingResume: Set<string> = new Set();
+
+    /** The queue entry for a task, if we still have it (needed by resumeAll). */
+    private optionsFor(mid: string): DownloadOptions | null {
+        return this.activeOptions.get(mid) || this.queueOptionsFor(mid);
+    }
+
+    private queueOptionsFor(mid: string): DownloadOptions | null {
+        return this.queue.find((item) => item.mid === mid) || null;
+    }
+
+    /** [2.1.36] Resume one stopped task. */
+    resumeTask(mid: string): boolean {
+        const task = this.tasks.get(mid);
+        if (!task || task.status !== 'paused') return false;
+        this.stopped = false;
+        // The abort may still be winding down; drain()'s completion handler
+        // picks the task up again through `pendingResume`.
+        if (this.activeOptions.has(mid)) {
+            this.pendingResume.add(mid);
+            return true;
+        }
+        const options = this.optionsFor(mid);
+        if (!options) return false;
+        if (!this.queue.some((item) => item.mid === mid)) this.queue.push(options);
+        this.updateTask(mid, { status: 'pending', progress: 0, stage: 'prepare' });
+        this.queue.forEach((item, index) => {
+            const queued = this.tasks.get(item.mid);
+            if (queued && queued.status === 'pending') queued.queuePosition = index + 1;
+        });
+        this.persistQueue();
+        this._notify('queueChanged', 1);
+        void this.drain();
+        return true;
+    }
+
+    isStopped(): boolean {
+        return this.stopped;
+    }
+
     /** Public so the settings page can top the queue up after raising the limit. */
     pump(): void {
         void this.drain();
@@ -358,6 +592,7 @@ class MusicDownloader {
 
         this.initialized = true;
         await this.restoreFromDisk();
+        await this.restoreQueue();
     }
 
     /**
@@ -478,6 +713,8 @@ class MusicDownloader {
         if (existing && (existing.status === 'downloading' || existing.status === 'pending')) {
             return;
         }
+        // Asking for a new download is an explicit "go", so it lifts a previous 停止.
+        this.stopped = false;
         this.tasks.set(options.mid, {
             mid: options.mid,
             name: options.name,
@@ -494,6 +731,7 @@ class MusicDownloader {
         });
         this.queue.push(options);
         this._notify('taskUpdated', this.tasks.get(options.mid));
+        this.persistQueue();
         void this.drain();
     }
 
@@ -512,6 +750,7 @@ class MusicDownloader {
     }
 
     private async drain(): Promise<void> {
+        if (this.stopped) return;
         // Fan out: one worker per free slot, each pulling the next queued item
         // until the queue is empty. The first call spawns the workers; later
         // calls (from enqueue) only top up slots that have freed up.
@@ -531,15 +770,32 @@ class MusicDownloader {
             });
             this.active += 1;
             this.draining = true;
+            this.activeOptions.set(next.mid, next);
+            this.persistQueue();
             void this.download(next)
                 .catch(() => { /* download() already recorded the failure */ })
                 .then(() => {
                     this.active -= 1;
-                    if (this.queue.length) {
+                    this.activeOptions.delete(next.mid);
+                    // A 继续 pressed while this transfer was aborting: requeue it
+                    // now that the slot and the options are free again.
+                    if (this.pendingResume.delete(next.mid)) {
+                        const options = this.queueOptionsFor(next.mid);
+                        if (options && !this.queue.some((item) => item.mid === next.mid)) {
+                            this.queue.push(options);
+                        }
+                        const resumed = this.tasks.get(next.mid);
+                        if (resumed) {
+                            resumed.status = 'pending';
+                            resumed.progress = 0;
+                        }
+                    }
+                    if (this.queue.length && !this.stopped) {
                         void this.drain();
                     } else if (this.active === 0) {
                         this.draining = false;
                     }
+                    this.persistQueue();
                 });
         }
     }
@@ -555,6 +811,7 @@ class MusicDownloader {
         }
         this.queue = [];
         this._notify('queueChanged', dropped);
+        this.persistQueue();
         return dropped;
     }
 
@@ -704,10 +961,26 @@ class MusicDownloader {
                     filePath,
                     followLocation: true,
                     timeout: 300,
-                    connectTimeout: 15
+                    connectTimeout: 15,
+                    // [2.1.36] Lets `stopAll` / `cancelTask` abort this transfer.
+                    downloadId: mid
                 });
 
                 console.log('[MusicDownloader] download status:', response?.status);
+
+                // [2.1.36] Stopped by the user. The native side already removed
+                // the partial file; keep the row so 继续 can restart it and stay
+                // out of the error path (a stop is not a failure).
+                if (response && response.cancelled) {
+                    this.updateTask(mid, {
+                        status: 'paused',
+                        progress: 0,
+                        stage: 'prepare',
+                        stageText: '已停止',
+                        speedText: ''
+                    });
+                    return '';
+                }
 
                 if (response && response.filePath === filePath && response.status >= 200 && response.status < 400) {
                     // Two lyric files, one per consumer:
@@ -758,7 +1031,10 @@ class MusicDownloader {
                                 filePath: nextCoverPath,
                                 followLocation: true,
                                 timeout: 120,
-                                connectTimeout: 15
+                                connectTimeout: 15,
+                                // Cover gets its own token so stopping the song
+                                // also stops a cover that is still in flight.
+                                downloadId: mid + '#cover'
                             });
                             if (coverResponse && coverResponse.filePath === nextCoverPath && coverResponse.status >= 200 && coverResponse.status < 400) {
                                 coverPath = nextCoverPath;
@@ -818,6 +1094,13 @@ class MusicDownloader {
         } catch (e: any) {
             console.log('[MusicDownloader] download error:', e);
             const errorMsg = e.message || String(e);
+            // [2.1.36] A stop can also surface as a thrown error (the native
+            // transfer aborts mid-flight). Keep the row paused instead of red.
+            const current = this.tasks.get(mid);
+            if (this.stopped || (current && current.status === 'paused')) {
+                this.updateTask(mid, { status: 'paused', stageText: '已停止', speedText: '' });
+                return '';
+            }
             this.updateTask(mid, {
                 status: 'error',
                 error: errorMsg
@@ -831,7 +1114,9 @@ class MusicDownloader {
         const task = this.tasks.get(mid);
         if (task) {
             Object.assign(task, updates);
-            task.stageText = this.getStageText(task.stage);
+            // `paused` wins over the stage text: a stopped transfer keeps its
+            // stage (e.g. 'audio') but must read 已停止, not 下载歌曲.
+            task.stageText = task.status === 'paused' ? '已停止' : this.getStageText(task.stage);
             this._notify('taskUpdated', task);
         }
     }

@@ -19,5 +19,10 @@ struct HttpRequestOptions {
     long timeout = 30L;
     long connectTimeout = 10L;
     bool followLocation = true;
+    /** [2.1.36] Cancellation token for `httpDownload`. The JS side passes the
+     *  task id; `Shell.cancelDownload({ downloadId })` flips a flag that the
+     *  transfer's progress callback polls, so an in-flight download can be
+     *  stopped instead of running to completion. */
+    std::string downloadId;
 };
 

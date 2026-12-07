@@ -10,7 +10,9 @@
 #include <fstream>
 #include <limits.h>
 #include <map>
+#include <mutex>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -63,6 +65,52 @@ static size_t writeCallback(void* contents, size_t size, size_t nmemb, void* use
     ((std::string*)userp)->append((char*)contents, size * nmemb);
     return size * nmemb;
 }
+
+// [2.1.36] In-flight download cancellation.
+//
+// `httpDownload` runs on a detached thread and used to be unstoppable: the only
+// way to end a transfer was to wait for it (or kill the app). The downloads page
+// now offers 停止, so each transfer carries a `downloadId` and polls this set from
+// its curl progress callback — returning 1 from that callback makes curl abort
+// with CURLE_ABORTED_BY_CALLBACK on the next chunk.
+static std::mutex g_downloadCancelMutex;
+static std::set<std::string> g_cancelledDownloads;
+
+static bool downloadCancelled(const std::string& downloadId)
+{
+    if (downloadId.empty()) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(g_downloadCancelMutex);
+    return g_cancelledDownloads.find(downloadId) != g_cancelledDownloads.end();
+}
+
+static void clearDownloadCancel(const std::string& downloadId)
+{
+    if (downloadId.empty()) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(g_downloadCancelMutex);
+    g_cancelledDownloads.erase(downloadId);
+}
+
+static int downloadProgressCallback(void* userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+{
+    const std::string* downloadId = static_cast<const std::string*>(userdata);
+    return (downloadId && downloadCancelled(*downloadId)) ? 1 : 0;
+}
+
+/** Clears the cancel flag when a transfer ends, whatever the outcome.
+ *
+ *  Deliberately NOT cleared at the start: the user can hit 停止 in the window
+ *  between `httpDownload` being posted and its worker thread picking up the id,
+ *  and wiping the flag there would make that stop silently do nothing. Clearing
+ *  on exit keeps a stale flag from aborting a later retry of the same song. */
+struct DownloadCancelGuard {
+    std::string downloadId;
+    explicit DownloadCancelGuard(std::string id) : downloadId(std::move(id)) {}
+    ~DownloadCancelGuard() { clearDownloadCancel(downloadId); }
+};
 
 static HttpRequestOptions parseRequestOptions(const Bson& value)
 {
@@ -118,6 +166,11 @@ static HttpRequestOptions parseRequestOptions(const Bson& value)
         options.followLocation = followLocationIter->second.bool_value();
     }
 
+    // [2.1.36] Cancellation token (see HttpRequestOptions::downloadId).
+    const auto downloadIdIter = obj.find("downloadId");
+    if (downloadIdIter != obj.end() && downloadIdIter->second.is_string()) {
+        options.downloadId = downloadIdIter->second.string_value();
+    }
     const auto includeHeadersIter = obj.find("includeResponseHeaders");
     if (includeHeadersIter != obj.end() && includeHeadersIter->second.is_bool()) {
         options.includeResponseHeaders = includeHeadersIter->second.bool_value();
@@ -1930,6 +1983,10 @@ static long downloadSegmented(const HttpRequestOptions& options, const std::stri
         curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, 60L);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, segmentWriteCallback);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &states.back());
+        // [2.1.36] Abort mid-transfer when the user presses 停止.
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, downloadProgressCallback);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &options.downloadId);
         curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mozilla/5.0 (Linux; Android 8.1) NetEaseMusic/2.1");
         curl_easy_setopt(curl, CURLOPT_PRIVATE, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         struct curl_slist* headers = nullptr;
@@ -1942,9 +1999,14 @@ static long downloadSegmented(const HttpRequestOptions& options, const std::stri
     }
     if (handles.empty()) { curl_multi_cleanup(multi); return 0; }
     int running = 0;
+    bool aborted = false;
     do {
         CURLMcode mc = curl_multi_perform(multi, &running);
         if (mc != CURLM_OK) break;
+        if (downloadCancelled(options.downloadId)) {
+            aborted = true;
+            break;
+        }
         if (running) {
             fd_set rs, ws, es;
             FD_ZERO(&rs); FD_ZERO(&ws); FD_ZERO(&es);
@@ -1972,6 +2034,12 @@ static long downloadSegmented(const HttpRequestOptions& options, const std::stri
         curl_easy_cleanup(curl);
     }
     curl_multi_cleanup(multi);
+    // [2.1.36] -2 tells httpDownload() the user stopped this transfer: it drops
+    // the partial files and reports `cancelled` instead of a transport error.
+    if (aborted) {
+        for (const auto& p : partPaths) remove(p.c_str());
+        return -2;
+    }
     // Verify and assemble.
     bool ok = true;
     for (size_t i = 0; i < states.size(); ++i) {
@@ -2021,6 +2089,8 @@ void JSShell::httpDownload(JQAsyncInfo& info)
 
         std::thread([info, options, filePath]() mutable {
             try {
+                // [2.1.36] Cleared on scope exit, not here — see DownloadCancelGuard.
+                DownloadCancelGuard cancelGuard(options.downloadId);
                 const std::string parent = parentPathOf(filePath);
                 if (!parent.empty() && !ensureDirectoryExists(parent)) {
                     throw std::runtime_error("failed to create parent directory");
@@ -2036,6 +2106,15 @@ void JSShell::httpDownload(JQAsyncInfo& info)
                     if (total >= 512 * 1024) {
                         const int segments = total >= 8L * 1024 * 1024 ? 6 : 4;
                         const long status = downloadSegmented(options, filePath, total, segments);
+                        if (status == -2) {
+                            remove(filePath.c_str());
+                            Bson::object result;
+                            result["status"] = 0;
+                            result["filePath"] = filePath;
+                            result["cancelled"] = true;
+                            info.post(result);
+                            return;
+                        }
                         if (status > 0) {
                             Bson::object result;
                             result["status"] = static_cast<int>(status);
@@ -2075,6 +2154,10 @@ void JSShell::httpDownload(JQAsyncInfo& info)
                 curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, options.connectTimeout > 0 ? options.connectTimeout : 10L);
                 curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, nullptr);
                 curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
+                // [2.1.36] Same cancellation hook as the segmented path.
+                curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+                curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, downloadProgressCallback);
+                curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &options.downloadId);
 
                 if (options.method == "POST") {
                     curl_easy_setopt(curl, CURLOPT_POST, 1L);
@@ -2098,6 +2181,15 @@ void JSShell::httpDownload(JQAsyncInfo& info)
                 curl_easy_cleanup(curl);
 
                 if (res != CURLE_OK) {
+                    if (res == CURLE_ABORTED_BY_CALLBACK && downloadCancelled(options.downloadId)) {
+                        remove(filePath.c_str());
+                        Bson::object cancelled;
+                        cancelled["status"] = 0;
+                        cancelled["filePath"] = filePath;
+                        cancelled["cancelled"] = true;
+                        info.post(cancelled);
+                        return;
+                    }
                     throw std::runtime_error(curl_easy_strerror(res));
                 }
 
@@ -2109,6 +2201,32 @@ void JSShell::httpDownload(JQAsyncInfo& info)
                 info.postError(e.what());
             }
         }).detach();
+    } catch (const std::exception& e) {
+        info.postError(e.what());
+    }
+}
+
+void JSShell::cancelDownload(JQAsyncInfo& info)
+{
+    // [2.1.36] Flag an in-flight `httpDownload` for abort. Returns immediately;
+    // the transfer notices on its next progress tick (≤1 s) and resolves with
+    // `{ cancelled: true }`. Cancelling an id that is not running is harmless.
+    try {
+        ASSERT(info.Length() == 1);
+        ASSERT(info[0].is_object());
+        const auto& obj = info[0].object_items();
+        const auto idIter = obj.find("downloadId");
+        ASSERT(idIter != obj.end());
+        ASSERT(idIter->second.is_string());
+        const std::string downloadId = idIter->second.string_value();
+        {
+            std::lock_guard<std::mutex> lock(g_downloadCancelMutex);
+            g_cancelledDownloads.insert(downloadId);
+        }
+        Bson::object result;
+        result["downloadId"] = downloadId;
+        result["ok"] = true;
+        info.post(result);
     } catch (const std::exception& e) {
         info.postError(e.what());
     }
@@ -2746,6 +2864,7 @@ JSValue createShell(JQModuleEnv* env)
     tpl->SetProtoMethodPromise("httpGet", &JSShell::httpGet);
     tpl->SetProtoMethodPromise("httpRequest", &JSShell::httpRequest);
     tpl->SetProtoMethodPromise("httpDownload", &JSShell::httpDownload);
+    tpl->SetProtoMethodPromise("cancelDownload", &JSShell::cancelDownload);
     tpl->SetProtoMethodPromise("httpStream", &JSShell::httpStream);
     tpl->SetProtoMethodPromise("readFile", &JSShell::readFile);
     tpl->SetProtoMethodPromise("writeFile", &JSShell::writeFile);
