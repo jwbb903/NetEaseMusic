@@ -31,10 +31,13 @@ jobs:
             models: x7 p5
           - toolchain: arm-unknown-linux-gnueabihf
             arch: ELF 32-bit
+            # PSDD「多机型适配」: 32 位 glibc · Linaro 档 = 词典笔 X5 / X6. The
+            # device libraries (libcurl / sqlite3 headers) must come from the
+            # same device, not from S6P — the CI used S6P's for this tier.
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/arm-unknown-linux-gnueabihf.tar.xz
             toolchain_ext: xz
-            version_url: https://github.com/penosext/Cloudpan/releases/download/PenS6Pro/S6PversionInfo.tar.gz
-            models: (armv7 glibc, generic)
+            version_url: https://github.com/penosext/Cloudpan/releases/download/PenX5/X5versionInfo.tar.gz
+            models: x5 x6
           - toolchain: armv7-eabihf--glibc--stable-2018.11-1
             arch: ELF 32-bit
             toolchain_url: https://github.com/penosext/Cloudpan/releases/download/toolchains/armv7-eabihf--glibc--stable-2018.11-1.tar.bz2
