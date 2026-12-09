@@ -105,6 +105,11 @@ import { createMediaKeyController } from './mediaKeys';
 import { createSleepTimer } from './sleepTimer';
 import { recordLocalPlay } from './localHistory';
 import { createSoundPlayerEngine, EngineEvent } from './soundPlayerEngine';
+// [2.1.37] System media card. This imports the foreground half only — the
+// Provider must never be imported from page code, or the bundler hoists it into
+// a shared chunk and the `providers/systemProvider` entry collapses into a stub.
+import { systemPlayback } from './systemPlayback';
+import { MEDIA_SOURCE } from './systemMediaContract';
 
 const PLAYER_STATE_KEY = 'player_last_state';
 
@@ -1712,18 +1717,48 @@ class MusicPlayerService {
             this.activeCandidates = candidates;
             this.activeTrack = normalizedTrack;
 
-            // [REMOVED] The system media service hand-off that lived here was cancelled:
-            // the protocol could be reverse-engineered but never made the pen's media
-            // player show up from inside a miniapp, across a dozen attempts.
-            // What must NOT go away is the cleanup: anyone who flipped the setting to
-            // `system` before removal would otherwise upgrade into an app whose only
-            // engine is the in-app one while a stale preference still reads `system`.
-            // Erase it once so the setting simply stops existing.
-            try {
-                if (await storage.get('player_engine') != null) {
-                    await storage.set('player_engine', 'inapp');
+            // [2.1.37] System media card hand-off.
+            //
+            // History: 1.0.69–1.0.81 shipped this, then it was removed because the
+            // card never appeared. The real cause was found in the deleted
+            // `providerContract.ts` note — importing the Provider from page code made
+            // the bundler hoist it into a shared chunk and the Provider entry
+            // collapsed into a stub, so the service never received a queue. The
+            // Provider now lives in `ui/src/providers/systemProvider.ts` and shares
+            // only the import-free `providerContract.ts` with this file.
+            //
+            // Off by default: handing over means the system decodes, so the in-app
+            // player stops producing sound. The setting only appears when the
+            // firmware actually exposes `$service_proxy`.
+            if (systemPlayback.isEnabled()) {
+                try {
+                    const items = (this.state.playlist || []).map((entry) => ({
+                        id: String((entry as any).sourceId || (entry as any).songId || entry.path || ''),
+                        source: MEDIA_SOURCE,
+                        title: String(entry.name || ''),
+                        artist: String(entry.artist || ''),
+                        durationMs: Math.round(Number((entry as any).duration || 0) * 1000),
+                        mediaUrl: String((entry as any).streamUrl || ''),
+                        lyricText: String((entry as any).lyricText || '')
+                    }));
+                    const at = Math.max(0, (this.state.playlist || []).indexOf(normalizedTrack));
+                    if (items.length && at < items.length) {
+                        await systemPlayback.play(items, at, source);
+                        this.updateState({
+                            isPlaying: true,
+                            error: '',
+                            currentTrack: normalizedTrack,
+                            position: 0
+                        });
+                        mpLog('[MP] handed off to system media service, album', systemPlayback.getAlbumKey());
+                        return true;
+                    }
+                    mpLog('[MP] system hand-off skipped: empty queue');
+                } catch (error) {
+                    // Falling back keeps the app usable; the card just does not appear.
+                    mpLog('[MP] system hand-off failed, playing in-app', String(error));
                 }
-            } catch (_) { /* non-fatal: the value is never read again anyway */ }
+            }
 
             let lastError: any = null;
             this.initEngine();
@@ -1849,6 +1884,19 @@ class MusicPlayerService {
     }
 
     async pause(): Promise<void> {
+        // [2.1.37] When the system owns the session, stopping our own engine does
+        // nothing (it never started) — the service has to be told.
+        if (systemPlayback.isEnabled() && systemPlayback.getAlbumKey()) {
+            try {
+                this.pendingSeekAfterPlay = Math.max(0, this.state.position || 0);
+                await systemPlayback.control('pause');
+                this.updateState({ isPlaying: false });
+                this.stopProgressTimer();
+                return;
+            } catch (error) {
+                mpLog('[MP] system pause failed, falling back', String(error));
+            }
+        }
         // [2.1.0 REWRITE] The platform has no pause; pause IS stop (PenMusic
         // CAPABILITIES.pause === 'stop'). Remember the position; resume() reopens
         // from it. `engine.stop()` swallows the echo of this stop so the
@@ -1872,6 +1920,18 @@ class MusicPlayerService {
         if (!track) {
             return false;
         }
+        // [2.1.37] Same ownership rule as pause: resume is the service's `play`.
+        if (systemPlayback.isEnabled() && systemPlayback.getAlbumKey()) {
+            try {
+                const ok = await systemPlayback.control('play');
+                if (ok) {
+                    this.updateState({ isPlaying: true });
+                    return true;
+                }
+            } catch (error) {
+                mpLog('[MP] system resume failed, falling back', String(error));
+            }
+        }
         // [2.1.0 REWRITE] There is no resume() on the platform player either:
         // resume is `play(track)` and play() seeks back to pendingSeekAfterPlay
         // once the engine has started (see play()).
@@ -1880,6 +1940,16 @@ class MusicPlayerService {
 
     seek(position: number) {
         const target = Math.max(0, Number(position) || 0);
+        // [2.1.37] The service owns the decoder when the card is on; a reopen on our
+        // engine would fight it for the speaker.
+        if (systemPlayback.isEnabled() && systemPlayback.getAlbumKey()) {
+            this.lastSeekPosition = target;
+            this.lastSeekAt = Date.now();
+            this.updateState({ position: target });
+            void systemPlayback.control('seekPosition', { position: Math.floor(target * 1000) })
+                .catch((error: any) => mpLog('[MP] system seek failed', String(error)));
+            return;
+        }
         // [2.1.0 REWRITE] Seek is "reopen": the platform player takes a
         // positionMs on playFile(). Reopen the CURRENT locator at the target.
         // Not playing: just remember it so the next play() starts there.

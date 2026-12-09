@@ -23,5 +23,8 @@
         "styles"
       ]
     }
+  },
+  "providers": {
+    "systemProvider": "providers/systemProvider.ts"
   }
 }

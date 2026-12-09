@@ -55,13 +55,18 @@ import {
     loadReleaseAudioSetting
 } from './utils/musicPlayer'; // bytecode: ./musicPlayer-681e9f9c.js
 import { loadLyricConfig } from './utils/lyricConfig'; // bytecode: ./lyricConfig-8b183d6e.js
-import { loadDownloadConcurrency, musicDownloader } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
+import { loadDownloadConcurrency, musicDownloader, storage } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
+import { systemPlayback } from './utils/systemPlayback'; // [2.1.38] 系统媒体卡片开关
 import './utils/musicApi'; // bytecode: ./musicApi-88626c68.js        (side-effect import)
 import './utils/db'; // bytecode: ./db-3026c2f4.js                    (side-effect import)
 
 // 字节码证据: push_empty_string; get_field2 concat; get_var_ref o; push "/app-error.log"; call_method 2
 //   o = import `L` from ./paths (paths export `D` -> PULSEBOX_DIR, so `L` -> LOG_DIR).
 const appErrorLog = LOG_DIR + '/app-error.log';
+
+/** [2.1.38] Storage key for the system media card switch; must match the one
+ *  `settingsPage.ts` writes (`SYSTEM_MEDIA_KEY`). */
+const SYSTEM_MEDIA_CARD_KEY = 'system_media_card';
 
 // 字节码证据: get_var_ref e; get_field Shell  (e = `sixi` default)
 const shell = sixi.Shell;
@@ -340,7 +345,7 @@ class BasePage extends PageRes {
             } catch (err) { /* swallowed */ }
         };
     });
-    enqueueLog('===== PulseBox run start ' + new Date().toISOString() + ' =====');
+    enqueueLog('===== NetEaseMusic run start ' + new Date().toISOString() + ' =====');
 })();
 
 // ---------------------------------------------------------------------------
@@ -364,6 +369,30 @@ class App extends $falcon.App {
         await loadDownloadConcurrency();
         await loadLyricConfig();
         if (!isBackgroundPlaybackEnabled()) stopLeftoverAudio();
+
+        // [2.1.38] Restore the download settings (folder / layout / tap action)
+        // at startup. `musicDownloader.init()` is lazy and only runs on the
+        // first download or library scan, so without this the settings page
+        // rendered the defaults and a tap in the local list followed the
+        // default action instead of the saved one. `loadSettings()` skips the
+        // library scan that `init()` performs.
+        try {
+            await musicDownloader.loadSettings();
+        } catch (err) {
+            console.log('[App] loadSettings error:', err);
+        }
+
+        // [2.1.38] Warm the system-media-card switch. It is stored as its own
+        // `system_media_card` key and was only read by settingsPage.mounted(),
+        // so after a restart the toggle showed "已关闭" and playback never
+        // handed off to the system service until the user opened the settings
+        // page once. Reading it here makes the switch effective immediately.
+        try {
+            const cardSetting = await storage.get(SYSTEM_MEDIA_CARD_KEY);
+            systemPlayback.loadEnabled(cardSetting === true || cardSetting === 'true' || cardSetting === 1);
+        } catch (err) {
+            console.log('[App] system media card setting error:', err);
+        }
 
         // [NetEaseMusic] Rehydrate the queue/track/lyrics before any page mounts.
         // Background playback keeps the native pipeline alive across a guest

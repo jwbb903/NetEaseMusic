@@ -553,36 +553,61 @@ class MusicDownloader {
         void this.drain();
     }
 
+    /**
+     * [NetEaseMusic 2.1.38] Load only the persisted download settings.
+     *
+     * `init()` used to be the only thing that read these back, but it is a lazy
+     * getter that no page calls at startup — it only runs from `download()`,
+     * `getAllLocalFiles()`, `scanMusicLibrary()` and `deleteMusic()`. So on a
+     * cold start `getMusicDir()` / `getFolderPerSong()` / `getSongTapAction()`
+     * returned the hard-coded defaults until the user happened to download or
+     * delete something: the settings page showed the wrong folder, and a song
+     * tapped in the local list opened the detail page (or played) according to
+     * the default rather than the saved choice.
+     *
+     * This is deliberately separate from `init()` so `app.js onLaunch` can
+     * restore the three settings without paying for the full music-library
+     * scan that `init()` performs. Idempotent and cheap.
+     */
+    async loadSettings(): Promise<void> {
+        if (!shellInstance) return;
+        try {
+            await shellInstance.initialize();
+        } catch (error) {
+            /* keep going: the reads below fall back to the defaults */
+        }
+        try {
+            const saved = await storage.get(MUSIC_DIR_KEY);
+            if (saved && MUSIC_DIR_CHOICES.indexOf(String(saved)) >= 0) {
+                MUSIC_DIR = String(saved);
+            }
+        } catch (error) {
+            /* keep the default */
+        }
+        try {
+            const savedMode = await storage.get(FOLDER_MODE_KEY);
+            if (savedMode !== undefined && savedMode !== null) {
+                FOLDER_PER_SONG = !!savedMode;
+            }
+        } catch (error) {
+            /* keep the default (foldered) */
+        }
+        try {
+            const savedTap = await storage.get(TAP_ACTION_KEY);
+            if (savedTap === 'play' || savedTap === 'detail') {
+                SONG_TAP_ACTION = savedTap;
+            }
+        } catch (error) {
+            /* keep the default (direct play) */
+        }
+    }
+
     async init() {
         if (this.initialized) return;
 
         try {
             if (shellInstance) {
-                await shellInstance.initialize();
-                try {
-                    const saved = await storage.get(MUSIC_DIR_KEY);
-                    if (saved && MUSIC_DIR_CHOICES.indexOf(String(saved)) >= 0) {
-                        MUSIC_DIR = String(saved);
-                    }
-                } catch (error) {
-                    /* keep the default */
-                }
-                try {
-                    const savedMode = await storage.get(FOLDER_MODE_KEY);
-                    if (savedMode !== undefined && savedMode !== null) {
-                        FOLDER_PER_SONG = !!savedMode;
-                    }
-                } catch (error) {
-                    /* keep the default (foldered) */
-                }
-                try {
-                    const savedTap = await storage.get(TAP_ACTION_KEY);
-                    if (savedTap === 'play' || savedTap === 'detail') {
-                        SONG_TAP_ACTION = savedTap;
-                    }
-                } catch (error) {
-                    /* keep the default (direct play) */
-                }
+                await this.loadSettings();
                 await shellInstance.makeDirs(MUSIC_DIR);
                 console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
             }

@@ -193,6 +193,24 @@ jobs:
           test "$PLAIN" -le 1
           echo "native lib in AMR:"
           unzip -l "$AMR" | grep -i '\.so' || true
+          # [2.1.37] The Provider entry must actually exist and carry real code.
+          # 1.0.69–1.0.81 shipped this feature and the card never appeared: the
+          # Provider was imported from page code, the bundler hoisted it into a
+          # shared chunk, and `providers/systemProvider.js.bin` collapsed into a
+          # stub. Nothing checked for it, so it shipped silently broken for 12
+          # versions. Fail the build instead.
+          unzip -l "$AMR" | grep 'providers/' || {
+            echo "::error::AMR is missing the providers/ entry (system media card will never work)"
+            exit 1
+          }
+          PROVIDER=$(unzip -l "$AMR" | awk '/providers\/.*\.js\.bin$/ {print $1}' | head -1)
+          echo "provider entry bytes: $PROVIDER"
+          # A stub is a few hundred bytes; a real Provider (protocol + lyric
+          # parser + URL resolver) is far larger. 2 KB is a conservative floor.
+          test "${PROVIDER:-0}" -gt 2048 || {
+            echo "::error::providers/ entry is ${PROVIDER:-0} bytes — looks like a collapsed stub"
+            exit 1
+          }
           # [2.0.8] Name the artifact per model so the Release assets do not
           # overwrite each other (v2.0.7 had ONE asset: the last-uploaded 32-bit
           # a6p build had replaced the x7 one).

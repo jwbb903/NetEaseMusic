@@ -102,6 +102,16 @@
                     <text v-if="backgroundPlayback" class="setting-check">已开启</text>
                     <text v-else class="setting-value">已关闭</text>
                 </div>
+                <!-- [2.1.37] 系统媒体卡片。只在固件提供 ServiceProxy 时才显示——
+                     否则用户会看到一个永远打不开的开关。 -->
+                <div v-if="systemMediaSupported" class="setting-row" @click="toggleSystemMedia">
+                    <div class="setting-left">
+                        <text class="setting-label">系统媒体卡片</text>
+                        <text class="setting-hint">开启后锁屏和通知栏可控制播放（由系统接管解码）</text>
+                    </div>
+                    <text v-if="systemMediaEnabled" class="setting-check">已开启</text>
+                    <text v-else class="setting-value">已关闭</text>
+                </div>
                 <div class="setting-row" @click="toggleLyricMode">
                     <div class="setting-left">
                         <text class="setting-label">歌词模式</text>

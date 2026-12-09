@@ -64,11 +64,8 @@ async function init(): Promise<void> {
 
     try {
         if (shellInstance) {
-            console.warn('[DB] init begin', DB_DIR);
             await shellInstance.initialize();
-            console.warn('[DB] initialize done');
             await shellInstance.makeDirs(DB_DIR);
-            console.warn('[DB] makeDirs done', DB_DIR);
             initialized = true;
         } else {
             console.warn('[DB] init skipped: no Shell');
@@ -76,6 +73,32 @@ async function init(): Promise<void> {
     } catch (e) {
         console.warn('[DB] init error:', String(e));
     }
+}
+
+/**
+ * [NetEaseMusic 2.1.38] Serialise writes per key.
+ *
+ * `set()` is fire-and-forget at every call site (toggles, onHide snapshots), so
+ * two writes for the same key can be in flight at once — a slider drag or a
+ * fast double-tap on a switch produced interleaved `writeFile` calls and the
+ * *older* payload could land last. Chaining per key keeps last-write-wins.
+ */
+const writeChains = new Map<string, Promise<boolean>>();
+
+function enqueueWrite(key: string, task: () => Promise<boolean>): Promise<boolean> {
+    const previous = writeChains.get(key) || Promise.resolve(true);
+    const next = previous.then(task, task);
+    writeChains.set(key, next);
+    // Drop the entry once this is the tail, so the map cannot grow unbounded.
+    void next.then(
+        () => {
+            if (writeChains.get(key) === next) writeChains.delete(key);
+        },
+        () => {
+            if (writeChains.get(key) === next) writeChains.delete(key);
+        }
+    );
+    return next;
 }
 
 /** [RECOVERED] `o` — regex and replacer body are byte-exact. */
@@ -112,38 +135,88 @@ export async function get<T>(key: string): Promise<T | null> {
     return null;
 }
 
-/** [RECOVERED] `s` — JSON.stringify -> writeFile({ path, content }). */
-export async function set<T>(key: string, value: T): Promise<boolean> {
-    await init();
+/**
+ * [RECOVERED] `s` — JSON.stringify -> writeFile({ path, content }).
+ *
+ * [NetEaseMusic 2.1.38] Two defects fixed against the recovered shape:
+ *
+ *  1. ATOMIC WRITE. `writeFile` truncates the target and then writes, so a
+ *     process kill between the two (background playback keeps the guest alive
+ *     and the pen suspends aggressively) left a 0-byte or half-written JSON.
+ *     `get()` swallows the parse error and returns null, which is exactly the
+ *     "setting reverted to default after restart" symptom. The payload now goes
+ *     to `<file>.tmp` first and is renamed over the target — rename(2) inside
+ *     the same directory is atomic, so a reader sees either the old or the new
+ *     file, never a truncated one.
+ *
+ *  2. FAILURES ARE NOW VISIBLE. The old catch used `console.log`, which the
+ *     device does not persist (only `warn`/`error` reach `DictPen_*.log`), so a
+ *     read-only or full `/userdisk` failed completely silently. It logs through
+ *     `console.warn` now.
+ *
+ * `exec` is optional: without it the write still happens, just non-atomically,
+ * so a firmware whose `Shell` lacks `exec` keeps working.
+ */
+export function set<T>(key: string, value: T): Promise<boolean> {
+    const safeKey = encodeKey(key);
+    return enqueueWrite(safeKey, async () => {
+        await init();
 
-    if (!shellInstance) return false;
+        if (!shellInstance) return false;
 
-    try {
-        const safeKey = encodeKey(key);
         const realFile = `${DB_DIR}/${safeKey}`;
-        const content = JSON.stringify(value);
-        await shellInstance.writeFile({
-            path: realFile,
-            content
-        });
-        return true;
-    } catch (e) {
-        console.log('[DB] set error:', e);
-        return false;
-    }
+        let content: string;
+        try {
+            content = JSON.stringify(value);
+        } catch (e) {
+            console.warn('[DB] set stringify error:', safeKey, String(e));
+            return false;
+        }
+        // `JSON.stringify(undefined)` is `undefined`, not a string; `writeFile`
+        // asserts a string and would throw before reaching its own catch.
+        if (typeof content !== 'string') {
+            console.warn('[DB] set skipped non-serialisable value:', safeKey);
+            return false;
+        }
+
+        const canRename = typeof shellInstance.exec === 'function';
+        const target = canRename ? `${realFile}.tmp` : realFile;
+        try {
+            await shellInstance.writeFile({ path: target, content });
+            if (canRename) {
+                await shellInstance.exec(
+                    "mv -f '".concat(target, "' '", realFile, "'")
+                );
+            }
+            return true;
+        } catch (e) {
+            console.warn('[DB] set error:', safeKey, String(e));
+            // Leave no `.tmp` turd behind if the rename was what failed.
+            if (canRename) {
+                try {
+                    await shellInstance.removeFile(target);
+                } catch (ignored) {
+                    /* best effort */
+                }
+            }
+            return false;
+        }
+    });
 }
 
 /** [RECOVERED] `l` — removeFile; the catch is silent (`put_loc; drop`). */
 export async function remove(key: string): Promise<boolean> {
-    await init();
+    const safeKey = encodeKey(key);
+    return enqueueWrite(safeKey, async () => {
+        await init();
 
-    if (!shellInstance) return false;
+        if (!shellInstance) return false;
 
-    try {
-        const safeKey = encodeKey(key);
-        await shellInstance.removeFile(`${DB_DIR}/${safeKey}`);
-        return true;
-    } catch (e) {
-        return false;
-    }
+        try {
+            await shellInstance.removeFile(`${DB_DIR}/${safeKey}`);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    });
 }

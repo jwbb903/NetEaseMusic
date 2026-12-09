@@ -82,7 +82,7 @@ import {
 /** Default shown before the persisted value loads (mirrors musicService). */
 const DEFAULT_DOWNLOAD_CONCURRENCY = 3;
 import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice } from '../utils/musicPlayer';
-import {
+import { systemPlayback } from '../utils/systemPlayback';import {
     getShowTranslation,
     getAlignLeft,
     getLyricMode,
@@ -105,6 +105,8 @@ import '../utils/db';
 import 'global';
 
 const NETEASE_QUALITY_KEY = 'netease_download_quality'; // [RECOVERED] exact atom
+/** [2.1.37] 系统媒体卡片开关。 */
+const SYSTEM_MEDIA_KEY = 'system_media_card';
 
 export default defineComponent({
     data() {
@@ -116,6 +118,9 @@ export default defineComponent({
             neteaseCookie: '', // [RECOVERED] exact (new)
             neteaseAccount: '未登录', // [RECOVERED] exact (new)
             backgroundPlayback: true, // [RECOVERED] exact (new)
+            // [2.1.37] 系统媒体卡片接管（默认关；固件不支持时开关不出现）
+            systemMediaSupported: false,
+            systemMediaEnabled: false,
             releaseStatus: '', // [2.1.0] result of the "hand the speaker back" tool
             lyricMode: 'line' as LyricMode, // [RECOVERED] exact (new)
             lyricMotion: 'smooth' as LyricMotion,
@@ -143,6 +148,16 @@ export default defineComponent({
         await this.loadPlaybackQuality();
         this.downloadConcurrency = await loadDownloadConcurrency();
         this.backgroundPlayback = await loadBackgroundPlaybackSetting(); // [RECOVERED] exact
+        // [2.1.37] 系统媒体卡片：固件没有 `$service_proxy` 就不显示这个开关
+        this.systemMediaSupported = systemPlayback.isSupported();
+        if (this.systemMediaSupported) {
+            try {
+                systemPlayback.loadEnabled(await storage.get(SYSTEM_MEDIA_KEY));
+            } catch (error) {
+                systemPlayback.loadEnabled(false);
+            }
+            this.systemMediaEnabled = systemPlayback.isEnabled();
+        }
         await loadLyricConfig(); // [RECOVERED] exact
         this.lyricMode = getLyricMode(); // [RECOVERED] exact
         this.lyricAlignLeft = getAlignLeft(); // [RECOVERED] exact
@@ -365,6 +380,23 @@ export default defineComponent({
             this.backgroundPlayback = !this.backgroundPlayback;
             await setBackgroundPlaybackEnabled(this.backgroundPlayback);
             this.showStatus(this.backgroundPlayback ? '后台播放已开启' : '后台播放已关闭，离开应用即暂停');
+        },
+
+        /**
+         * [2.1.37] 系统媒体卡片开关。
+         *
+         * 打开后系统卡片会接管解码（我们不再出声），换取锁屏/通知栏可控制。
+         * 关闭时会把正在放的歌交还给我们自己的播放器。
+         */
+        async toggleSystemMedia() {
+            const next = systemPlayback.setEnabled(!this.systemMediaEnabled);
+            this.systemMediaEnabled = next;
+            try {
+                await storage.set(SYSTEM_MEDIA_KEY, next);
+            } catch (error) { /* 存不下也能用，只是下次启动要重新开 */ }
+            this.showStatus(next
+                ? '系统媒体卡片已开启：下拉卡片和锁屏可控制播放'
+                : '系统媒体卡片已关闭，播放回到应用内');
         },
         // [RECOVERED] exact (new in v1.6.56).
         async toggleLyricMode() {

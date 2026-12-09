@@ -15,7 +15,12 @@ const BLUETOOTH_AUDIO_POLICY_KEY = 'bluetooth_audio_policy';
 
 const shellInstance = (sixi as any).Shell;
 const audioBridgeInstance = (sixi as any).AudioBridge;
-const BLUEALSA_START_CMD = 'ps | grep bluealsa | grep -v grep >/dev/null || (/usr/bin/bluealsa --profile=a2dp-source --sbc-quality=0 >/tmp/pulsebox-bluealsa.log 2>&1 &)';
+// [FIX 2.1.37] Was `/tmp/pulsebox-bluealsa.log`. POSC's must-read forbids writing
+// `/tmp` (cleared on reboot / session change, so the log we would want to read
+// after a failure is already gone) and the name still carried the app we forked
+// from. bluealsa only needs somewhere writable for its stderr; the app's log
+// tree is already created by `initializePaths()` and survives upgrades.
+const BLUEALSA_START_CMD = 'ps | grep bluealsa | grep -v grep >/dev/null || (/usr/bin/bluealsa --profile=a2dp-source --sbc-quality=0 >/userdisk/Favorite/logs/netease/bluealsa.log 2>&1 &)';
 // [RECOVERED] exact shell command from the v1.6.56 bytecode.
 const BT_MAC_CMD = String.raw`dbus-send --system --dest=org.bluealsa --print-reply /org/bluealsa org.bluealsa.Manager1.GetPCMs 2>/dev/null | grep -o 'dev_[0-9A-F_]*' | head -1 | sed 's/dev_//;s/_/./g;s/\./:/g'`;
 
