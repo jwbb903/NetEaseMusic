@@ -113,7 +113,7 @@ def main():
     for toolchain, abi in TOOLCHAIN_TO_ABI.items():
         if only and abi not in only:
             continue
-        path = os.path.join('/tmp/a229', 'NetEaseMusic-%s-%s.amr' % (version, toolchain))
+        path = os.path.join(os.environ.get('AMR_DIR', '/tmp/a229'), 'NetEaseMusic-%s-%s.amr' % (version, toolchain))
         if not os.path.isfile(path):
             results.append((abi, 'MISSING ' + path))
             continue

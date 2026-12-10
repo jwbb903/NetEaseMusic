@@ -46,7 +46,8 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, WORD_LIFT_STEPS, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
+import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, groupWordTimings, WORD_LIFT_STEPS, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
+import { LYRIC_TIME_OFFSET } from '../utils/musicPlayer';
 import { getLyricMotion, getLyricMode, getAlignLeft, getShowTranslation } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
 import { musicPlayer } from '../utils/musicPlayer';
@@ -532,7 +533,16 @@ export default defineComponent({
                 return;
             }
             const lines = Array.isArray(state.lyricLines) ? state.lyricLines : [];
-            const line = lines[state.currentLyricIndex || 0];
+            // [2.1.39] Derive the index from the pill's OWN clock instead of
+            // reading `state.currentLyricIndex`. The engine only republishes
+            // that index on the ~1 Hz `stateChanged` event (`musicPlayer.ts`
+            // `updateState`), so the pill kept the previous line for up to a
+            // full second after the line change — the "跟得不及时" report. The
+            // fullscreen page never had this because it recomputes from its own
+            // tick. The offset is added exactly once, here.
+            const pos = this.pillClock();
+            const idx = this.pillLineIndex(lines, pos);
+            const line = idx >= 0 ? lines[idx] : undefined;
             // [2.1.6] Switch branch only on a REAL change. The old code cleared
             // pillText on every ~1 Hz stateChanged and re-set it on the next
             // tick, which dropped the template to the `nowPlayingLabel` branch
@@ -556,7 +566,6 @@ export default defineComponent({
                 }
                 return;
             }
-            const pos = this.pillClock();
             // Settings first: a mode/align change resets pillLineKey so the
             // branch below re-lays the line under the new rules.
             const settings = this.syncPillSettings();
@@ -580,7 +589,13 @@ export default defineComponent({
                 if (this.pillMode !== 'words' || line.time !== this.pillLineKey) {
                     this.pillMode = 'words';
                     this.pillLineKey = line.time;
-                    this.pillWords = line.wordTimings;
+                    // [2.1.39] Group the per-character timings exactly like the
+                    // fullscreen page. Without this every Latin letter was its
+                    // own `<text>` node carrying the 0.6vh inter-word margin,
+                    // so `hello` laid out as `h e l l o` and the sung-position
+                    // estimate was measured against a much wider row than the
+                    // one actually drawn.
+                    this.pillWords = groupWordTimings(line.wordTimings);
                     this.pillText = '';
                     // [2.1.17] Translation under the words, like the fullscreen
                     // page (settings → 歌词翻译). Follows the same line key.
@@ -588,7 +603,13 @@ export default defineComponent({
                     this.pillWordIndex = -1;
                     this.pillShift = 0;
                 }
-                const idx = currentWordIndex(line.wordTimings, pos);
+                // [2.1.39] Index into the GROUPED array, the same one the
+                // template renders and followPillWord() walks. Using
+                // `line.wordTimings` here (raw, one entry per character) gave a
+                // character index that was then used to subscript the much
+                // shorter grouped array — the centred word was the wrong one,
+                // and on Latin lines the index ran past the end entirely.
+                const idx = currentWordIndex(this.pillWords, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
                     // [2.1.17] Centre-follow in BOTH modes when 歌词左对齐 is
@@ -603,6 +624,10 @@ export default defineComponent({
                     this.pillMode = 'text';
                     this.pillWords = [];
                     this.pillLineKey = line.time;
+                    // [2.1.39] This branch never set pillTranslation, so the
+                    // translation of the previous word-timed line stayed on
+                    // screen for the rest of the track.
+                    this.pillTranslation = settings.showTranslation ? String(line.translation || '') : '';
                     this.pillShift = 0;
                 }
                 const txt = String(line.text || '');
@@ -612,21 +637,64 @@ export default defineComponent({
                 // [2.1.21] No word timings: advance the row by play progress
                 // (linear across the line's span) so a long line scrolls
                 // instead of ending in an ellipsis.
+                // [2.1.39] `ParsedLyricLine` has no `duration` field (only
+                // `time`, `text`, `translation`, `wordTimings`), so this always
+                // fell through to the flat 4 s span: a 12 s line finished its
+                // scroll at 4 s and a 2 s line never reached the end. Derive the
+                // span from the NEXT line's timestamp, which is what the line's
+                // real duration is; 4 s stays as the fallback for the last line.
+                const nextLine = lines[idx + 1] as any;
+                const nextTime = nextLine ? Number(nextLine.time) : 0;
                 const dur = Number((line as any).duration) || 0;
-                const span = dur > 0 ? dur : 4;
+                const derived = nextTime > Number(line.time) ? nextTime - Number(line.time) : 0;
+                const span = dur > 0 ? dur : (derived > 0 ? derived : 4);
                 const frac = Math.max(0, Math.min(1, (pos - (line.time || 0)) / span));
                 this.followPillTextEstimated(txt, frac);
             }
         },
+        /** Design px per CSS unit: the runtime lays out at the 840px viewport
+         *  but the panel height varies (233 on a 960x266 strip, ~267 on an
+         *  800x254 X3S-class panel), and every pill metric is written in vh.
+         *  The old estimates hard-coded the 233-derived numbers, so on a
+         *  taller panel each glyph was ~1.9px too narrow and a 20-char line
+         *  drifted ~42px — 18% of the ~237px frame, which is why the sung
+         *  word sat right of centre and the tail was clipped there but looked
+         *  fine on the 960x266 device. */
+        pillVh(): number {
+            return viewport().height / 100;
+        },
+        /** Inner width of `.pill-words` in design px: `.now-pill` is 32vw with
+         *  3vh padding either side, the 4.5vh icon and its 1.5vh gap sit to
+         *  the left, and `.pill-words` has no padding of its own. */
+        pillInnerW(): number {
+            const vh = this.pillVh();
+            if (this.pillFrameW > 0) return this.pillFrameW;
+            return 0.32 * 840 - 3 * vh - 4.5 * vh - 1.5 * vh - 3 * vh;
+        },
+        /** [2.1.39] Line index for the pill's own clock. Same rule as
+         *  `musicPlayer.findCurrentLyricIndex` (offset added once), but run on
+         *  every pill tick instead of only on the ~1 Hz state event. Returns
+         *  -1 during the intro, before the first line's timestamp. */
+        pillLineIndex(lines: any[], pos: number): number {
+            if (!lines.length) return -1;
+            const target = Math.max(0, pos + LYRIC_TIME_OFFSET);
+            let index = -1;
+            for (let i = 0; i < lines.length; i += 1) {
+                if (target >= Number(lines[i] && lines[i].time)) index = i;
+                else break;
+            }
+            return index;
+        },
         /** [2.1.21] Shift for a line-level lyric: the fraction of the line
          *  that has been sung, mapped through the same width model as the
-         *  word path (CJK = 1 em, Latin ≈ 0.55 em). */
+         *  word path (CJK = 1 em, Latin ≈ 0.62 em). */
         followPillTextEstimated(text: string, frac: number) {
-            const em = 12;
+            // @font-sm is 5.2vh, not 12px: see pillVh().
+            const em = 5.2 * this.pillVh();
             const chars = Array.from(text || '');
             const widths = chars.map((ch) => (ch.charCodeAt(0) > 0x2e7f ? em : em * 0.62));
             const total = widths.reduce((a, b) => a + b, 0);
-            const frameW = 245;
+            const frameW = this.pillInnerW();
             const target = total * frac;
             const shift = Math.max(0, Math.round(Math.min(target - frameW * 0.4, total - frameW + 8)));
             if (shift === this.pillShift) return;
@@ -653,11 +721,15 @@ export default defineComponent({
             this.followPillWordEstimated(Math.max(0, Math.min(idx, (this.pillWords || []).length - 1)));
         },
         /** Estimation fallback (no node geometry available): CJK = 1 em,
-         *  Latin ≈ 0.55 em, frame = the last measured width or 300px. */
+         *  Latin ≈ 0.62 em, frame = the last measured width or the computed
+         *  inner width. All three were hard-coded to 233-panel values; see
+         *  pillVh() for why that breaks on taller panels. */
         followPillWordEstimated(i: number) {
             const words = this.pillWords;
-            const em = 12;
-            const gap = 1.4;
+            const vh = this.pillVh();
+            const em = 5.2 * vh;
+            // `.lyric-word` margin-right: 0.6vh.
+            const gap = 0.6 * vh;
             let x = 0;
             let centre = 0;
             for (let k = 0; k <= i; k++) {
@@ -669,17 +741,12 @@ export default defineComponent({
                 if (k === i) { centre = x + w / 2; break; }
                 x += w + gap;
             }
-            // [2.1.18] Frame width in LAYOUT px. This runtime lays out at the
-            // 840px design viewport (app.js setViewPort(840)); the 960px device
-            // screenshot is 1.14x that. The old 300 was measured off the 960px
-            // screenshot while `em` below is in layout px, so every shift was
-            // ~14% too small and the sung word sat right of centre — the
-            // "never centres" report. 262 ≈ 300 / 1.14.
-            // Frame ≈ 300px on the 960px screen / 840 layout viewport ≈ 262.
-            // Target the 40% line: a little left of centre, so there is more
+            // Frame width in LAYOUT px, derived from the live panel height
+            // instead of the 960x266 measurement (see pillVh()).
+            // Target the 45% line: a little left of centre, so there is more
             // lookahead on the right than context on the left (what a karaoke
             // bar does) and the first words of a line still scroll early.
-            const frameW = 245;
+            const frameW = this.pillInnerW();
             const shift = Math.max(0, Math.round(centre - frameW * 0.45));
             if (shift === this.pillShift) return;
             this.pillShift = shift;

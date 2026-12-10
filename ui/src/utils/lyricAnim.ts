@@ -110,3 +110,107 @@ export function pillKaraokeTime(position: number): number {
     // the raw position costs nothing extra.
     return position;
 }
+
+/**
+ * [2.1.39] A run of characters that must stay on one line and animate as one
+ * unit. `text` is the joined string; `startTime`/`endTime` come from the first
+ * and last character; `chars` keeps the per-character timings so a consumer
+ * that wants per-glyph animation can still get them.
+ */
+export interface WordGroup {
+    text: string;
+    startTime: number;
+    endTime: number;
+    chars: AnimWord[];
+}
+
+/** Characters that must never start a new group of their own. */
+const SYMBOL_ONLY = /^[\s,，、。．.·!！?？;；:：'"“”‘’()（）\[\]【】{}《》〈〉<>—–\-~～…_+=*/\\|&%￥$#@^`]+$/;
+/** One Latin letter/digit that may be joined into a run. */
+const LATIN_CHAR = /^[A-Za-z0-9'\u2019\u002d]$/;
+
+/**
+ * [2.1.39] Split karaoke timings into animatable groups.
+ *
+ * The engine emits ONE TIMING PER CHARACTER (see `expandWordTimings` in
+ * `utils/musicPlayer.ts`). Rendering those directly gives every Latin letter
+ * its own `<text>` node with the inter-word margin, so `hello` lays out as
+ * `h e l l o` and the sung position is measured against the wrong width.
+ *
+ * This is a verbatim port of the fullscreen page's `groupWordTimings()` (it
+ * used to live only there), so both surfaces now build the same groups:
+ *  - a Latin run becomes ONE group, never wrapped mid-word;
+ *  - a symbol-only timing is merged into the preceding character, so
+ *    punctuation cannot sit on a group boundary;
+ *  - CJK (and anything else) stays one group per character.
+ *
+ * Pure: the input timings are copied before the symbol merge rewrites
+ * `text`/`endTime` — the caller re-runs this on every line change and
+ * mutating the parsed lyric would append the same punctuation repeatedly.
+ */
+export function groupWordTimings(timings: AnimWord[]): WordGroup[] {
+    const groups: WordGroup[] = [];
+    let current: AnimWord[] | null = null;
+    const flush = () => {
+        if (!current) return;
+        const head = current[0];
+        const tail = current[current.length - 1];
+        groups.push({
+            text: current.map((item: any) => String(item?.text ?? '')).join(''),
+            startTime: head.startTime,
+            endTime: tail.endTime,
+            chars: current
+        });
+        current = null;
+    };
+    (timings || []).forEach((source: any) => {
+        const timing = { ...source, text: String(source?.text ?? '') };
+        const text = timing.text;
+
+        if (text && SYMBOL_ONLY.test(text)) {
+            const host = current && current.length
+                ? current[current.length - 1]
+                : (groups.length ? groups[groups.length - 1].chars.slice(-1)[0] : null);
+            if (host) {
+                host.text = String(host.text ?? '') + text;
+                const hostEnd = Number(host.endTime) || 0;
+                const symbolEnd = Number(timing.endTime) || 0;
+                if (symbolEnd > hostEnd) {
+                    host.endTime = timing.endTime;
+                }
+                const owner = groups.length ? groups[groups.length - 1] : null;
+                if (owner && owner.chars.indexOf(host) >= 0) {
+                    owner.text = owner.chars.map((item: any) => String(item?.text ?? '')).join('');
+                    if (symbolEnd > (Number(owner.endTime) || 0)) {
+                        owner.endTime = timing.endTime;
+                    }
+                }
+                return;
+            }
+            // Nothing to attach to (line starts with punctuation): give it a
+            // minimal span of its own so it can still animate.
+            const loneStart = Number(timing.startTime) || 0;
+            if (!(Number(timing.endTime) > loneStart)) {
+                timing.endTime = loneStart + 0.016;
+            }
+        }
+
+        if (!LATIN_CHAR.test(text)) {
+            flush();
+            groups.push({
+                text,
+                startTime: timing.startTime,
+                endTime: timing.endTime,
+                chars: [timing]
+            });
+            return;
+        }
+        if (!current) {
+            current = [timing];
+            return;
+        }
+        current.push(timing);
+    });
+    flush();
+    return groups;
+}

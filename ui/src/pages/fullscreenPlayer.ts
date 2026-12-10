@@ -65,6 +65,7 @@ import {
     PlayMode
 } from '../utils/musicPlayer';
 import { getAlignLeft, isWordMode, getShowTranslation, getLyricMotion, LyricMode } from '../utils/lyricConfig';
+import { groupWordTimings } from '../utils/lyricAnim';
 import { openDetailForSong } from '../utils/songTap';
 // `./db-3026c2f4.js`, `./paths-1027f638.js` and `./musicService-7035904c.js` are
 // listed as imports with no bindings in the bytecode: side-effect-only imports.
@@ -181,79 +182,10 @@ function canUseWordMode(line: ParsedLyricLine, active: boolean): boolean {
  * behind" jitter. Punctuation is therefore folded into the preceding animated
  * unit so it always rises together with the character it belongs to.
  */
-const LYRIC_SYMBOL_ONLY = /^[\s,，、。．.·!！?？;；:：'"“”‘’()（）\[\]【】{}《》〈〉<>—–\-~～…_+=*/\\|&%￥$#@^`]+$/;
-
-function groupWordTimings(timings: any[]): any[] {
-    const groups: any[] = [];
-    let current: any[] | null = null;
-    const flush = () => {
-        if (!current) return;
-        const head = current[0];
-        const tail = current[current.length - 1];
-        groups.push({
-            text: current.map((item: any) => String(item?.text ?? '')).join(''),
-            startTime: head.startTime,
-            endTime: tail.endTime,
-            chars: current
-        });
-        current = null;
-    };
-    timings.forEach((source: any) => {
-        // Work on a copy: the merge below rewrites `text`/`endTime`, and
-        // buildDisplayLyrics() re-runs on every state sync, so mutating the
-        // parsed lyric would append the same punctuation again each time.
-        const timing = { ...source, text: String(source?.text ?? '') };
-        const text = timing.text;
-
-        if (text && LYRIC_SYMBOL_ONLY.test(text)) {
-            const host = current && current.length
-                ? current[current.length - 1]
-                : (groups.length ? groups[groups.length - 1].chars.slice(-1)[0] : null);
-            if (host) {
-                host.text = String(host.text ?? '') + text;
-                const hostEnd = Number(host.endTime) || 0;
-                const symbolEnd = Number(timing.endTime) || 0;
-                if (symbolEnd > hostEnd) {
-                    host.endTime = timing.endTime;
-                }
-                const owner = groups.length ? groups[groups.length - 1] : null;
-                if (owner && owner.chars.indexOf(host) >= 0) {
-                    owner.text = owner.chars.map((item: any) => String(item?.text ?? '')).join('');
-                    if (symbolEnd > (Number(owner.endTime) || 0)) {
-                        owner.endTime = timing.endTime;
-                    }
-                }
-                return;
-            }
-            // Nothing to attach to (line starts with punctuation): give it a
-            // minimal span of its own so it can still animate.
-            const loneStart = Number(timing.startTime) || 0;
-            if (!(Number(timing.endTime) > loneStart)) {
-                timing.endTime = loneStart + 0.016;
-            }
-        }
-
-        const isLatinRun = /^[A-Za-z0-9'\u2019\u002d]$/.test(text);
-        if (!isLatinRun) {
-            flush();
-            groups.push({
-                text,
-                startTime: timing.startTime,
-                endTime: timing.endTime,
-                chars: [timing]
-            });
-            return;
-        }
-        if (!current) {
-            current = [timing];
-            return;
-        }
-        current.push(timing);
-    });
-    flush();
-    return groups;
-}
-
+/* [2.1.39] `groupWordTimings` and its symbol/latin regexes moved to
+ * `utils/lyricAnim.ts` so the now-pill and this page build IDENTICAL groups.
+ * The pill used to render the raw per-character timings, which gave every
+ * Latin letter its own node and the inter-word margin. */
 /**
  * [RECOVERED] `m` — getMotionClass(active, distance).
  *
