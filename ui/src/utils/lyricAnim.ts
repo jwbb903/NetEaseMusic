@@ -127,7 +127,7 @@ export interface WordGroup {
 /** Characters that must never start a new group of their own. */
 const SYMBOL_ONLY = /^[\s,，、。．.·!！?？;；:：'"“”‘’()（）\[\]【】{}《》〈〉<>—–\-~～…_+=*/\\|&%￥$#@^`]+$/;
 /** One Latin letter/digit that may be joined into a run. */
-const LATIN_CHAR = /^[A-Za-z0-9'\u2019\u002d]$/;
+export const LATIN_CHAR = /^[A-Za-z0-9'\u2019\u002d]$/;
 
 /**
  * [2.1.39] Split karaoke timings into animatable groups.

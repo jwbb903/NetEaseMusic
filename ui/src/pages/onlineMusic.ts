@@ -46,7 +46,7 @@ import {
     Song
 } from '../utils/musicApi';
 import { musicDownloader, DownloadTask, storage, getSongTapAction } from '../utils/musicService';
-import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, groupWordTimings, WORD_LIFT_STEPS, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
+import { getWordClass, getWordStyle, currentWordIndex, pillKaraokeTime, LATIN_CHAR, WORD_LIFT_STEPS, WORD_LIFT_STEPS_FINE } from '../utils/lyricAnim';
 import { LYRIC_TIME_OFFSET } from '../utils/musicPlayer';
 import { getLyricMotion, getLyricMode, getAlignLeft, getShowTranslation } from '../utils/lyricConfig';
 import { tween, pulse } from '../utils/animate';
@@ -435,6 +435,17 @@ export default defineComponent({
         pillWordStyle(w: any) {
             return getWordStyle(w, this.pillTime, this.pillLiftSteps);
         },
+        /** [2.1.40] `true` when this word starts a Latin run, i.e. it is a
+         *  Latin letter/digit and the PREVIOUS word is not part of the same
+         *  run. Used to put the inter-word gap on the first letter only, so
+         *  `hello` renders tight but `foo bar` keeps its space. */
+        pillLatinTight(w: any, i: number): boolean {
+            const words = this.pillWords || [];
+            const text = String((w && w.text) || '');
+            if (!LATIN_CHAR.test(text)) return false;
+            const prev = i > 0 ? String((words[i - 1] && words[i - 1].text) || '') : '';
+            return !LATIN_CHAR.test(prev);
+        },
         /** The pill's clock. While playing it extrapolates from the last real
          *  position by wall time (so it advances smoothly between engine
          *  reports); when paused or seeking it snaps to the engine's position. */
@@ -589,13 +600,17 @@ export default defineComponent({
                 if (this.pillMode !== 'words' || line.time !== this.pillLineKey) {
                     this.pillMode = 'words';
                     this.pillLineKey = line.time;
-                    // [2.1.39] Group the per-character timings exactly like the
-                    // fullscreen page. Without this every Latin letter was its
-                    // own `<text>` node carrying the 0.6vh inter-word margin,
-                    // so `hello` laid out as `h e l l o` and the sung-position
-                    // estimate was measured against a much wider row than the
-                    // one actually drawn.
-                    this.pillWords = groupWordTimings(line.wordTimings);
+                    // [2.1.40] REVERTED the 2.1.39 grouping for the pill.
+                    // `groupWordTimings` merges a Latin run into ONE group, so
+                    // `hello` lit up as a whole word instead of letter by
+                    // letter — the user's "首页的歌词倒都没有逐字了". The per-
+                    // character timeline is what the pill must keep. The
+                    // spacing problem that motivated the grouping (`h e l l o`)
+                    // is solved in CSS instead: `pillLatinTight()` adds a class
+                    // that drops the inter-character margin inside a Latin run
+                    // while leaving the inter-word gap intact. CJK was never
+                    // affected either way.
+                    this.pillWords = line.wordTimings;
                     this.pillText = '';
                     // [2.1.17] Translation under the words, like the fullscreen
                     // page (settings → 歌词翻译). Follows the same line key.
@@ -603,12 +618,12 @@ export default defineComponent({
                     this.pillWordIndex = -1;
                     this.pillShift = 0;
                 }
-                // [2.1.39] Index into the GROUPED array, the same one the
-                // template renders and followPillWord() walks. Using
-                // `line.wordTimings` here (raw, one entry per character) gave a
-                // character index that was then used to subscript the much
-                // shorter grouped array — the centred word was the wrong one,
-                // and on Latin lines the index ran past the end entirely.
+                // [2.1.39] Index into `pillWords` — the same array the template
+                // renders and followPillWord() walks. (Since 2.1.40 that is the
+                // raw per-character timeline again; the index still has to be
+                // taken from the rendered array, not from `line.wordTimings`,
+                // because the symbol merge in the fullscreen page can reorder
+                // entries.)
                 const idx = currentWordIndex(this.pillWords, pos);
                 if (idx !== this.pillWordIndex) {
                     this.pillWordIndex = idx;
@@ -728,8 +743,14 @@ export default defineComponent({
             const words = this.pillWords;
             const vh = this.pillVh();
             const em = 5.2 * vh;
-            // `.lyric-word` margin-right: 0.6vh.
+            // `.lyric-word` margin-right: 0.6vh, BUT [2.1.40] letters inside a
+            // Latin run carry `.lyric-word-tight` (margin-right: 0). Measuring
+            // every word with the full gap over-counted by 0.6vh per letter, so
+            // a 20-letter word drifted ~30px. Mirror the CSS: a word only
+            // contributes a trailing gap when the NEXT word does not continue
+            // the same Latin run.
             const gap = 0.6 * vh;
+            const isLatin = (t: string) => LATIN_CHAR.test(t);
             let x = 0;
             let centre = 0;
             for (let k = 0; k <= i; k++) {
@@ -739,7 +760,9 @@ export default defineComponent({
                     w += ch.charCodeAt(0) > 0x2e7f ? em : em * 0.62;
                 }
                 if (k === i) { centre = x + w / 2; break; }
-                x += w + gap;
+                const nextTxt = String(((words[k + 1] as any) || {}).text || '');
+                const tight = isLatin(txt) && isLatin(nextTxt);
+                x += w + (tight ? 0 : gap);
             }
             // Frame width in LAYOUT px, derived from the live panel height
             // instead of the 960x266 measurement (see pillVh()).

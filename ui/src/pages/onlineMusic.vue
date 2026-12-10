@@ -56,7 +56,7 @@
                      utils/lyricAnim.ts maths and the lyric-motion setting. -->
                 <div v-if="pillMode === 'words'" class="pill-words" ref="pillFrame">
                     <div class="pill-words-row" :style="{ marginLeft: (-pillShift) + 'px' }">
-                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w)" :style="pillWordStyle(w)">{{ w.text }}</text>
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="[pillWordClass(w), pillLatinTight(w, wi) ? 'lyric-word-tight' : '']" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
                     <text v-if="pillTranslation" class="pill-translation">{{ pillTranslation }}</text>
                 </div>

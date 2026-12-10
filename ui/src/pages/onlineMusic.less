@@ -315,6 +315,19 @@
     opacity: 1;
 }
 
+/* [2.1.40] Tighten a Latin run without merging it.
+   The pill renders ONE `<text>` per character (that is what gives 逐字
+   highlighting), so `hello` used to lay out as `h e l l o`: every letter
+   carried the 0.6vh inter-word margin. `groupWordTimings` fixed the spacing
+   by merging the run into a single node, but that also killed the per-letter
+   animation. Instead the gap moves to the FIRST letter of each run (see
+   `pillLatinTight()`), so the letters sit tight and the word keeps a normal
+   space before it. Falcon supports only single-class selectors, so this is a
+   standalone class, not `.lyric-word.lyric-word-tight`. */
+.lyric-word-tight {
+    margin-right: 0;
+}
+
 .feed-icon {
     width: 20.6vh;
     height: 20.6vh;
