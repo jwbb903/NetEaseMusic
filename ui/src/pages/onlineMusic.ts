@@ -459,12 +459,27 @@ export default defineComponent({
             }
             // The engine pushes ~1 Hz stateChanged events; re-anchor on them via
             // the `stateChanged` handler (pillSyncPosition = -1 marks "stale").
-            if (this.pillSyncPosition < 0 || pos < this.pillSyncPosition - 0.5) {
+            // [2.1.41] Re-anchor on EVERY new reported position, not only on a
+            // backwards jump. The old anchor was written once and never
+            // refreshed, so the clock was literally "wall time since that
+            // anchor": any stall (buffering) or any position report slower than
+            // the wall clock left a PERMANENT offset — lyrics ran ahead of the
+            // vocal for the rest of the track ("歌曲都没播放那个词，词就直接飘走
+            // 了"). Anchoring to each fresh sample means the extrapolation only
+            // bridges the gap between reports (~0.1–0.25 s) instead of spanning
+            // minutes.
+            if (this.pillSyncPosition < 0 || pos !== this.pillSyncPosition) {
                 this.pillSyncPosition = pos;
                 this.pillSyncStamp = Date.now();
                 return pos;
             }
-            return this.pillSyncPosition + (Date.now() - this.pillSyncStamp) / 1000;
+            // Same reported position as last tick: the engine is between
+            // updates, so advance smoothly — but never more than one report
+            // interval, otherwise a stalled report would let the clock run away
+            // again.
+            const ahead = (Date.now() - this.pillSyncStamp) / 1000;
+            const cap = 0.35;
+            return pos + (ahead < cap ? ahead : cap);
         },
         /** Re-anchor on every real player event (called from the stateChanged
          *  handler). A seek backwards or a new track resets the clock. */

@@ -21,7 +21,15 @@ export interface AnimWord {
 export const WORD_LIFT_STEPS = 3;
 export const WORD_LIFT_STEPS_FINE = 12;
 
-const wordStyleCache: Record<string, { opacity: string; transform?: string }> = {};
+/** [2.1.41] Karaoke colours, mirrored from the page LESS (`@accent-hi`). They are
+ *  applied inline by `getWordStyle()` so a class that fails to match can never
+ *  leave the sung character in the default colour (it rendered black on the
+ *  device). Keep these in sync with `onlineMusic.less` / `fullscreenPlayer.less`. */
+export const WORD_COLOR_CURRENT = '#6ee8f3';
+export const WORD_COLOR_SUNG = '#ffffff';
+export const WORD_COLOR_UNSUNG = '#ffffff';
+
+const wordStyleCache: Record<string, { opacity: string; transform?: string; color?: string }> = {};
 
 /**
  * [FIX 2.0.6] Index of the word being sung at `currentTime` (-1 = before the
@@ -67,7 +75,7 @@ export function getWordStyle(
     word: AnimWord,
     currentTime: number,
     liftSteps: number = WORD_LIFT_STEPS_FINE
-): { opacity: string; transform?: string } {
+): { opacity: string; transform?: string; color?: string } {
     const threshold = currentTime + LYRIC_TIME_OFFSET;
     const duration = word.endTime - word.startTime;
     let progress = 0;
@@ -80,14 +88,29 @@ export function getWordStyle(
             : 1;
     }
     const opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(2);
-    const steps = liftSteps > 0 ? liftSteps : WORD_LIFT_STEPS_FINE;
-    const liftPx = Math.round(steps * progress) * (6 / steps);
-    const key = opacity + '|' + liftPx;
+    // [2.1.41] liftSteps === 0 means "no lift at all" (逐行高亮). The old
+    // `liftSteps > 0 ? liftSteps : WORD_LIFT_STEPS_FINE` collapsed 0 and
+    // undefined into the fine step count, so the pill lifted every character
+    // even in colour-only mode — the settings page promises 整行同时点亮 there.
+    // Only an ABSENT argument falls back to the fine sweep.
+    const noLift = liftSteps === 0;
+    const steps = !noLift && liftSteps > 0 ? liftSteps : WORD_LIFT_STEPS_FINE;
+    const liftPx = noLift ? 0 : Math.round(steps * progress) * (6 / steps);
+    // [2.1.41] Colour is written INLINE as well as by class. On the device the
+    // character currently being sung rendered BLACK on the black pill: the
+    // `lyric-word-current` class did not take effect for that one node, so the
+    // text fell back to the default colour. CSS still carries the same values
+    // (harmless duplicate); the inline copy is what guarantees the accent shows
+    // regardless of how the class list is matched. `complete` keeps plain white.
+    const isCurrent = threshold >= word.startTime && threshold < word.endTime;
+    const isComplete = threshold >= word.endTime;
+    const color = isCurrent ? WORD_COLOR_CURRENT : (isComplete || progress > 0 ? WORD_COLOR_SUNG : WORD_COLOR_UNSUNG);
+    const key = opacity + '|' + liftPx + '|' + color;
     let cached = wordStyleCache[key];
     if (!cached) {
         cached = liftPx > 0
-            ? { opacity, transform: 'translateY(-' + liftPx + 'px)' }
-            : { opacity };
+            ? { opacity, transform: 'translateY(-' + liftPx + 'px)', color }
+            : { opacity, color };
         wordStyleCache[key] = cached;
     }
     return cached;

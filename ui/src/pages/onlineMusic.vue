@@ -56,7 +56,16 @@
                      utils/lyricAnim.ts maths and the lyric-motion setting. -->
                 <div v-if="pillMode === 'words'" class="pill-words" ref="pillFrame">
                     <div class="pill-words-row" :style="{ marginLeft: (-pillShift) + 'px' }">
-                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="[pillWordClass(w), pillLatinTight(w, wi) ? 'lyric-word-tight' : '']" :style="pillWordStyle(w)">{{ w.text }}</text>
+                        <!-- [2.1.41] The class must be ONE plain string, not an
+                             array with a possibly-empty element. With
+                             `[cls, cond ? 'lyric-word-tight' : '']` the runtime
+                             produced a class attribute the style engine did
+                             not match, so the element fell back to the default
+                             text colour — the word being sung rendered BLACK on
+                             the black pill (user report). Concatenating the
+                             optional class keeps the attribute well-formed in
+                             both cases. -->
+                        <text v-for="(w, wi) in pillWords" :key="'pw' + wi" :class="pillWordClass(w) + (pillLatinTight(w, wi) ? ' lyric-word-tight' : '')" :style="pillWordStyle(w)">{{ w.text }}</text>
                     </div>
                     <text v-if="pillTranslation" class="pill-translation">{{ pillTranslation }}</text>
                 </div>
