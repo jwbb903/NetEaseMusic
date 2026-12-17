@@ -103,23 +103,43 @@ function enqueueWrite(key: string, task: () => Promise<boolean>): Promise<boolea
 
 /** [RECOVERED] `o` — regex and replacer body are byte-exact. */
 function encodeKey(key: string): string {
-    return key.replace(/[^a-zA-Z0-9_.-]/g, (c) => {
+    const encoded = key.replace(/[^a-zA-Z0-9_.-]/g, (c) => {
         return '_' + c.charCodeAt(0).toString(16) + '_';
     });
+    // [2.1.42] `.`/`..`/empty would resolve to a directory path; never let a
+    // key escape DB_DIR. (Encoded keys never contain `/`.)
+    if (!encoded || /^\.*$/.test(encoded)) {
+        return 'k_' + encoded.length.toString(16) + '_' + encoded;
+    }
+    return encoded;
 }
 
 /**
  * [RECOVERED] `c` — fileExists -> readFile -> trim -> JSON.parse.
  * The empty catch is byte-exact (`catch: drop; goto end`), so a malformed
- * file simply yields null.
+ * file simply yields null. [2.1.42] The parse/read error now also goes to
+ * `console.warn` so a corrupted file is visible in DictPen_*.log.
  */
 export async function get<T>(key: string): Promise<T | null> {
     await init();
 
     if (!shellInstance) return null;
 
+    const safeKey = encodeKey(key);
+    // [2.1.42] A write for this key may still be in its tmp->rename window
+    // (set() is fire-and-forget). Reading first would see the old file and a
+    // caller like musicDownloader.loadSettings() would then overwrite the new
+    // in-memory value with the stale one. Wait for the tail of the write chain.
+    const pending = writeChains.get(safeKey);
+    if (pending) {
+        try {
+            await pending;
+        } catch (ignored) {
+            /* the write's own logging covers it */
+        }
+    }
+
     try {
-        const safeKey = encodeKey(key);
         const filePath = `${DB_DIR}/${safeKey}`;
         const exists = await shellInstance.fileExists(filePath);
         if (!exists) {
@@ -130,6 +150,7 @@ export async function get<T>(key: string): Promise<T | null> {
             return JSON.parse(result) as T;
         }
     } catch (e) {
+        console.warn('[DB] get/parse error:', safeKey, String(e));
     }
 
     return null;
@@ -184,9 +205,22 @@ export function set<T>(key: string, value: T): Promise<boolean> {
         try {
             await shellInstance.writeFile({ path: target, content });
             if (canRename) {
-                await shellInstance.exec(
-                    "mv -f '".concat(target, "' '", realFile, "'")
+                // [2.1.42] `Shell.exec` resolves with the merged stdout+stderr (or
+                // an empty string) and does NOT throw for a non-zero exit — a
+                // failed `mv` used to be treated as success and the stale file
+                // kept the old value. Only the marker proves the rename worked.
+                const out = await shellInstance.exec(
+                    "mv -f '".concat(target, "' '", realFile, "' 2>&1 && echo __OK__ || echo __FAIL__")
                 );
+                if (String(out || '').indexOf('__OK__') < 0) {
+                    console.warn('[DB] rename failed:', safeKey, String(out || ''));
+                    try {
+                        await shellInstance.removeFile(target);
+                    } catch (ignored) {
+                        /* best effort */
+                    }
+                    return false;
+                }
             }
             return true;
         } catch (e) {

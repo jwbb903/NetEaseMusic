@@ -83,6 +83,16 @@ export interface SavedDownload {
 /** Where the pending queue is stored so it survives an app restart. */
 const DOWNLOAD_QUEUE_KEY = 'download_queue';
 
+/** [2.1.42] Task ids whose "已完成" row the user cleared with 清除已完成.
+ *  `clearFinished()` used to drop them from the in-memory map only, while
+ *  `restoreFromDisk()` rebuilds one `disk:<path>` task per audio file on every
+ *  cold start — so the rows came straight back after a restart (PStore ticket
+ *  2026-12-08: 下载管理中清除已完成的记录后，退出重进应用还是会照旧显示).
+ *  Both the live task id and `disk:<path>` are remembered, because the task id
+ *  of an active download is the song id while the restored one is the path. */
+const CLEARED_TASKS_KEY = 'download_cleared_tasks';
+const CLEARED_TASKS_MAX = 500;
+
 /** Where downloads land. `MUSIC_DIR` is a `let` (not `const`) so the user can
  *  point the downloader at a different folder: every use site below reads the
  *  variable at call time, so changing it takes effect for the next download
@@ -104,6 +114,15 @@ let FOLDER_PER_SONG = true;
 const TAP_ACTION_KEY = 'song_tap_action';
 export type SongTapAction = 'play' | 'detail';
 let SONG_TAP_ACTION: SongTapAction = 'play';
+
+/** [2.1.42] Truthiness for persisted booleans. `!!saved` turned the strings
+ *  `'false'` / `'0'` (possible if the file was written by an older build or by
+ *  hand) into `true`. */
+function parseBool(value: any, fallback: boolean): boolean {
+    if (value === true || value === 1 || value === 'true' || value === '1') return true;
+    if (value === false || value === 0 || value === 'false' || value === '0') return false;
+    return fallback;
+}
 
 export function getSongTapAction(): SongTapAction {
     return SONG_TAP_ACTION;
@@ -192,9 +211,10 @@ const collectionManifests = new Set<string>();
 export async function setFolderPerSong(value: boolean): Promise<void> {
     FOLDER_PER_SONG = !!value;
     try {
-        await storage.set(FOLDER_MODE_KEY, FOLDER_PER_SONG);
+        const saved = await storage.set(FOLDER_MODE_KEY, FOLDER_PER_SONG);
+        if (!saved) console.warn('[MusicDownloader] persist folder mode failed (write returned false)');
     } catch (error) {
-        console.log('[MusicDownloader] persist folder mode failed:', error);
+        console.warn('[MusicDownloader] persist folder mode failed:', String(error));
     }
 }
 
@@ -213,14 +233,15 @@ export async function setMusicDir(dir: string): Promise<void> {
     const target = MUSIC_DIR_CHOICES.indexOf(dir) >= 0 ? dir : DEFAULT_MUSIC_DIR;
     MUSIC_DIR = target;
     try {
-        await storage.set(MUSIC_DIR_KEY, target);
+        const saved = await storage.set(MUSIC_DIR_KEY, target);
+        if (!saved) console.warn('[MusicDownloader] persist dir failed (write returned false)');
     } catch (error) {
-        console.log('[MusicDownloader] persist dir failed:', error);
+        console.warn('[MusicDownloader] persist dir failed:', String(error));
     }
     try {
         if (shellInstance) await shellInstance.makeDirs(target);
     } catch (error) {
-        console.log('[MusicDownloader] makeDirs failed:', error);
+        console.warn('[MusicDownloader] makeDirs failed:', String(error));
     }
 }
 
@@ -238,15 +259,29 @@ export async function saveLocalTrackDuration(path: string, seconds: number): Pro
     try {
         await saveLocalTrackDurations({ [path]: total });
     } catch (e) {
-        console.log('[musicService] saveLocalTrackDuration error:', e);
+        console.warn('[musicService] saveLocalTrackDuration error:', String(e));
     }
 }
+
+/** [2.1.42] Serialise the read-modify-write of the duration map. Two tracks
+ *  finishing close together used to read the same old map and the later write
+ *  dropped the other track's new duration. */
+let durationWriteChain: Promise<void> = Promise.resolve();
 
 /** [2.1.34] Persist several measured durations with ONE read and ONE write of
  *  the duration map. The per-track version read, parsed, re-serialised and
  *  rewrote the whole map once per song, so a 600-song library with no sidecar
  *  durations did 1200 file operations during the background probe. */
-export async function saveLocalTrackDurations(entries: Record<string, number>): Promise<void> {
+export function saveLocalTrackDurations(entries: Record<string, number>): Promise<void> {
+    const batch = entries || {};
+    durationWriteChain = durationWriteChain.then(
+        () => writeLocalTrackDurations(batch),
+        () => writeLocalTrackDurations(batch)
+    );
+    return durationWriteChain;
+}
+
+async function writeLocalTrackDurations(entries: Record<string, number>): Promise<void> {
     const keys = Object.keys(entries || {}).filter((path) => path && Math.round(Number(entries[path] || 0)) > 0);
     if (!keys.length) return;
     try {
@@ -261,7 +296,7 @@ export async function saveLocalTrackDurations(entries: Record<string, number>): 
         });
         if (changed) await storage.set(LOCAL_DURATIONS_KEY, map);
     } catch (e) {
-        console.log('[musicService] saveLocalTrackDurations error:', e);
+        console.warn('[musicService] saveLocalTrackDurations error:', String(e));
     }
 }
 
@@ -319,6 +354,16 @@ export async function saveDownloadConcurrency(value: number): Promise<number> {
 
 class MusicDownloader {
     private initialized: boolean = false;
+
+    /** [2.1.42] Settings are read from disk once. `init()` used to re-read them
+     *  every time it ran, which could overwrite a value the user had just
+     *  changed (it raced with a pending write). */
+    private settingsLoaded: boolean = false;
+
+    /** [2.1.42] Concurrent lazy `init()` calls share one promise; before this,
+     *  two callers could both pass the `initialized` guard and run the disk scan
+     *  and queue restore twice. */
+    private initPromise: Promise<void> | null = null;
     private tasks: Map<string, DownloadTask> = new Map();
     private listeners: Map<string, Function[]> = new Map();
     /** Batch queue. [2.1.29] Up to `getDownloadConcurrency()` run at once (it
@@ -571,26 +616,26 @@ class MusicDownloader {
      */
     async loadSettings(): Promise<void> {
         if (!shellInstance) return;
-        try {
-            await shellInstance.initialize();
-        } catch (error) {
+        if (this.settingsLoaded) return;
+        await shellInstance.initialize().catch((error: any) => {
             /* keep going: the reads below fall back to the defaults */
-        }
+            console.warn('[MusicDownloader] initialize failed:', String(error));
+        });
         try {
             const saved = await storage.get(MUSIC_DIR_KEY);
             if (saved && MUSIC_DIR_CHOICES.indexOf(String(saved)) >= 0) {
                 MUSIC_DIR = String(saved);
             }
         } catch (error) {
-            /* keep the default */
+            console.warn('[MusicDownloader] load music dir failed:', String(error));
         }
         try {
             const savedMode = await storage.get(FOLDER_MODE_KEY);
             if (savedMode !== undefined && savedMode !== null) {
-                FOLDER_PER_SONG = !!savedMode;
+                FOLDER_PER_SONG = parseBool(savedMode, FOLDER_PER_SONG);
             }
         } catch (error) {
-            /* keep the default (foldered) */
+            console.warn('[MusicDownloader] load folder mode failed:', String(error));
         }
         try {
             const savedTap = await storage.get(TAP_ACTION_KEY);
@@ -598,26 +643,34 @@ class MusicDownloader {
                 SONG_TAP_ACTION = savedTap;
             }
         } catch (error) {
-            /* keep the default (direct play) */
+            console.warn('[MusicDownloader] load tap action failed:', String(error));
         }
+        this.settingsLoaded = true;
     }
 
     async init() {
         if (this.initialized) return;
-
-        try {
-            if (shellInstance) {
-                await this.loadSettings();
-                await shellInstance.makeDirs(MUSIC_DIR);
-                console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
+        if (this.initPromise) return this.initPromise;
+        this.initPromise = (async () => {
+            try {
+                if (shellInstance) {
+                    await this.loadSettings();
+                    await shellInstance.makeDirs(MUSIC_DIR);
+                    console.log('[MusicDownloader] initialized, music dir:', MUSIC_DIR);
+                }
+            } catch (e) {
+                console.warn('[MusicDownloader] init error:', String(e));
             }
-        } catch (e) {
-            console.log('[MusicDownloader] init error:', e);
-        }
 
-        this.initialized = true;
-        await this.restoreFromDisk();
-        await this.restoreQueue();
+            this.initialized = true;
+            await this.restoreFromDisk();
+            await this.restoreQueue();
+        })();
+        try {
+            await this.initPromise;
+        } finally {
+            this.initPromise = null;
+        }
     }
 
     /**
@@ -640,9 +693,11 @@ class MusicDownloader {
         }
         const audio = entries.filter((entry) => !entry.isDirectory
             && /\.(mp3|flac|m4a|wav|aac|ogg|opus)$/i.test(entry.name));
+        const cleared = await this.loadCleared();
         for (const file of audio) {
             const mid = 'disk:' + file.path;
             if (this.tasks.has(mid)) continue;
+            if (cleared.has(mid)) continue;
             const stem = file.path.replace(/\.[^.]+$/, '');
             let name = '';
             let singer = '';
@@ -862,14 +917,61 @@ class MusicDownloader {
 
     clearFinished(): number {
         let removed = 0;
+        const ids: string[] = [];
         for (const [mid, task] of Array.from(this.tasks.entries())) {
             if (task.status === 'completed' || task.status === 'error') {
                 this.tasks.delete(mid);
+                ids.push(mid);
+                if (task.savedPath) ids.push('disk:' + task.savedPath);
                 removed += 1;
             }
         }
-        if (removed) this._notify('queueChanged', removed);
+        if (removed) {
+            void this.rememberCleared(ids);
+            this._notify('queueChanged', removed);
+        }
         return removed;
+    }
+
+    private cleared: Set<string> | null = null;
+    private clearedPromise: Promise<Set<string>> | null = null;
+
+    private loadCleared(): Promise<Set<string>> {
+        if (this.cleared) return Promise.resolve(this.cleared);
+        if (this.clearedPromise) return this.clearedPromise;
+        this.clearedPromise = (async () => {
+            let ids: string[] = [];
+            try {
+                const saved = await storage.get(CLEARED_TASKS_KEY);
+                if (Array.isArray(saved)) ids = saved.map((value: any) => String(value));
+            } catch (error) {
+                /* treat as empty — worst case the cleared rows come back once */
+            }
+            this.cleared = new Set(ids);
+            this.clearedPromise = null;
+            return this.cleared;
+        })();
+        return this.clearedPromise;
+    }
+
+    private persistCleared(): void {
+        if (!this.cleared) return;
+        const ids = Array.from(this.cleared).slice(-CLEARED_TASKS_MAX);
+        this.cleared = new Set(ids);
+        void storage.set(CLEARED_TASKS_KEY, ids).catch(() => { /* non-fatal */ });
+    }
+
+    private async rememberCleared(ids: string[]): Promise<void> {
+        const set = await this.loadCleared();
+        ids.forEach((id) => set.add(id));
+        this.persistCleared();
+    }
+
+    private async forgetCleared(ids: string[]): Promise<void> {
+        const set = await this.loadCleared();
+        let changed = false;
+        ids.forEach((id) => { if (set.delete(id)) changed = true; });
+        if (changed) this.persistCleared();
     }
 
     private formatSize(bytes: number): string {
@@ -1107,6 +1209,10 @@ class MusicDownloader {
                             (Date.now() - Number(task.startedAt || Date.now())) / 1000
                         )
                     });
+                    // A fresh download is an explicit "show me this again":
+                    // forget any earlier 清除已完成 entry for it (both the task
+                    // id and the disk-scan id the next cold start would use).
+                    void this.forgetCleared([mid, 'disk:' + filePath]);
                     onProgress && onProgress(100);
                     onComplete && onComplete(filePath);
                     return filePath;

@@ -79,8 +79,23 @@ export class SystemPlayback {
 
     setEnabled(value: boolean): boolean {
         const next = !!value && this.isSupported();
+        if (!next && this.albumKey) {
+            // Disconnecting does NOT end the system session (foreground.md): while
+            // it keeps playing our pause/next would go through the dead path.
+            // `resetPlayer` is the only way to truly stop it.
+            const key = this.albumKey;
+            void this.control('resetPlayer')
+                .then(
+                    () => {
+                        if (this.albumKey === key) this.albumKey = '';
+                    },
+                    (error: any) => {
+                        slog('resetPlayer failed', String(error));
+                        if (this.albumKey === key) this.albumKey = '';
+                    }
+                );
+        }
         this.enabled = next;
-        if (!next) this.albumKey = '';
         return next;
     }
 

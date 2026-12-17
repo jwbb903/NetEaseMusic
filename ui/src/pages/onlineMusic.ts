@@ -237,6 +237,9 @@ export default defineComponent({
          *  "the lyrics got faster". */
         pillSyncPosition: -1,
         pillSyncStamp: 0,
+        /** [2.1.41] Observed interval between position reports (s), used to size
+         *  the extrapolation cap in `pillClock()`. 0 = not measured yet. */
+        pillReportGap: 0,
         /** [2.1.9] Horizontal shift (px) of the pill word row: keeps the sung
          *  word centred. Applied as `margin-left` so nothing clips it. */
         pillShift: 0,
@@ -469,16 +472,27 @@ export default defineComponent({
             // bridges the gap between reports (~0.1–0.25 s) instead of spanning
             // minutes.
             if (this.pillSyncPosition < 0 || pos !== this.pillSyncPosition) {
+                // Track how often the engine actually reports, so the `cap`
+                // below matches reality on both firmwares (1 Hz platform push vs
+                // a faster store-manager).
+                if (this.pillSyncPosition >= 0) {
+                    const gap = (Date.now() - this.pillSyncStamp) / 1000;
+                    if (gap > 0 && gap < 5) this.pillReportGap = gap;
+                }
                 this.pillSyncPosition = pos;
                 this.pillSyncStamp = Date.now();
                 return pos;
             }
             // Same reported position as last tick: the engine is between
-            // updates, so advance smoothly — but never more than one report
-            // interval, otherwise a stalled report would let the clock run away
-            // again.
+            // updates, so advance smoothly. The cap must be at least one report
+            // interval or the clock would freeze for the remainder of every
+            // second (visible karaoke stutter), so it is derived from the
+            // interval actually observed instead of a hard-coded value.
             const ahead = (Date.now() - this.pillSyncStamp) / 1000;
-            const cap = 0.35;
+            const seen = this.pillReportGap > 0 ? this.pillReportGap : 1.0;
+            let cap = seen * 1.5;
+            if (cap < 0.3) cap = 0.3;
+            else if (cap > 2.0) cap = 2.0;
             return pos + (ahead < cap ? ahead : cap);
         },
         /** Re-anchor on every real player event (called from the stateChanged

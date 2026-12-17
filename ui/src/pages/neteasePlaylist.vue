@@ -19,6 +19,7 @@
                 <div class="playlist-actions" v-if="selectMode">
                     <text class="playlist-action" @click="selectAllSongs">{{ allSelected ? '全不选' : '全选' }}</text>
                     <text class="playlist-action playlist-action-gap" @click="downloadSelected">下载已选({{ selectedMids.length }})</text>
+                    <text class="playlist-action playlist-action-gap" @click="removeSelected">移除已选({{ selectedMids.length }})</text>
                     <text class="playlist-action playlist-action-gap" @click="exitSelectMode">取消</text>
                 </div>
             </div>

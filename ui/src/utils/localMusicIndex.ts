@@ -36,9 +36,13 @@ export interface LocalTrack {
     playlist: string;
     /** The playlist's own cover (from its `.collection.json`), if saved. */
     playlistCover: string;
+    /** [2.1.42] Epoch ms when the file was downloaded, read from the sidecar's
+     *  `savedAt`. 0 when the sidecar is missing (pre-sidecar / imported file).
+     *  Used by the local-music page's 按时间 sort. */
+    addedAt: number;
 }
 
-const CACHE_KEY = 'local_music_index_v1';
+const CACHE_KEY = 'local_music_index_v2';
 
 /**
  * [1.0.97] Probe missing durations with `gst-discoverer-1.0 <file>` and parse
@@ -202,7 +206,8 @@ export async function refresh(): Promise<LocalTrack[]> {
                 // from the folder name: a user may move or rename the folder
                 // in the file manager and the grouping must survive that.
                 playlist: String((meta && meta.collection && meta.collection.name) || '').trim(),
-                playlistCover: playlistCovers[String((meta && meta.collection && meta.collection.name) || '').trim()] || ''
+                playlistCover: playlistCovers[String((meta && meta.collection && meta.collection.name) || '').trim()] || '',
+                addedAt: Number((meta && meta.savedAt) || 0)
             });
         });
         built.sort((a, b) => a.title.localeCompare(b.title));

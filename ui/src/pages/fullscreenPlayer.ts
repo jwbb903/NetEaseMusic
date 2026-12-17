@@ -65,7 +65,11 @@ import {
     PlayMode
 } from '../utils/musicPlayer';
 import { getAlignLeft, isWordMode, getShowTranslation, getLyricMotion, LyricMode } from '../utils/lyricConfig';
-import { groupWordTimings } from '../utils/lyricAnim';
+import {
+    groupWordTimings,
+    WORD_COLOR_CURRENT,
+    WORD_COLOR_SUNG
+} from '../utils/lyricAnim';
 import { openDetailForSong } from '../utils/songTap';
 // `./db-3026c2f4.js`, `./paths-1027f638.js` and `./musicService-7035904c.js` are
 // listed as imports with no bindings in the bytecode: side-effect-only imports.
@@ -340,7 +344,7 @@ export default defineComponent({
             $page: {} as FalconPage<{ sourcePage?: string }>,
             sourcePage: '',
             /** Karaoke style cache (see `getWordStyle`). */
-            wordStyleCache: {} as Record<string, { opacity: string; transform?: string }>,
+            wordStyleCache: {} as Record<string, { opacity: string; transform?: string; color?: string }>,
             playerState: {
                 currentTrackPath: '',
                 currentTrackName: '未选择音乐',
@@ -1029,7 +1033,7 @@ export default defineComponent({
          * opacity = (0.45 + (0.92 - 0.45) * progress).toFixed(3)
          * transform = 'translateY(-' + (6 * progress).toFixed(2) + 'px)'  (word-lift only)
          */
-        getWordStyle(word: WordTiming, currentTime: number): { opacity: string; transform?: string } {
+        getWordStyle(word: WordTiming, currentTime: number): { opacity: string; transform?: string; color?: string } {
             const threshold = currentTime + LYRIC_TIME_OFFSET;
             const duration = word.endTime - word.startTime;
             let progress = 0;
@@ -1056,13 +1060,23 @@ export default defineComponent({
                 ? Math.round(steps * progress) * (6 / steps)
                 : 0;
             const key = opacity + '|' + liftPx;
-            const cache = this.wordStyleCache as Record<string, { opacity: string; transform?: string }>;
-            let cached = cache[key];
+            const cache = this.wordStyleCache as Record<string, { opacity: string; transform?: string; color?: string }>;
+            // [2.1.41] Same inline-colour hardening as the pill: on the device a
+            // `lyric-word-current` node once rendered in the DEFAULT text colour
+            // (black on the black page) because the class did not match. The CSS
+            // still carries these values; the inline copy makes the accent
+            // independent of class matching. Keep in sync with
+            // utils/lyricAnim.getWordStyle().
+            const color = threshold >= word.startTime && threshold < word.endTime
+                ? WORD_COLOR_CURRENT
+                : WORD_COLOR_SUNG;
+            const cacheKey = key + '|' + color;
+            let cached = cache[cacheKey];
             if (!cached) {
                 cached = liftPx > 0
-                    ? { opacity, transform: 'translateY(-' + liftPx + 'px)' }
-                    : { opacity };
-                cache[key] = cached;
+                    ? { opacity, transform: 'translateY(-' + liftPx + 'px)', color }
+                    : { opacity, color };
+                cache[cacheKey] = cached;
             }
             return cached;
         },

@@ -1350,6 +1350,14 @@ export function addSongsToPlaylist(pid: string | number, songIds: Array<string |
     return manipulatePlaylistTracks('add', pid, songIds);
 }
 
+/** [2.1.42] Remove tracks from the user's own playlist (PStore ticket:
+ *  可以模仿官方自带的 播放列表加一个播放列表歌曲删除). Netease rejects the
+ *  call (non-200) when the playlist is not owned by the logged-in account,
+ *  which surfaces as 0 here. */
+export function removeSongsFromPlaylist(pid: string | number, songIds: Array<string | number>): Promise<number> {
+    return manipulatePlaylistTracks('del', pid, songIds);
+}
+
 
 export async function getArtistDetailPage(id: string | number, limit: number = 50, offset: number = 0): Promise<ArtistDetailPage | null> {
     const safeLimit = Math.max(1, Math.min(100, Number(limit || 50)));

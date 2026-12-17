@@ -27,6 +27,16 @@
                 <text v-if="hasPlaylists" class="group-tab" :class="groupMode === 'playlist' ? 'group-tab-on' : ''" @click="setGroupMode('playlist')">歌单</text>
             </div>
 
+            <!-- [2.1.42] Sort order for the flat song list (PStore ticket:
+                 下载的歌曲弄个按时间，作者，首字母排序). Only on the 歌曲 tab
+                 — the grouped tabs already order themselves. -->
+            <div class="group-tabs" v-if="!activeGroup && groupMode === 'song'">
+                <text class="group-tab" :class="sortMode === 'default' ? 'group-tab-on' : ''" @click="setSortMode('default')">默认</text>
+                <text class="group-tab" :class="sortMode === 'time' ? 'group-tab-on' : ''" @click="setSortMode('time')">按时间</text>
+                <text class="group-tab" :class="sortMode === 'artist' ? 'group-tab-on' : ''" @click="setSortMode('artist')">按歌手</text>
+                <text class="group-tab" :class="sortMode === 'title' ? 'group-tab-on' : ''" @click="setSortMode('title')">首字母</text>
+            </div>
+
             <div class="status-box" v-if="isLoading && tracks.length === 0">
                 <text class="status-text">正在扫描本地音乐...</text>
             </div>

@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS } from '../utils/musicApi';
+import { getCachedPlaylistDetailPage, getPlaylistDetailPage, getPlaylistTrackPage, PlaylistDetailPage, Song, getSongUrlInfo, getLyric, NETEASE_QUALITY_OPTIONS, removeSongsFromPlaylist } from '../utils/musicApi';
 import { musicPlayer } from '../utils/musicPlayer';
 import { storage, musicDownloader, getSongTapAction } from '../utils/musicService';
 import { chunkRowsFor, reachedListEnd } from '../utils/listLayout';
@@ -200,6 +200,29 @@ export default defineComponent({
                 return;
             }
             this.selectedMids = this.songs.map((song: Song) => song.mid);
+        },
+        /** [2.1.42] Remove the checked songs from this playlist. Only works
+         *  for the logged-in user's own playlist — netease returns a non-200
+         *  code otherwise, which `removeSongsFromPlaylist` turns into 0. */
+        async removeSelected() {
+            if (!this.selectedMids.length) {
+                this.showStatus('先勾选要移除的歌曲');
+                return;
+            }
+            if (!this.playlistId) {
+                this.showStatus('缺少歌单 ID');
+                return;
+            }
+            const count = await removeSongsFromPlaylist(this.playlistId, this.selectedMids);
+            if (!count) {
+                this.showStatus('移除失败（只能修改自己的歌单）');
+                return;
+            }
+            const gone = new Set(this.selectedMids.map((id: string) => String(id)));
+            this.songs = this.songs.filter((song: Song) => !gone.has(String(song.mid)));
+            this.totalTracks = Math.max(0, this.totalTracks - count);
+            this.exitSelectMode();
+            this.showStatus(`已从歌单移除 ${count} 首`);
         },
         async downloadSelected() {
             if (!this.selectedMids.length) {

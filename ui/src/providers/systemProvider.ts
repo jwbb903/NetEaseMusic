@@ -27,9 +27,10 @@ import {
 } from '../utils/systemMediaContract';
 // Static imports: the bundler has no `require`, and the Provider needs its own
 // copy of the URL resolver because it runs in a separate JS context.
-import { getSongUrlInfo } from '../utils/musicApi';
+import { getLyric, getSongUrlInfo } from '../utils/musicApi';
 
 declare const $falcon: any;
+declare const ServiceProvider: any;
 
 function object(value: any): any {
     return typeof value === 'string' ? JSON.parse(value) : (value || {});
@@ -43,7 +44,16 @@ function plog(...args: any[]) {
     }
 }
 
-const Base: any = ServiceProvider;
+// [2.1.42] POSC docs show `$falcon.ServiceProvider`; the firmware also exposes
+// a bare `ServiceProvider` global. Accept either, and fall back to a plain
+// class instead of throwing a ReferenceError during module evaluation (that
+// would kill the Provider before it could report anything).
+const Base: any = (typeof $falcon !== 'undefined' && $falcon && $falcon.ServiceProvider)
+    || (typeof ServiceProvider !== 'undefined' ? ServiceProvider : undefined)
+    || class {};
+if (!Base || Base === Object || !Base.prototype) {
+    plog('ServiceProvider base missing: provider cannot talk to the service');
+}
 
 class NeteaseSystemProvider extends Base {
     private items: any[] = [];
@@ -64,6 +74,28 @@ class NeteaseSystemProvider extends Base {
     private lines: any[] = [];
 
     private lineKey = '';
+
+    /** [2.1.42] Lyric clock (docs/posc/practice/system-media/lyrics.md).
+     *
+     *  The system does not stream the play head: it only reports a position on a
+     *  few actions (`notifyMediaPlayAction`). The line shown on the card is
+     *  therefore derived from the last known position plus elapsed local time.
+     *  `mediaKey` is the identity of the slot we loaded last; action events for
+     *  any other media are dropped (a late event from the previous track must
+     *  not overwrite the new track's lyric). */
+    private mediaKey = '';
+
+    private clockPosition = 0;
+
+    private clockAnchor = 0;
+
+    private clockPlaying = false;
+
+    private clockTimer: any = null;
+
+    private clockRevision = 0;
+
+    private lyricRequested = false;
 
     onCreate(options?: any) {
         if (super.onCreate) super.onCreate(options || {});
@@ -89,16 +121,65 @@ class NeteaseSystemProvider extends Base {
 
     private resetSession() {
         this.revision += 1;
+        this.clockStop();
         this.items = [];
         this.first = null;
         this.album = '';
+        this.mediaKey = '';
         this.lines = [];
         this.caption = '';
         this.lineKey = '';
+        this.lyricRequested = false;
         if (this.captionTimer) {
             clearTimeout(this.captionTimer);
             this.captionTimer = null;
         }
+    }
+
+    // --- lyric clock -----------------------------------------------------
+
+    private clockAt(): number {
+        return this.clockPosition + (this.clockPlaying ? Math.max(0, Date.now() - this.clockAnchor) : 0);
+    }
+
+    private clockStop(): void {
+        this.clockRevision += 1;
+        if (this.clockTimer) {
+            clearTimeout(this.clockTimer);
+            this.clockTimer = null;
+        }
+    }
+
+    private clockSet(positionMs: number, playing: boolean): void {
+        this.clockPosition = Math.max(0, Number(positionMs) || 0);
+        this.clockAnchor = Date.now();
+        this.clockPlaying = playing;
+    }
+
+    /** Wake up only at the next line boundary (never a 100 ms poll loop). */
+    private clockSchedule(): void {
+        if (this.clockTimer) {
+            clearTimeout(this.clockTimer);
+            this.clockTimer = null;
+        }
+        if (!this.clockPlaying || !this.lines.length) return;
+        const now = this.clockAt();
+        let delay = Infinity;
+        for (let i = 0; i < this.lines.length; i += 1) {
+            const start = this.lines[i].timeMs;
+            if (start > now) {
+                delay = Math.min(delay, start - now);
+                break;
+            }
+        }
+        if (!Number.isFinite(delay)) return;
+        const revision = this.clockRevision;
+        this.clockTimer = setTimeout(() => {
+            this.clockTimer = null;
+            if (revision !== this.clockRevision) return;
+            this.updateCaption(this.clockAt());
+            this.clockSchedule();
+        }, Math.max(24, delay));
     }
 
     /** Resolve a playable URL for one queue slot. */
@@ -142,6 +223,7 @@ class NeteaseSystemProvider extends Base {
             if (revision !== this.revision) return { status: 8 };
             const media = mediaFor(track, this.album, at, session);
             this.index = at;
+            this.mediaKey = media.media_id_key;
             this.selectLyrics(track, media.media_history_pos);
             plog('loadMedia at', at, String(track.title || ''));
             return { status: 0, mediaInfo: JSON.stringify(media) };
@@ -150,43 +232,79 @@ class NeteaseSystemProvider extends Base {
         }
     }
 
-    /** Lyrics for the card's second line: `{lines:[{timeMs,endMs,text}]}`. */
-    private async selectLyrics(track: any, startMs: number) {
-        this.lines = [];
-        this.caption = '';
-        this.lineKey = '';
-        if (!track || !track.lyricText) return;
+    /** Lyrics for the card's second line. */
+    private parseLyrics(text: any) {
         // Minimal LRC reader on purpose: pulling the player's parser in here
         // would drag the whole player module into the Provider chunk.
         const stamp = /^\[(\d+):(\d+)(?:[.:](\d+))?\]/;
-        const text = String(track.lyricText);
         const lines: any[] = [];
-        text.split('\n').forEach((raw: string) => {
+        String(text || '').split('\n').forEach((raw: string) => {
             const match = stamp.exec(raw.trim());
             if (!match) return;
             const minutes = Number(match[1]) || 0;
             const seconds = Number(match[2]) || 0;
             const fraction = Number(match[3] || 0) / (String(match[3] || '').length === 3 ? 1 : 100);
-            const body = raw.trim().replace(stamp, '').trim();
+            // Docs: collapse whitespace, drop empty lines, truncate to 160 chars
+            // (the card template is a single line and the system elides long
+            // text anyway).
+            const body = raw.trim().replace(stamp, '').replace(/\s+/g, ' ').trim().slice(0, 160);
             if (!body) return;
-            lines.push({ timeMs: minutes * 60000 + seconds * 1000 + fraction, endMs: 0, text: body });
+            lines.push({ timeMs: minutes * 60000 + seconds * 1000 + fraction, text: body });
         });
         lines.sort((a, b) => a.timeMs - b.timeMs);
         this.lines = lines;
-        this.updateCaption(Number(startMs) || 0);
+    }
+
+    /** Called when a slot becomes current: reset clock + caption. */
+    private selectLyrics(track: any, startMs: number) {
+        this.clockStop();
+        this.lyricRequested = false;
+        this.lines = [];
+        this.caption = '';
+        this.lineKey = '';
+        this.clockSet(Number(startMs) || 0, false);
+        if (track && track.lyricText) this.parseLyrics(track.lyricText);
+        this.updateCaption(this.clockAt());
+    }
+
+    /** Lazily fetch the lyric for the slot that just started: the queue is
+     *  shipped without per-track lyrics for anything but the tapped track. */
+    private ensureLyrics(): void {
+        if (this.lines.length || this.lyricRequested) return;
+        const track = this.items[this.index];
+        if (!track) return;
+        if (track.lyricText) {
+            this.lyricRequested = true;
+            this.parseLyrics(track.lyricText);
+            this.updateCaption(this.clockAt());
+            return;
+        }
+        if (!track.id) return;
+        this.lyricRequested = true;
+        const revision = this.revision;
+        Promise.resolve()
+            .then(() => getLyric(String(track.id), 'netease'))
+            .then((text: string) => {
+                if (revision !== this.revision) return;   // track changed meanwhile
+                this.parseLyrics(text);
+                this.updateCaption(this.clockAt());
+                this.clockSchedule();
+            })
+            .catch((error: any) => plog('lyric fetch failed', String(error)));
     }
 
     private updateCaption(positionMs: number) {
-        if (!this.lines.length) return;
         let current = '';
-        for (let i = 0; i < this.lines.length; i++) {
-            if (this.lines[i].timeMs <= positionMs) current = this.lines[i].text;
+        for (let i = 0; i < this.lines.length; i += 1) {
+            const line = this.lines[i];
+            if (line.timeMs <= positionMs) current = line.text;
             else break;
         }
         if (current === this.lineKey) return;
         this.lineKey = current;
         this.caption = current;
         if (this.captionTimer) return;
+        // A caption change inside the cooldown is deferred, not dropped.
         this.captionTimer = setTimeout(() => {
             this.captionTimer = null;
             this.sendCommand('notifyCurrentAlbum', {});
@@ -259,17 +377,28 @@ class NeteaseSystemProvider extends Base {
                 // action 1/10 = start or progress, 3 = pause, 2/4 = clear.
                 const info = data.actionInfo ? object(data.actionInfo) : data;
                 const code = Number(info.action);
+                const source = info.media_source !== undefined ? info.media_source : data.media_source;
+                const key = info.media_id_key !== undefined ? info.media_id_key : data.media_id_key;
+                // Identity before action: a late event from the previous track must
+                // not paint over the new track's lyric (lyrics.md).
+                if ((source !== undefined && source !== MEDIA_SOURCE)
+                    || (key !== undefined && this.mediaKey && key !== this.mediaKey)) {
+                    reply({});
+                    break;
+                }
+                const rawPos = Number(info.pos);
+                const hasPos = Number.isFinite(rawPos) && rawPos >= 0;
                 if (code === 1 || code === 10) {
-                    if (!this.lines.length && this.items[this.index]) {
-                        this.selectLyrics(this.items[this.index], 0);
-                    }
-                    this.updateCaption(Number(info.pos) || 0);
+                    this.clockSet(hasPos ? rawPos : this.clockAt(), true);
+                    this.ensureLyrics();
+                    this.updateCaption(this.clockAt());
+                    this.clockSchedule();
                 } else if (code === 3) {
-                    if (this.captionTimer) {
-                        clearTimeout(this.captionTimer);
-                        this.captionTimer = null;
-                    }
+                    this.clockSet(this.clockAt(), false);
+                    this.updateCaption(this.clockAt());
+                    this.clockStop();
                 } else if (code === 2 || code === 4) {
+                    this.clockStop();
                     this.lines = [];
                     this.caption = '';
                     this.lineKey = '';

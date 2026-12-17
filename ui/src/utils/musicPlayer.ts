@@ -157,12 +157,16 @@ const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
 const RELEASE_AUDIO_KEY = 'release_audio_before_play';
 
 // [RECOVERED] atom[37]; global flag `g` is part of the RegExp construction.
-const LRC_TIME_RE = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
+// [2.1.42] `\d{1,3}` minutes and 1–4 fractional digits: hand-edited local LRC
+// files use `[0:12.34]` / `[00:12.3456]`, which used to miss the pattern and
+// fall through to the untimed fallback that prints raw lines *including* the
+// stamp (PStore ticket: 本地的双语歌词播放会显示时间).
+const LRC_TIME_RE = /\[(\d{1,3}:\d{2}(?:[.:]\d{1,4})?)\]/g;
 // [2.1.34] A global regex carries `lastIndex`, so `matchAll` needs a fresh
 // one per line. Allocating it inside the per-line loop (one RegExp per lyric
 // line, ~300 per song) was the hottest allocation in `parseLyricContent`;
 // `split('')` the source into a module-level template instead.
-const LRC_TIME_RE_GLOBAL = /\[(\d{2}:\d{2}(?:[.:]\d{1,3})?)\]/g;
+const LRC_TIME_RE_GLOBAL = /\[(\d{1,3}:\d{2}(?:[.:]\d{1,4})?)\]/g;
 
 export interface PlayableTrack {
     name: string;
@@ -243,7 +247,7 @@ function trimText(value: any): string {
 
 /** [RECOVERED] `h` — `mm:ss[.:]mmm` -> seconds; 0 when unparsable. */
 function parseLrcTimestamp(raw: any): number {
-    const match = String(raw).match(/^(\d{2}):(\d{2})(?:[.:](\d{1,3}))?$/);
+    const match = String(raw).match(/^(\d{1,3}):(\d{2})(?:[.:](\d{1,4}))?$/);
     if (!match) return 0;
     let ms = match[3] || '0';
     while (ms.length < 3) ms += '0';
@@ -331,12 +335,22 @@ export function countWrappedLines(text: any, fontSize: number, maxWidth: number)
     return lines;
 }
 
+/** [2.1.42] Normalise full-width brackets so `［00:12.34］` parses like ASCII.
+ *  Only the bracket characters are touched; lyric text is left untouched. */
+function normalizeLyricLine(rawLine: any): string {
+    return String(rawLine || '')
+        .replace(/\uFEFF/g, '')
+        .replace(/［/g, '[')
+        .replace(/］/g, ']');
+}
+
 /** [RECOVERED] `f` — full LRC parser (plain, timestamped and karaoke lines). */
 function parseLyricContent(content: any): ParsedLyricLine[] {
     if (!content) return [];
     const parsed: any[] = [];
+    const untimed: string[] = [];
     content.split('\n').forEach((rawLine: any) => {
-        const line = String(rawLine || '');
+        const line = normalizeLyricLine(rawLine);
         if (!trimText(line) || isMetaOrCredit(line)) return;
 
         const karaoke = parseKaraokeLine(line);
@@ -345,22 +359,36 @@ function parseLyricContent(content: any): ParsedLyricLine[] {
             return;
         }
 
-        const text = cleanLyricLine(line) || '...';
         LRC_TIME_RE_GLOBAL.lastIndex = 0;
-        Array.from(line.matchAll(LRC_TIME_RE_GLOBAL)).forEach((match: any) => {
-            parsed.push({ time: parseLrcTimestamp(match[1]), text });
-        });
+        const stamps = Array.from(line.matchAll(LRC_TIME_RE_GLOBAL));
+        if (stamps.length) {
+            const text = cleanLyricLine(line) || '...';
+            stamps.forEach((match: any) => {
+                parsed.push({ time: parseLrcTimestamp(match[1]), text });
+            });
+            return;
+        }
+
+        // [2.1.42] A line without a stamp that follows a timed line is the
+        // translation track of hand-made bilingual LRC files (the translation
+        // is written under the original without its own timestamp). Attach it
+        // to the previous timed line instead of dropping it.
+        const plain = cleanLyricLine(line);
+        if (!plain) return;
+        const previous = parsed[parsed.length - 1];
+        if (previous && !previous.translation && previous.text !== plain) {
+            previous.translation = plain;
+            return;
+        }
+        untimed.push(plain);
     });
 
     if (!parsed.length) {
         // [RECOVERED] fallback: untimed lyrics get 3-second synthetic stamps.
-        let counter = 0;
-        content.split('\n').forEach((rawLine: any) => {
-            const text = trimText(rawLine);
-            if (text) {
-                parsed.push({ time: 3 * counter, text });
-                counter += 1;
-            }
+        // [2.1.42] strip timestamps / meta lines so a file whose stamps were
+        // never recognised does not render `[00:12.34]` in the lyric area.
+        untimed.forEach((text, index) => {
+            parsed.push({ time: 3 * index, text });
         });
     }
 
@@ -375,7 +403,12 @@ function parseLyricContent(content: any): ParsedLyricLine[] {
             previous.translation = line.text;
             return;
         }
-        merged.push({ time: line.time, text: line.text, wordTimings: line.wordTimings });
+        merged.push({
+            time: line.time,
+            text: line.text,
+            translation: line.translation,
+            wordTimings: line.wordTimings
+        });
     });
     return merged;
 }
@@ -388,7 +421,7 @@ function isMetaOrCredit(rawLine: string): boolean {
             .replace(/^\[\d+,\d+\]/, '')
             .replace(/\(\d+,\d+,\d+\)/, '')
             .replace(LRC_TIME_RE, '')
-            .replace(/<[^>]+>/, '')
+            .replace(/<[^>]+>/g, '')
     );
     // Shared with `mergeLyrics()` — see the note on `isCreditLine`.
     return isCreditLine(text);
@@ -401,7 +434,11 @@ function cleanLyricLine(rawLine: string): string {
             .replace(/^\[\d+,\d+\]/, '')
             .replace(/\(\d+,\d+,\d+\)/, '')
             .replace(LRC_TIME_RE, '')
-            .replace(/<[^>]+>/, '')
+            // [2.1.42] `/g` — an enhanced LRC line carries one `<mm:ss.xx>` per
+            // word (`<00:12.34>Hello <00:12.70>world`). Removing only the first
+            // tag left the rest of the stamps inside the displayed lyric
+            // ("会显示时间"), and also broke translation pairing text equality.
+            .replace(/<[^>]+>/g, '')
     );
 }
 
@@ -986,6 +1023,13 @@ class MusicPlayerService {
         this.progressTimer = setInterval(() => {
             if (!this.state.isPlaying) return;
 
+            // [2.1.42] The system media service owns the decoder while the card is
+            // on: our engine reports nothing, so poll the service for the play head.
+            if (systemPlayback.isEnabled() && systemPlayback.getAlbumKey()) {
+                void this.pollSystemState();
+                return;
+            }
+
             this.maybeReportListening();
 
             const position = this.enginePositionMs / 1000;
@@ -1057,6 +1101,38 @@ class MusicPlayerService {
         if (this.progressTimer !== null) {
             clearInterval(this.progressTimer);
             this.progressTimer = null;
+        }
+    }
+
+    private systemPollBusy = false;
+
+    /** [2.1.42] Mirror the system media service's play head into our state while
+     *  the card owns playback (and notice a pause sent from the card). */
+    private async pollSystemState(): Promise<void> {
+        if (this.systemPollBusy) return;
+        this.systemPollBusy = true;
+        try {
+            const ms = await systemPlayback.position();
+            const playing = await systemPlayback.playing();
+            if (!systemPlayback.isEnabled() || !systemPlayback.getAlbumKey()) return;
+            if (!this.state.isPlaying) return;
+            if (!playing) {
+                // Paused from the card/keys: stop ticking until resume().
+                this.pendingSeekAfterPlay = Math.max(0, Number(this.state.position) || 0);
+                this.updateState({ isPlaying: false });
+                this.stopProgressTimer();
+                return;
+            }
+            const position = Math.max(0, Number(ms) / 1000);
+            const second = Math.floor(position);
+            if (second !== this.lastEmittedSecond) {
+                this.lastEmittedSecond = second;
+                this.updateState({ position });
+            }
+        } catch (error) {
+            mpLog('[MP] system poll failed', String(error));
+        } finally {
+            this.systemPollBusy = false;
         }
     }
 
@@ -1741,15 +1817,30 @@ class MusicPlayerService {
                         mediaUrl: String((entry as any).streamUrl || ''),
                         lyricText: String((entry as any).lyricText || '')
                     }));
-                    const at = Math.max(0, (this.state.playlist || []).indexOf(normalizedTrack));
-                    if (items.length && at < items.length) {
-                        await systemPlayback.play(items, at, source);
+                    // [2.1.42] `normalizedTrack` is a copy (`{...track}` above), so
+                    // `playlist.indexOf(normalizedTrack)` was ALWAYS -1 and the hand-off
+                    // started at track 0 no matter which song was tapped. Use the
+                    // caller's index when given, else locate by path/url.
+                    let handoffIndex = options && typeof options.playlistIndex === 'number' && options.playlistIndex >= 0
+                        ? options.playlistIndex
+                        : (this.state.playlist || []).findIndex((item) => item.path === normalizedTrack.path
+                            || (!!item.streamUrl && item.streamUrl === normalizedTrack.streamUrl));
+                    if (handoffIndex < 0 || handoffIndex >= items.length) handoffIndex = 0;
+                    if (items.length && handoffIndex < items.length) {
+                        await systemPlayback.play(items, handoffIndex, source);
                         this.updateState({
                             isPlaying: true,
                             error: '',
                             currentTrack: normalizedTrack,
-                            position: 0
+                            position: 0,
+                            duration: Number(normalizedTrack.duration || 0) || 0,
+                            playlistIndex: handoffIndex,
+                            lyricLines
                         });
+                        // The system owns the decoder now: our engine never reports a
+                        // play head, so the timer polls the service instead (it
+                        // branches on systemPlayback in `startProgressTimer`).
+                        this.startProgressTimer();
                         mpLog('[MP] handed off to system media service, album', systemPlayback.getAlbumKey());
                         return true;
                     }
@@ -1926,6 +2017,8 @@ class MusicPlayerService {
                 const ok = await systemPlayback.control('play');
                 if (ok) {
                     this.updateState({ isPlaying: true });
+                    // pause() stopped the ticker; resume restarts it.
+                    this.startProgressTimer();
                     return true;
                 }
             } catch (error) {

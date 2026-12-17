@@ -389,11 +389,18 @@ export default defineComponent({
          * 关闭时会把正在放的歌交还给我们自己的播放器。
          */
         async toggleSystemMedia() {
+            const previous = this.systemMediaEnabled;
             const next = systemPlayback.setEnabled(!this.systemMediaEnabled);
             this.systemMediaEnabled = next;
-            try {
-                await storage.set(SYSTEM_MEDIA_KEY, next);
-            } catch (error) { /* 存不下也能用，只是下次启动要重新开 */ }
+            // [2.1.42] storage.set resolves false on failure (never throws), so the
+            // old try/catch was dead code and the UI reported success anyway.
+            const saved = await storage.set(SYSTEM_MEDIA_KEY, next);
+            if (!saved) {
+                systemPlayback.setEnabled(previous);
+                this.systemMediaEnabled = previous;
+                this.showStatus('保存失败，请重试（存储空间不足或只读）');
+                return;
+            }
             this.showStatus(next
                 ? '系统媒体卡片已开启：下拉卡片和锁屏可控制播放'
                 : '系统媒体卡片已关闭，播放回到应用内');
@@ -437,8 +444,8 @@ export default defineComponent({
         async setNeteaseQuality(quality: number) {
             this.neteasePlaybackQuality = quality;
             this.qualityPickerOpen = false; // [RECOVERED] exact (new in v1.6.56)
-            await storage.set(NETEASE_QUALITY_KEY, quality);
-            this.showStatus('网易云播放音质已更新');
+            const saved = await storage.set(NETEASE_QUALITY_KEY, quality);
+            this.showStatus(saved ? '网易云播放音质已更新' : '保存失败，请重试（存储空间不足或只读）');
         },
         // [2.1.32] Batch download width. Tapping a chip persists it and pumps
         // the queue so the extra slots fill immediately.

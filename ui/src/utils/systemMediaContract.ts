@@ -14,14 +14,17 @@ export const PROVIDER = 'falcon://' + APPID + '/systemProvider';
 
 const escape = (text: any) => encodeURIComponent(String(text)).replace(/~/g, '%7E');
 
-/** `nm1~<albumKey>~<source>~<id>~<position>` — identity of one queue slot. */
+/** `sp1~<albumKey>~<source>~<id>~<position>` — identity of one queue slot.
+ *  [2.1.42] Prefix is `sp1` as the POSC contract requires
+ *  (docs/posc/practice/system-media/index.md); it used to be `nm1`, which a
+ *  firmware that validates the format would reject outright. */
 export function mediaKey(track: any, albumKey: string, position: number): string {
-    return ['nm1', escape(albumKey), escape(track.source || 'nemusic'), escape(track.id), position].join('~');
+    return ['sp1', escape(albumKey), escape(track.source || 'nemusic'), escape(track.id), position].join('~');
 }
 
 export function parseMediaKey(raw: any): { albumKey: string; source: string; id: string; position: number } | null {
     const parts = String(raw || '').split('~');
-    if (parts.length !== 5 || parts[0] !== 'nm1' || !/^\d+$/.test(parts[4])) return null;
+    if (parts.length !== 5 || parts[0] !== 'sp1' || !/^\d+$/.test(parts[4])) return null;
     try {
         return {
             albumKey: decodeURIComponent(parts[1]),

@@ -1,5 +1,5 @@
 import { defineComponent } from 'vue';
-import { musicDownloader } from '../utils/musicService';
+import { musicDownloader, storage } from '../utils/musicService';
 import { musicPlayer } from '../utils/musicPlayer';
 import { getGlobalModule } from '../utils/keyboard';
 import {
@@ -67,6 +67,10 @@ export default defineComponent({
             isLoading: false,
             /** song = flat list, artist/album = grouped index. */
             groupMode: 'song' as 'song' | 'artist' | 'album' | 'playlist',
+            /** [2.1.42] Flat-list sort order. `title` = 首字母 (A→Z by title),
+             *  `artist` = 按歌手, `time` = 按下载时间 (newest first), `default`
+             *  keeps the index's own title order. Persisted across restarts. */
+            sortMode: 'default' as 'default' | 'time' | 'artist' | 'title',
             /** Set while drilling into one artist/album. */
             activeGroup: '',
             inputTaskUuid: '',
@@ -82,6 +86,14 @@ export default defineComponent({
         // scan is still running.
         this.tracks = getTracks() as LocalTrack[];
         this.isLoading = isScanning();
+        try {
+            const savedSort = await storage.get('local_music_sort');
+            if (savedSort === 'default' || savedSort === 'time' || savedSort === 'artist' || savedSort === 'title') {
+                this.sortMode = savedSort;
+            }
+        } catch (error) {
+            /* keep default order */
+        }
         this.unsubIndex = subscribeIndex((list: LocalTrack[]) => {
             this.tracks = list;
             this.isLoading = false;
@@ -112,15 +124,29 @@ export default defineComponent({
         hasPlaylists(): boolean {
             return this.tracks.some((track) => !!track.playlist);
         },
-        /** Tracks after the active drill-down and the search box. */
+        /** Tracks after the active drill-down, the search box and the sort. */
         visibleTracks(): LocalTrack[] {
             let list = this.tracks;
             if (this.activeGroup) {
                 list = list.filter((track) => groupKey(track, this.groupMode) === this.activeGroup);
             }
             const needle = this.keyword.trim().toLowerCase();
-            if (!needle) return list;
-            return list.filter((track) => searchKeyOf(track).indexOf(needle) >= 0);
+            if (needle) {
+                list = list.filter((track) => searchKeyOf(track).indexOf(needle) >= 0);
+            }
+            if (this.sortMode === 'time') {
+                // Newest download first; tracks without a sidecar timestamp go last.
+                return list.slice().sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0)
+                    || a.title.localeCompare(b.title));
+            }
+            if (this.sortMode === 'artist') {
+                return list.slice().sort((a, b) => a.artist.localeCompare(b.artist)
+                    || a.title.localeCompare(b.title));
+            }
+            if (this.sortMode === 'title') {
+                return list.slice().sort((a, b) => a.title.localeCompare(b.title));
+            }
+            return list;
         },
         /** [2.1.34] Only the first `renderLimit` rows are mounted; a 600-song
          *  library used to build every row (cover image + two texts) on each
@@ -212,6 +238,12 @@ export default defineComponent({
             if (this.renderLimit < this.visibleTracks.length) {
                 this.renderLimit += PAGE;
             }
+        },
+        async setSortMode(mode: string) {
+            if (mode !== 'time' && mode !== 'artist' && mode !== 'title' && mode !== 'default') return;
+            this.sortMode = mode;
+            this.renderLimit = PAGE;
+            await storage.set('local_music_sort', mode);
         },
         setGroupMode(mode: 'song' | 'artist' | 'album' | 'playlist') {
             this.groupMode = mode;
