@@ -104,7 +104,10 @@ import { musicConfig } from './musicConfig';
 import { createMediaKeyController } from './mediaKeys';
 import { createSleepTimer } from './sleepTimer';
 import { recordLocalPlay } from './localHistory';
-import { createSoundPlayerEngine, EngineEvent } from './soundPlayerEngine';
+import { createSoundPlayerEngine, EngineEvent, PlayerEngine } from './soundPlayerEngine';
+// [2.1.44] Second playback backend: PenMusic's ffmpeg|aplay pipeline, ported to
+// `jsapi/src/PenAudio/` and exposed as `sixi.PenAudio`. Selectable in settings.
+import { createPenMusicEngine } from './penMusicEngine';
 // [2.1.37] System media card. This imports the foreground half only — the
 // Provider must never be imported from page code, or the bundler hoists it into
 // a shared chunk and the `providers/systemProvider` entry collapses into a stub.
@@ -155,6 +158,38 @@ const BACKGROUND_PLAYBACK_KEY = 'background_playback_enabled';
  * it back cleanly, which is the safe equivalent of the requested "每次播放之前杀进程".
  * Default on; it is a no-op when nothing is playing. */
 const RELEASE_AUDIO_KEY = 'release_audio_before_play';
+
+/** [2.1.44] Playback engine choice: `system` = platform soundPlayer (default),
+ *  `penmusic` = PenMusic's ffmpeg|aplay pipeline (native port in
+ *  `jsapi/src/PenAudio/`, wrapped by `penMusicEngine.ts`). */
+const PLAYER_ENGINE_KEY = 'player_engine';
+
+export type PlayerEngineKind = 'system' | 'penmusic';
+
+export const PLAYER_ENGINE_CHOICES: Array<{ id: PlayerEngineKind; name: string }> = [
+    { id: 'system', name: '系统播放器' },
+    { id: 'penmusic', name: 'PenMusic 引擎' }
+];
+
+let _playerEngineKind: PlayerEngineKind = 'system';
+
+/** [2.1.44] Current engine choice (in-memory mirror of the persisted setting). */
+export function getPlayerEngineKind(): PlayerEngineKind {
+    return _playerEngineKind;
+}
+
+/** [2.1.44] Load the engine choice at startup (before `musicPlayer.init()`). */
+export async function loadPlayerEngineSetting(): Promise<PlayerEngineKind> {
+    try {
+        const stored = await storage.get(PLAYER_ENGINE_KEY);
+        if (stored === 'penmusic' || stored === 'system') {
+            _playerEngineKind = stored;
+        }
+    } catch (error) {
+        mpLog('[MusicPlayerService] engine setting load error:', error);
+    }
+    return _playerEngineKind;
+}
 
 // [RECOVERED] atom[37]; global flag `g` is part of the RegExp construction.
 // [2.1.42] `\d{1,3}` minutes and 1–4 fractional digits: hand-edited local LRC
@@ -624,8 +659,10 @@ class MusicPlayerService {
      * wrapped PenMusic-style in soundPlayerEngine.ts). Created lazily on the
      * first `init()`; its events drive auto-advance and the progress UI.
      */
-    private engine: ReturnType<typeof createSoundPlayerEngine> | null = null;
+    private engine: PlayerEngine | null = null;
     private engineWired = false;
+    /** [2.1.44] Unsubscribe handle for the engine event listener. */
+    private unsubscribeEngine: (() => void) | null = null;
     /** Session token of the `engine.open()` that is allowed to drive state. */
     private engineSession = 0;
     /** Latest position/duration reported by the engine, in ms. */
@@ -1382,13 +1419,54 @@ class MusicPlayerService {
     private initEngine(): void {
         if (this.engineWired) return;
         try {
-            this.engine = createSoundPlayerEngine();
+            this.engine = _playerEngineKind === 'penmusic'
+                ? createPenMusicEngine()
+                : createSoundPlayerEngine();
         } catch (error) {
             mpLog('[MP] engine init failed:', String(error));
             return;
         }
         this.engineWired = true;
-        this.engine.on((event) => this.onEngineEvent(event));
+        this.unsubscribeEngine = this.engine.on((event) => this.onEngineEvent(event));
+    }
+
+    /** [2.1.44] Swap the playback backend and persist the choice. A track that
+     *  is currently playing is reopened on the new engine at the same position
+     *  so switching in the settings page does not lose the play head. */
+    async switchPlayerEngine(kind: PlayerEngineKind): Promise<PlayerEngineKind> {
+        const next: PlayerEngineKind = kind === 'penmusic' ? 'penmusic' : 'system';
+        if (next === _playerEngineKind) {
+            return next;
+        }
+        _playerEngineKind = next;
+        try {
+            await storage.set(PLAYER_ENGINE_KEY, next);
+        } catch (error) {
+            mpLog('[MP] engine setting save error:', error);
+        }
+        const wasPlaying = !!this.state.isPlaying;
+        const pos = Number(this.state.position) || 0;
+        const track = this.state.currentTrack;
+        if (this.unsubscribeEngine) {
+            try { this.unsubscribeEngine(); } catch (_) { /* ignore */ }
+            this.unsubscribeEngine = null;
+        }
+        if (this.engine) {
+            try { await this.engine.stop(); } catch (_) { /* ignore */ }
+        }
+        this.engine = null;
+        this.engineWired = false;
+        this.initEngine();
+        mpLog('[MP] engine switched:', next);
+        if (wasPlaying && track) {
+            this.pendingSeekAfterPlay = pos;
+            try {
+                await this.play(track, { autoAdvance: true });
+            } catch (_) {
+                // the play path already records its own failure state
+            }
+        }
+        return next;
     }
 
     private onEngineEvent(event: EngineEvent): void {

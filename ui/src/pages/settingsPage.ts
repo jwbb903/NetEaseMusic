@@ -81,7 +81,8 @@ import {
 
 /** Default shown before the persisted value loads (mirrors musicService). */
 const DEFAULT_DOWNLOAD_CONCURRENCY = 3;
-import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice } from '../utils/musicPlayer';
+import { musicPlayer, loadBackgroundPlaybackSetting, setBackgroundPlaybackEnabled, releaseAudioDevice,
+    PLAYER_ENGINE_CHOICES, getPlayerEngineKind, loadPlayerEngineSetting, PlayerEngineKind } from '../utils/musicPlayer';
 import { systemPlayback } from '../utils/systemPlayback';import {
     getShowTranslation,
     getAlignLeft,
@@ -134,6 +135,10 @@ export default defineComponent({
             concurrencyOptions: DOWNLOAD_CONCURRENCY_CHOICES,
             downloadConcurrency: DEFAULT_DOWNLOAD_CONCURRENCY,
             concurrencyPickerOpen: false,
+            // [2.1.44] playback engine: system soundPlayer / PenMusic ffmpeg|aplay
+            engineOptions: PLAYER_ENGINE_CHOICES,
+            playerEngine: getPlayerEngineKind() as PlayerEngineKind,
+            enginePickerOpen: false,
             statusText: '',
             wifiBusy: false,
             wifiVisible: false,
@@ -147,6 +152,7 @@ export default defineComponent({
     async mounted() {
         await this.loadPlaybackQuality();
         this.downloadConcurrency = await loadDownloadConcurrency();
+        this.playerEngine = await loadPlayerEngineSetting();
         this.backgroundPlayback = await loadBackgroundPlaybackSetting(); // [RECOVERED] exact
         // [2.1.37] 系统媒体卡片：固件没有 `$service_proxy` 就不显示这个开关
         this.systemMediaSupported = systemPlayback.isSupported();
@@ -453,6 +459,17 @@ export default defineComponent({
             this.downloadConcurrency = await saveDownloadConcurrency(value);
             this.concurrencyPickerOpen = false;
             this.showStatus(`同时下载：${this.downloadConcurrency} 首`);
+        },
+        // [2.1.44] Playback engine picker. `switchPlayerEngine` persists the
+        // choice and, when a track is playing, reopens it on the new backend.
+        engineName(): string {
+            const opt = PLAYER_ENGINE_CHOICES.find((item) => item.id === this.playerEngine);
+            return opt ? opt.name : String(this.playerEngine);
+        },
+        async setPlayerEngine(kind: PlayerEngineKind) {
+            this.enginePickerOpen = false;
+            this.playerEngine = await musicPlayer.switchPlayerEngine(kind);
+            this.showStatus(`播放引擎：${this.engineName()}`);
         },
         musicDirPath(): string {
             return getMusicDir();

@@ -64,6 +64,23 @@ export const ENGINE_CAPABILITIES = Object.freeze({
     route: 'none' as const
 });
 
+export interface EngineCapabilities {
+    pause: string;
+    seek: string;
+    rate: string;
+    volume: string;
+    route: string;
+}
+
+/** The contract every playback backend implements (see `penMusicEngine.ts`). */
+export interface PlayerEngine {
+    on(listener: (event: EngineEvent) => void): () => void;
+    open(req: OpenRequest): Promise<number>;
+    stop(): Promise<void>;
+    sessionId(): number;
+    describe(): { id: string; capabilities: EngineCapabilities };
+}
+
 type Listener = (event: EngineEvent) => void;
 
 function pickUuid(args: any[]): string {
@@ -172,13 +189,7 @@ function stopPlayer(): Promise<void> {
  * Create the engine. Exactly one should exist per app (the platform object is
  * a singleton anyway); `musicPlayer.ts` owns it.
  */
-export function createSoundPlayerEngine(): {
-    on(listener: Listener): () => void;
-    open(req: OpenRequest): Promise<number>;
-    stop(): Promise<void>;
-    sessionId(): number;
-    describe(): { id: string; capabilities: typeof ENGINE_CAPABILITIES };
-} {
+export function createSoundPlayerEngine(): PlayerEngine {
     const listeners: Listener[] = [];
     let session = 0;
     let uuid = '';
@@ -304,7 +315,7 @@ export function createSoundPlayerEngine(): {
             return session;
         },
 
-        describe(): { id: string; capabilities: typeof ENGINE_CAPABILITIES } {
+        describe(): { id: string; capabilities: EngineCapabilities } {
             return { id: 'soundplayer', capabilities: ENGINE_CAPABILITIES };
         }
     };

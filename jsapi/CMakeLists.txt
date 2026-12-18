@@ -55,6 +55,10 @@ set(SOURCES
     src/Audio/AudioBridge.cpp
     src/Audio/GstLib.cpp
     src/Media/MediaKeyMonitor.cpp
+    src/PenAudio/PenAudioBridge.cpp
+    src/PenAudio/AudioOutput.cpp
+    src/PenAudio/TagReader.cpp
+    src/PenAudio/JSPenAudioBridge.cpp
     src/Shell/JSShell.cpp
     src/Shell/Shell.cpp
 )

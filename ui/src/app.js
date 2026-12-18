@@ -52,7 +52,8 @@ import {
     loadBackgroundPlaybackSetting,
     isBackgroundPlaybackEnabled,
     stopLeftoverAudio,
-    loadReleaseAudioSetting
+    loadReleaseAudioSetting,
+    loadPlayerEngineSetting
 } from './utils/musicPlayer'; // bytecode: ./musicPlayer-681e9f9c.js
 import { loadLyricConfig } from './utils/lyricConfig'; // bytecode: ./lyricConfig-8b183d6e.js
 import { loadDownloadConcurrency, musicDownloader, storage } from './utils/musicService'; // bytecode: ./musicService-7035904c.js
@@ -366,6 +367,9 @@ class App extends $falcon.App {
         await initializePaths();
         await loadBackgroundPlaybackSetting();
         await loadReleaseAudioSetting();
+        // [2.1.44] Playback engine choice (system soundPlayer / PenMusic ffmpeg|aplay).
+        // Read before `musicPlayer.init()` so `initEngine()` builds the right one.
+        await loadPlayerEngineSetting();
         await loadDownloadConcurrency();
         await loadLyricConfig();
         if (!isBackgroundPlaybackEnabled()) stopLeftoverAudio();

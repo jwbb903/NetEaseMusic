@@ -5,3 +5,4 @@ build_docker/
 /include
 build_slim/
 build_check/
+build_local/

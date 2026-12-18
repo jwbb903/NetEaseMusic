@@ -175,6 +175,22 @@
                             :class="downloadConcurrency === item ? 'quality-chip-text-on' : ''">{{ item }}</text>
                     </div>
                 </div>
+                <!-- [2.1.44] 播放引擎：系统播放器（默认）/ PenMusic 引擎（ffmpeg+aplay） -->
+                <div class="setting-row" @click="enginePickerOpen = !enginePickerOpen">
+                    <div class="setting-left">
+                        <text class="setting-label">播放引擎</text>
+                        <text class="setting-hint">系统播放器最稳；PenMusic 引擎用 ffmpeg+aplay 解码输出</text>
+                    </div>
+                    <text class="setting-value">{{ engineName() }}</text>
+                </div>
+                <div class="quality-card" v-if="enginePickerOpen">
+                    <div v-for="item in engineOptions" :key="item.id" class="quality-chip"
+                        :class="playerEngine === item.id ? 'quality-chip-on' : ''"
+                        @click="setPlayerEngine(item.id)">
+                        <text class="quality-chip-text"
+                            :class="playerEngine === item.id ? 'quality-chip-text-on' : ''">{{ item.name }}</text>
+                    </div>
+                </div>
             </div>
 
             <div class="section-card section-toggle" @click="toggleSection('audio')">
