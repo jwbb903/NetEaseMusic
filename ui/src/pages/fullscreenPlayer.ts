@@ -616,6 +616,11 @@ export default defineComponent({
                 musicPlayer.play(track);
             }
         },
+        /** [2.1.43] Remove a row from the play queue without touching the
+         *  track itself (unlike 删除本地音乐, which deletes the file). */
+        removePlaylistItem(index: number) {
+            musicPlayer.removeFromPlaylist(index);
+        },
         /** [2.1.10] 「歌词详情」 — the small, low-contrast 「词」 chip at the
          *  lyric panel's bottom-right opens the CURRENT song's detail page
          *  (same page a long-press opens from the hub; no auto-play). Only

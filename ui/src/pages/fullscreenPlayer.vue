@@ -134,6 +134,7 @@
                             <div v-for="(track, index) in playerState.playlist" :key="trackKey(track, index)" class="playlist-item" @click="playPlaylistItem(index)">
                                 <text :class="index === playerState.playlistIndex ? 'playlist-item-name playlist-item-name-active' : 'playlist-item-name'">{{ track.name }}{{ track.alias ? '（' + track.alias + '）' : '' }}</text>
                                 <text class="playlist-item-artist">{{ track.artist }}</text>
+                                <text class="playlist-item-remove" @click.stop="removePlaylistItem(index)">移除</text>
                             </div>
                         </scroller>
                     </div>

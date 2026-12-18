@@ -860,8 +860,18 @@ class MusicPlayerService {
             this.state.playlist = savedPlaylist.length ? savedPlaylist : [saved.currentTrack];
             this.state.playMode = saved.playMode || 'list_loop';
             const savedIndex = typeof saved.playlistIndex === 'number' ? saved.playlistIndex : 0;
-            this.state.playlistIndex = (savedIndex >= 0 && savedIndex < this.state.playlist.length) ? savedIndex : 0;
-            this.state.currentTrack = this.state.playlist[this.state.playlistIndex]
+            let restoredIndex = (savedIndex >= 0 && savedIndex < this.state.playlist.length) ? savedIndex : -1;
+            // [2.1.43] -1 is a valid persisted state (the playing track was
+            // removed from the queue). Only fall back to the current track's
+            // position when the snapshot does not say so explicitly.
+            if (restoredIndex < 0 && savedIndex !== -1) {
+                const savedPath = saved.currentTrack && saved.currentTrack.path;
+                if (savedPath) {
+                    restoredIndex = this.state.playlist.findIndex((item: any) => item.path === savedPath);
+                }
+            }
+            this.state.playlistIndex = restoredIndex;
+            this.state.currentTrack = (restoredIndex >= 0 && this.state.playlist[restoredIndex])
                 || saved.currentTrack
                 || this.state.playlist[0];
 
@@ -1252,7 +1262,27 @@ class MusicPlayerService {
         this.savePlayerState();
     }
 
-    /** Install (or clear) the endless-queue hook. See `queueExtender`. */
+    /** [2.1.43] Remove one row from the play queue (the fullscreen player's
+     *  「播放列表」panel). When the playing track's own row is removed the
+     *  audio keeps running; `playlistIndex` becomes -1 so nothing is
+     *  highlighted and the walkers continue from the head/tail. */
+    removeFromPlaylist(index: number): boolean {
+        const playlist = this.state.playlist || [];
+        if (index < 0 || index >= playlist.length) {
+            return false;
+        }
+        const nextPlaylist = playlist.slice();
+        nextPlaylist.splice(index, 1);
+        let nextIndex = this.state.playlistIndex;
+        if (index < nextIndex) {
+            nextIndex -= 1;
+        } else if (index === nextIndex) {
+            nextIndex = -1;
+        }
+        this.updateState({ playlist: nextPlaylist, playlistIndex: nextIndex });
+        this.savePlayerState();
+        return true;
+    }
     setQueueExtender(extender: (() => Promise<PlayableTrack[]>) | null) {
         this.queueExtender = extender;
     }
@@ -1558,6 +1588,19 @@ class MusicPlayerService {
         const playlist = this.state.playlist || [];
         if (!playlist.length) {
             return -1;
+        }
+        // [2.1.43] `playlistIndex === -1` means the playing track was removed
+        // from the queue (`removeFromPlaylist`) or never was part of it. Treat
+        // it as "before the first row": next starts at the head, previous at
+        // the tail, instead of falling back to index 0 and skipping a row.
+        if (index < 0) {
+            if (this.state.playMode === 'shuffle') {
+                return Math.floor(Math.random() * playlist.length);
+            }
+            if (step === 1) {
+                return 0;
+            }
+            return this.state.playMode === 'list_seq' ? -1 : playlist.length - 1;
         }
         const currentIndex = (index >= 0 && index < playlist.length) ? index : 0;
         if (this.state.playMode === 'shuffle' && playlist.length > 1) {
