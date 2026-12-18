@@ -617,10 +617,17 @@ class MusicDownloader {
     async loadSettings(): Promise<void> {
         if (!shellInstance) return;
         if (this.settingsLoaded) return;
-        await shellInstance.initialize().catch((error: any) => {
+        // `Shell.initialize` is a *sync* native method that returns `true`
+        // (JSShell.cpp `SetProtoMethod("initialize")`), so it has no
+        // `.catch` — chaining one threw `TypeError: not a function` here and
+        // aborted the whole `loadSettings()` before any setting was read
+        // (so 2.1.42/2.1.43 still booted with the hard-coded defaults).
+        try {
+            await shellInstance.initialize();
+        } catch (error) {
             /* keep going: the reads below fall back to the defaults */
             console.warn('[MusicDownloader] initialize failed:', String(error));
-        });
+        }
         try {
             const saved = await storage.get(MUSIC_DIR_KEY);
             if (saved && MUSIC_DIR_CHOICES.indexOf(String(saved)) >= 0) {
