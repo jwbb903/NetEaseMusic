@@ -166,7 +166,10 @@ std::string TagReader::gbkToUtf8(const std::string &raw)
 {
 #ifdef MLP_HAVE_ICONV
     iconv_t cd = ::iconv_open("UTF-8", "GBK");
-    if (cd == reinterpret_cast<iconv_t>(-1))
+    // uclibc defines iconv_t as `long`, glibc as `void*` — a C-style cast is
+    // the portable "invalid descriptor" idiom (static_cast fails on glibc,
+    // reinterpret_cast fails on uclibc).
+    if (cd == (iconv_t)-1)
         return raw;
 
     std::vector<char> buffer(raw.size() * 4 + 16);
